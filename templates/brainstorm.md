@@ -1,0 +1,51 @@
+---
+id: {{id}}
+started: {{date}}
+phase: what
+greenfield: null
+whatConfirmed: false
+---
+
+# Brainstorm · {{id}}
+
+The record of every round. `/alper:spec` writes the spec from this file and asks no new questions.
+
+## Facts
+
+<!-- Facts that `explorer` found in the repos, each with its source (repo:path). -->
+
+## Rounds
+
+<!-- One block per round:
+### Round N · what|how
+1. Q: <question> · Recommended: <answer> · Answer: <answer>  (Prereq: Qx)
+-->
+
+## What summary
+
+<!-- Goal, users, main jobs, user stories (numbered), out of scope. The developer confirms it before "How" starts. -->
+
+## How decisions
+
+<!-- One row per module: module (repo) | pattern pick or "none" | reason (the real variation that exists now) -->
+
+| Module | Repo | Pick | Reason |
+|---|---|---|---|
+
+## Contracts
+
+<!-- Every cross-repo contract: provider repo, consumer repo, shape (endpoint, event, schema). -->
+
+## Test seams
+
+## ADRs
+
+<!-- Cross-repo ADRs written in the hub, and repo-only ADRs to commit on the spec branch: repo | title | file -->
+
+## Prototypes
+
+<!-- name | question | verdict | final artifact -->
+
+## Open questions
+
+<!-- Must be empty before /alper:spec. -->

@@ -1,0 +1,110 @@
+// Commit key validation and commit message rules. See skills/commit/SKILL.md.
+
+// The subject states the new state of the software. A subject that starts with
+// one of these verbs is an instruction or a task, not a state.
+export const BANNED_FIRST_WORDS = [
+  "add", "adds", "added", "fix", "fixes", "fixed", "update", "updates", "updated",
+  "refactor", "refactors", "refactored", "change", "changes", "changed", "handle", "handles", "handled",
+  "address", "addresses", "implement", "implements", "implemented", "create", "remove", "delete",
+  "make", "improve", "rename", "move", "introduce", "bump", "cleanup", "clean", "wip", "tweak",
+];
+const DEVELOPER_SUBJECTS = ["i", "we", "my", "our", "this commit", "this pr", "this change"];
+const TRAILER_RE = /^(co-authored-by|signed-off-by|reviewed-by|acked-by|change-id|refs?|closes|fixes|resolves|see-also|generated-by)\s*:/i;
+export const MAX_SUBJECT = 100;
+export const MAX_BODY_LINES = 3;
+
+const reEscape = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function checkKey(config, value) {
+  const pattern = config.keyPattern || "";
+  if (!pattern) {
+    return value ? { ok: false, errors: [`the hub has no keyPattern, so the spec takes no key (got "${value}")`] } : { ok: true, key: null };
+  }
+  if (!value) return { ok: false, errors: [`a commit key is required; it must match ${pattern}`] };
+  let re;
+  try { re = new RegExp(pattern); } catch (e) { return { ok: false, errors: [`keyPattern ${pattern} is not a valid regex: ${e.message}`] }; }
+  return re.test(value) ? { ok: true, key: value } : { ok: false, errors: [`key "${value}" does not match ${pattern}`] };
+}
+
+export function checkSubject(subject) {
+  const errors = [];
+  const s = (subject || "").trim();
+  if (!s) return ["the subject is empty"];
+  if (s.includes("\n")) errors.push("the subject must be one line");
+  if (s.length > MAX_SUBJECT) errors.push(`the subject has ${s.length} characters; the limit is ${MAX_SUBJECT}`);
+  const first = s.split(/\s+/)[0].toLowerCase().replace(/[^a-z-]/g, "");
+  if (BANNED_FIRST_WORDS.includes(first)) {
+    errors.push(`the subject starts with "${s.split(/\s+/)[0]}", a task verb. State the new state of the software, with a part of the software as the subject (for example "Payment API rejects amounts above the credit limit")`);
+  }
+  const lower = s.toLowerCase();
+  if (DEVELOPER_SUBJECTS.some(d => lower === d || lower.startsWith(d + " "))) {
+    errors.push("the grammatical subject must be a part of the software, never the developer");
+  }
+  if (/^[a-z]+(\([^)]*\))?!?:\s/.test(s)) errors.push("the subject has a prefix; the repo profile adds prefixes, not the subject");
+  return errors;
+}
+
+export function checkBody(body) {
+  const errors = [];
+  if (!body) return errors;
+  const lines = body.split("\n").map(l => l.trimEnd()).filter(l => l.trim());
+  if (lines.length > MAX_BODY_LINES) errors.push(`the body has ${lines.length} lines; the limit is ${MAX_BODY_LINES}`);
+  if (lines.some(l => TRAILER_RE.test(l))) errors.push("the message has a trailer; Alper commits have no trailers");
+  return errors;
+}
+
+function prefixFor(profile, type) {
+  const tpl = profile?.commitPrefix || "";
+  if (!tpl) return { prefix: "", errors: [] };
+  if (!tpl.includes("{type}")) return { prefix: tpl, errors: [] };
+  if (!type) return { prefix: "", errors: [`repo ${profile.name} requires a commit type (${profile.commitTypes.join(", ")})`] };
+  if (!profile.commitTypes.includes(type)) return { prefix: "", errors: [`type "${type}" is not one of ${profile.commitTypes.join(", ")}`] };
+  return { prefix: tpl.replace("{type}", type), errors: [] };
+}
+
+export function formatMessage({ config, profile, key, subject, body, type }) {
+  const errors = [];
+  const k = checkKey(config, key);
+  if (!k.ok) errors.push(...k.errors);
+  errors.push(...checkSubject(subject), ...checkBody(body));
+  const fmt = config.keyFormat || "{key}: {subject}";
+  if (config.keyPattern && !(fmt.includes("{key}") && fmt.includes("{subject}"))) errors.push(`keyFormat "${fmt}" must hold {key} and {subject}`);
+  const p = prefixFor(profile, type);
+  errors.push(...p.errors);
+  if (errors.length) return { ok: false, errors };
+  const s = subject.trim();
+  const core = config.keyPattern ? fmt.replace("{key}", key).replace("{subject}", s) : s;
+  const message = p.prefix + core + (body && body.trim() ? "\n\n" + body.trim() : "");
+  return { ok: true, message };
+}
+
+// Check a full message against the hub and repo rules. Used for audits and tests.
+export function checkMessage(message, { config, profile, key }) {
+  const errors = [];
+  const [first, ...rest] = String(message).replace(/\r\n?/g, "\n").trim().split("\n");
+  let line = first;
+  const tpl = profile?.commitPrefix || "";
+  if (tpl) {
+    const re = new RegExp("^" + reEscape(tpl).replace(reEscape("{type}"), `(${profile.commitTypes.map(reEscape).join("|")})`));
+    const m = line.match(re);
+    if (!m) errors.push(`the message must start with the repo prefix "${tpl}"`);
+    else line = line.slice(m[0].length);
+  }
+  let subject = line;
+  if (config.keyPattern) {
+    const fmt = config.keyFormat || "{key}: {subject}";
+    const re = new RegExp("^" + reEscape(fmt).replace(reEscape("{key}"), "(?<key>.+?)").replace(reEscape("{subject}"), "(?<subject>.+)") + "$");
+    const m = line.match(re);
+    if (!m) errors.push(`the first line does not follow keyFormat "${fmt}"`);
+    else {
+      const k = checkKey(config, m.groups.key);
+      if (!k.ok) errors.push(...k.errors);
+      if (key && m.groups.key !== key) errors.push(`the key is "${m.groups.key}"; the spec key is "${key}"`);
+      subject = m.groups.subject;
+    }
+  }
+  errors.push(...checkSubject(subject));
+  if (rest.length && rest[0].trim() !== "") errors.push("a blank line must separate the subject and the body");
+  errors.push(...checkBody(rest.join("\n")));
+  return { ok: errors.length === 0, errors };
+}

@@ -1,0 +1,11 @@
+{
+  "name": "alper-local",
+  "owner": { "name": "alper" },
+  "plugins": [
+    {
+      "name": "alper",
+      "source": "./",
+      "description": "A software workshop for Claude Code: idea to spec to built code, across many repos."
+    }
+  ]
+}

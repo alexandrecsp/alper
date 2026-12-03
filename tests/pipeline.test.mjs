@@ -1,0 +1,417 @@
+// End-to-end tests on the fixture product: setup, spec, build, brakes, resume, status, dashboard.
+
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { makeProduct, makeSpec, alper, change, git } from "./fixture.mjs";
+import { readState, statusText, counts } from "../scripts/lib/state.mjs";
+import { extractState } from "../scripts/lib/dashboard.mjs";
+import { loadSpec, frontier } from "../scripts/lib/plan.mjs";
+import { readDoc } from "../scripts/lib/frontmatter.mjs";
+
+const ticketFile = (fx, id, m, t) => path.join(fx.hub, ".local", "specs", id, "milestones", m, "tickets", `${t}.md`);
+const msFile = (fx, id, m) => path.join(fx.hub, ".local", "specs", id, "milestones", m, "milestone.md");
+const ticket = (fx, id, m, t) => readDoc(ticketFile(fx, id, m, t)).data;
+const milestone = (fx, id, m) => readDoc(msFile(fx, id, m)).data;
+const ok = r => { assert.equal(r.code, 0, r.err || r.out); return r; };
+
+function buildTicket(fx, id, m, t, repo, subject) {
+  ok(alper(fx.hub, "start", id, m, t));
+  change(fx[repo], `${t}.txt`, `${t}\n`);
+  return ok(alper(fx.hub, "commit", "--spec", id, "--repo", repo, "--subject", subject, "--ticket", `${m}/${t}`));
+}
+
+function approved(opts) {
+  const fx = makeProduct(opts);
+  const id = makeSpec(fx);
+  ok(alper(fx.hub, "stage", id, "approved"));
+  return { fx, id };
+}
+
+describe("setup", () => {
+  test("hub-init writes config, folders, glossary, and ignores .local/", () => {
+    const fx = makeProduct();
+    try {
+      for (const f of ["alper.yaml", "GLOSSARY.md", "repos/api.yaml", "repos/web.yaml", "docs/adr", ".local/specs", ".local/repos.yaml"]) assert.ok(fs.existsSync(path.join(fx.hub, f)), f);
+      assert.match(fs.readFileSync(path.join(fx.hub, ".gitignore"), "utf8"), /^\.local\/$/m);
+      const cfg = ok(alper(fx.hub, "config")).json;
+      assert.equal(cfg.config.keyPattern, "^FUNC-\\d+$");
+      assert.equal(cfg.config.ceiling, 6);
+      assert.ok(cfg.local.api && cfg.local.web);
+      // a team member runs it again: nothing versioned changes
+      const before = fs.readFileSync(path.join(fx.hub, "alper.yaml"), "utf8");
+      ok(alper(fx.hub, "hub-init"));
+      assert.equal(fs.readFileSync(path.join(fx.hub, "alper.yaml"), "utf8"), before);
+    } finally { fx.cleanup(); }
+  });
+
+  test("detect finds the test command, the default branch, and the remote", () => {
+    const fx = makeProduct();
+    try {
+      git(fx.api, "remote", "add", "origin", "git@example.com:acme/api.git");
+      const d = ok(alper(fx.hub, "detect", fx.api)).json;
+      assert.equal(d.checks.tests, "npm test");
+      assert.equal(d.defaultBranch, "main");
+      assert.equal(d.remote, "git@example.com:acme/api.git");
+      fs.rmSync(path.join(fx.web, "package.json"));
+      const w = ok(alper(fx.hub, "detect", fx.web)).json;
+      assert.equal(w.checks.tests, null);
+      assert.ok(w.notes.some(n => /no test runner/.test(n)));
+    } finally { fx.cleanup(); }
+  });
+
+  test("model lookup through the CLI", () => {
+    const fx = makeProduct();
+    try {
+      const f = path.join(fx.hub, "alper.yaml");
+      fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace("models: {}", "models: { designer: opus }"));
+      assert.equal(ok(alper(fx.hub, "model", "designer")).out, "opus");
+      assert.equal(ok(alper(fx.hub, "model", "judge")).out, "");
+    } finally { fx.cleanup(); }
+  });
+});
+
+describe("spec and breakdown", () => {
+  test("spec IDs: next free number, slug rules", () => {
+    const fx = makeProduct();
+    try {
+      assert.equal(ok(alper(fx.hub, "spec-id", "saved-card")).out, "001-saved-card");
+      ok(alper(fx.hub, "spec-new", "saved-card"));
+      assert.equal(ok(alper(fx.hub, "spec-id", "audit-log")).out, "002-audit-log");
+      assert.equal(alper(fx.hub, "spec-id", "Bad_Slug").code, 1);
+      assert.equal(alper(fx.hub, "spec-id", "much-too-long-slug").code, 1);
+    } finally { fx.cleanup(); }
+  });
+
+  test("validate refuses: ceiling, bad key, cycle, unknown repo, missing test setup", () => {
+    const fx = makeProduct({ ceiling: 2 });
+    try {
+      const id = makeSpec(fx, { ticketsM1: [["T001", "api", "A one"], ["T002", "api", "A two"], ["T005", "web", "W five", "T002"]] });
+      let v = alper(fx.hub, "validate", id).json;
+      assert.ok(v.errors.some(e => /M001 has 3 tickets; the ceiling is 2/.test(e)), JSON.stringify(v.errors));
+      assert.equal(alper(fx.hub, "ceiling", id).code, 1);
+      assert.equal(alper(fx.hub, "stage", id, "approved").code, 1, "approval needs a valid breakdown");
+
+      const sf = path.join(fx.hub, ".local", "specs", id, "spec.md");
+      fs.writeFileSync(sf, fs.readFileSync(sf, "utf8").replace("key: FUNC-1234", "key: JIRA-1"));
+      v = alper(fx.hub, "validate", id).json;
+      assert.ok(v.errors.some(e => /does not match/.test(e)));
+
+      const tf = ticketFile(fx, id, "M001", "T001");
+      fs.writeFileSync(tf, fs.readFileSync(tf, "utf8").replace("blockedBy: []", "blockedBy: [T005]").replace("repo: api", "repo: mobile"));
+      const t2 = ticketFile(fx, id, "M001", "T002");
+      fs.writeFileSync(t2, fs.readFileSync(t2, "utf8").replace("blockedBy: []", "blockedBy: [T001]"));
+      v = alper(fx.hub, "validate", id).json;
+      assert.ok(v.errors.some(e => /blocking edges form a cycle: T001 -> T005 -> T002 -> T001/.test(e)), JSON.stringify(v.errors));
+      assert.ok(v.errors.some(e => /repo "mobile" has no profile/.test(e)));
+
+      fs.writeFileSync(path.join(fx.hub, "repos", "web.yaml"), "name: web\nchecks:\n  tests: null\n");
+      v = alper(fx.hub, "validate", id).json;
+      assert.ok(v.errors.some(e => /repo "web" has no test command.*kind: test-setup/.test(e)));
+      fs.writeFileSync(path.join(fx.hub, "repos", "web.yaml"), "name: web\ntestMode: no-tests\nchecks:\n  tests: null\n");
+      v = alper(fx.hub, "validate", id).json;
+      assert.ok(!v.errors.some(e => /repo "web" has no test command/.test(e)));
+    } finally { fx.cleanup(); }
+  });
+
+  test("ticket graph: mermaid with one subgraph per repo, written into milestone.md", () => {
+    const fx = makeProduct();
+    try {
+      const id = makeSpec(fx);
+      const g = ok(alper(fx.hub, "graph", id, "M002")).out;
+      assert.match(g, /subgraph repo_api\["api"\]/);
+      assert.match(g, /T003 --> T004/);
+      assert.match(fs.readFileSync(msFile(fx, id, "M002"), "utf8"), /<!-- alper:graph -->\n```mermaid\nflowchart LR/);
+    } finally { fx.cleanup(); }
+  });
+
+  test("frontier: blockers done, one ticket per repo, across milestones", () => {
+    const fx = makeProduct();
+    try {
+      const id = makeSpec(fx, { ticketsM1: [["T001", "api", "A1"], ["T002", "api", "A2"], ["T005", "web", "W5"], ["T006", "web", "W6", "T001"]] });
+      let f = frontier(loadSpec(fx.hub, id), "M001");
+      assert.deepEqual(f.ready.map(x => x.id), ["T001", "T005"], "one per repo");
+      fs.writeFileSync(ticketFile(fx, id, "M001", "T001"), fs.readFileSync(ticketFile(fx, id, "M001", "T001"), "utf8").replace("status: todo", "status: in-progress"));
+      f = frontier(loadSpec(fx.hub, id), "M001");
+      assert.deepEqual(f.ready.map(x => x.id), ["T005"], "api is busy");
+      assert.equal(f.stuck, false);
+      fs.writeFileSync(ticketFile(fx, id, "M001", "T001"), fs.readFileSync(ticketFile(fx, id, "M001", "T001"), "utf8").replace("status: in-progress", "status: blocked"));
+      fs.writeFileSync(ticketFile(fx, id, "M001", "T005"), fs.readFileSync(ticketFile(fx, id, "M001", "T005"), "utf8").replace("status: todo", "status: done"));
+      f = frontier(loadSpec(fx.hub, id), "M001");
+      assert.deepEqual(f.ready.map(x => x.id), ["T002"]);
+      assert.ok(f.waiting.some(w => w.id === "T006" && w.waitingOn.includes("T001")));
+    } finally { fx.cleanup(); }
+  });
+});
+
+describe("build", () => {
+  test("a full milestone: branches, tickets, acceptance, review, judge, squash", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "branch", id, "M001"));
+      assert.equal(git(fx.api, "rev-parse", "--abbrev-ref", "HEAD"), `sdd/${id}/M001`);
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      const c1 = buildTicket(fx, id, "M001", "T001", "api", "Payment API stores a card token").json;
+      assert.equal(git(fx.api, "log", "-1", "--format=%s"), "FUNC-1234: Payment API stores a card token");
+      assert.equal(ticket(fx, id, "M001", "T001").commit, c1.sha);
+      assert.equal(ticket(fx, id, "M001", "T001").status, "done");
+      // one ticket, one commit
+      change(fx.api, "extra.txt", "x");
+      assert.equal(alper(fx.hub, "commit", "--spec", id, "--repo", "api", "--subject", "Payment API stores more", "--ticket", "M001/T001").code, 1);
+      git(fx.api, "reset", "--quiet", "--hard");
+      buildTicket(fx, id, "M001", "T002", "web", "Checkout page offers to save the card");
+      assert.equal(frontier(loadSpec(fx.hub, id), "M001").complete, true);
+
+      ok(alper(fx.hub, "phase", id, "M001", "accepting"));
+      ok(alper(fx.hub, "set-ms", id, "M001", "verified=yes"));
+      ok(alper(fx.hub, "phase", id, "M001", "reviewing"));
+      const added = ok(alper(fx.hub, "review", id, "M001", "add", "spec", "Saved card list shows expired cards")).json.added;
+      ok(alper(fx.hub, "review", id, "M001", "add", "standards", "Possible Primitive Obsession: token as a raw string"));
+      ok(alper(fx.hub, "review", id, "M001", "add", "spec", "Checkout page adds a nickname field"));
+      assert.deepEqual(added, ["F1"]);
+      ok(alper(fx.hub, "phase", id, "M001", "judging"));
+      ok(alper(fx.hub, "review", id, "M001", "verdict", "F1", "fix", "Story 3 excludes expired cards"));
+      ok(alper(fx.hub, "review", id, "M001", "verdict", "F2", "defer", "Real, but outside this slice"));
+      ok(alper(fx.hub, "review", id, "M001", "verdict", "F3", "reject", "Story 8 asks for nicknames"));
+      assert.equal(alper(fx.hub, "review", id, "M001", "verdict", "F3", "reject", "").code, 2, "a verdict needs a reason");
+      const r1 = ok(alper(fx.hub, "round", id, "M001", "judge")).json;
+      assert.equal(r1.judgeRounds, 1);
+      assert.equal(milestone(fx, id, "M001").phase, "fixing");
+      change(fx.web, "fix.txt", "fix");
+      const fix = ok(alper(fx.hub, "commit", "--spec", id, "--repo", "web", "--subject", "Checkout page hides expired saved cards")).json;
+      ok(alper(fx.hub, "review", id, "M001", "fixed", "F1", fix.sha.slice(0, 7)));
+      const follow = fs.readFileSync(path.join(fx.hub, ".local", "specs", id, "follow-ups.md"), "utf8");
+      assert.match(follow, /Primitive Obsession.*M001 · F2/);
+
+      ok(alper(fx.hub, "phase", id, "M001", "squashing"));
+      for (const repo of ["api", "web"]) {
+        assert.equal(alper(fx.hub, "squash", id, "M001", repo, "--subject", "Fix things").code, 1, "squash commits follow the rules");
+        ok(alper(fx.hub, "squash", id, "M001", repo, "--subject", repo === "api" ? "Payment API stores card tokens" : "Checkout page saves a card and hides expired cards"));
+      }
+      ok(alper(fx.hub, "finish-squash", id, "M001"));
+      const m = milestone(fx, id, "M001");
+      assert.equal(m.phase, "done");
+      assert.ok(m.squash.api && m.squash.web);
+      assert.equal(git(fx.api, "rev-parse", "--abbrev-ref", "HEAD"), `sdd/${id}/spec`);
+      assert.equal(git(fx.api, "branch", "--list", `sdd/${id}/M001`), "");
+      assert.equal(git(fx.web, "rev-list", "--count", `main..sdd/${id}/spec`), "1", "one commit per milestone on the spec branch");
+      assert.equal(git(fx.web, "log", "-1", "--format=%s", `sdd/${id}/spec`), "FUNC-1234: Checkout page saves a card and hides expired cards");
+      assert.ok(fs.existsSync(path.join(fx.web, "T002.txt")) && fs.existsSync(path.join(fx.web, "fix.txt")));
+      // squash is safe to run again
+      const again = ok(alper(fx.hub, "squash", id, "M001", "api", "--subject", "Payment API stores card tokens")).json;
+      assert.equal(again.skipped, true);
+      // nothing was pushed: no remotes at all
+      assert.equal(git(fx.api, "remote"), "");
+    } finally { fx.cleanup(); }
+  });
+
+  test("the commit prefix comes from the repo profile", () => {
+    const { fx, id } = approved({ webPrefix: "{type}: " });
+    try {
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      buildTicket(fx, id, "M001", "T001", "api", "Payment API stores a card token");
+      ok(alper(fx.hub, "start", id, "M001", "T002"));
+      change(fx.web, "w.txt", "w");
+      assert.equal(alper(fx.hub, "commit", "--spec", id, "--repo", "web", "--subject", "Checkout page offers to save the card", "--ticket", "M001/T002").code, 1, "type required");
+      ok(alper(fx.hub, "commit", "--spec", id, "--repo", "web", "--subject", "Checkout page offers to save the card", "--type", "feat", "--ticket", "M001/T002"));
+      assert.equal(git(fx.web, "log", "-1", "--format=%s"), "feat: FUNC-1234: Checkout page offers to save the card");
+      assert.equal(git(fx.api, "log", "-1", "--format=%s"), "FUNC-1234: Payment API stores a card token");
+    } finally { fx.cleanup(); }
+  });
+});
+
+describe("brakes", () => {
+  const stopped = (fx, id) => statusText(readState(fx.hub), id);
+
+  test("brake 1 and 2: no commit while checks fail; 3 failures stop the build", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      ok(alper(fx.hub, "start", id, "M001", "T001"));
+      fs.writeFileSync(path.join(fx.api, "FAIL"), "");
+      change(fx.api, "a.txt", "a");
+      const head = git(fx.api, "rev-parse", "HEAD");
+      for (const n of [1, 2]) {
+        const r = alper(fx.hub, "commit", "--spec", id, "--repo", "api", "--subject", "Payment API stores a card token", "--ticket", "M001/T001");
+        assert.equal(r.code, 1);
+        assert.equal(r.json.attempts, n);
+      }
+      assert.equal(git(fx.api, "rev-parse", "HEAD"), head, "brake 1: nothing committed");
+      const r3 = alper(fx.hub, "commit", "--spec", id, "--repo", "api", "--subject", "Payment API stores a card token", "--ticket", "M001/T001");
+      assert.equal(r3.code, 3);
+      assert.match(r3.json.result, /BRAKE 2/);
+      const t = ticket(fx, id, "M001", "T001");
+      assert.equal(t.status, "blocked");
+      assert.match(t.stopReason, /Brake 2 · checks failed 3\/3[\s\S]*expected status 422/);
+      assert.equal(alper(fx.hub, "stop", id, "M001", "2", "T001 failed its checks 3 times", "--ticket", "T001").code, 3);
+      const s = stopped(fx, id);
+      assert.match(s, /\[STOPPED\]/);
+      assert.match(s, /STOP · brake 2 · M001 · T001 \(api\): T001 failed its checks 3 times/);
+      assert.match(s, /\[!\] T001 api\s+blocked\s+3\/3/);
+      assert.equal(alper(fx.hub, "phase", id, "M001", "accepting").code, 1, "a stopped milestone does not move");
+    } finally { fx.cleanup(); }
+  });
+
+  test("brake 3: the judge loop runs 2 rounds or fewer", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "set-ms", id, "M001", "judgeRounds=0"));
+      assert.equal(ok(alper(fx.hub, "round", id, "M001", "judge")).json.judgeRounds, 1);
+      assert.equal(ok(alper(fx.hub, "round", id, "M001", "judge")).json.judgeRounds, 2);
+      const r = alper(fx.hub, "round", id, "M001", "judge");
+      assert.equal(r.code, 3);
+      assert.match(stopped(fx, id), /STOP · brake 3 · M001: judge still returns fix findings after 2\/2 rounds/);
+    } finally { fx.cleanup(); }
+  });
+
+  test("brakes 4 and 5: the builder blocks the ticket, the orchestrator stops", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "block", id, "M001", "T001", "4", "The spec does not say what happens to an expired card"));
+      ok(alper(fx.hub, "block", id, "M001", "T002", "5", "Checkout needs a cardId field that the API contract does not have"));
+      assert.equal(alper(fx.hub, "stop", id, "M001", "4", "T001 needs a decision the spec does not contain", "--ticket", "T001").code, 3);
+      const second = alper(fx.hub, "stop", id, "M001", "5", "T002 needs a contract change", "--ticket", "T002");
+      assert.equal(second.json.first, false, "the milestone keeps the first brake");
+      const s = stopped(fx, id);
+      assert.match(s, /STOP · brake 4 · M001 · T001/);
+      assert.match(s, /Brake 5 · Checkout needs a cardId field/);
+      assert.equal(milestone(fx, id, "M001").stopReason.brake, 4);
+    } finally { fx.cleanup(); }
+  });
+
+  test("brake 6: one acceptance fix round, then stop", () => {
+    const { fx, id } = approved();
+    try {
+      assert.equal(ok(alper(fx.hub, "round", id, "M001", "acceptance", "--evidence", "GET /cards returned 500")).json.acceptanceFixRounds, 1);
+      const r = alper(fx.hub, "round", id, "M001", "acceptance", "--evidence", "GET /cards returned 500");
+      assert.equal(r.code, 3);
+      assert.match(stopped(fx, id), /STOP · brake 6 · M001: acceptance check failed after its fix round: GET \/cards returned 500/);
+    } finally { fx.cleanup(); }
+  });
+});
+
+describe("resume", () => {
+  test("done with a missing SHA goes back to todo; in-progress work is stashed, never lost", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      buildTicket(fx, id, "M001", "T001", "api", "Payment API stores a card token");
+      // T001's commit disappears (for example, a reset after a crash)
+      git(fx.api, "reset", "--quiet", "--hard", "HEAD~1");
+      git(fx.api, "reflog", "expire", "--expire=now", "--all");
+      git(fx.api, "gc", "--quiet", "--prune=now");
+      // T002 crashes with uncommitted work
+      ok(alper(fx.hub, "start", id, "M001", "T002"));
+      fs.writeFileSync(path.join(fx.web, "half.txt"), "half done");
+      const r = ok(alper(fx.hub, "resume", id)).json;
+      const ch = r.milestones[0].changes.join("\n");
+      assert.match(ch, /T001: done, but commit .* is missing in api -> todo/);
+      assert.match(ch, /T002: uncommitted work in web stashed/);
+      assert.equal(ticket(fx, id, "M001", "T001").status, "todo");
+      assert.equal(ticket(fx, id, "M001", "T001").commit, null);
+      const t2 = ticket(fx, id, "M001", "T002");
+      assert.equal(t2.status, "todo");
+      assert.match(t2.stash, /^stash@\{0\} .*alper\/001-saved-card\/M001\/T002/);
+      assert.equal(fs.existsSync(path.join(fx.web, "half.txt")), false);
+      assert.match(git(fx.web, "stash", "show", "--include-untracked", "--name-only", "stash@{0}"), /half\.txt/);
+      assert.equal(r.milestones[0].next, "Continue the frontier.");
+    } finally { fx.cleanup(); }
+  });
+
+  test("counters never reset; a blocked ticket stays blocked until the developer clears it", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "set-ticket", id, "M001", "T001", "status=blocked", "attempts=3", "stopReason=checks"));
+      ok(alper(fx.hub, "set-ms", id, "M001", "judgeRounds=2", "acceptanceFixRounds=1"));
+      alper(fx.hub, "stop", id, "M001", "2", "T001 failed", "--ticket", "T001");
+      let r = ok(alper(fx.hub, "resume", id)).json;
+      assert.deepEqual(r.milestones[0].stillBlocked, ["T001"]);
+      assert.equal(ticket(fx, id, "M001", "T001").attempts, 3);
+      assert.equal(milestone(fx, id, "M001").judgeRounds, 2);
+      assert.equal(milestone(fx, id, "M001").acceptanceFixRounds, 1);
+      assert.equal(milestone(fx, id, "M001").stopReason, null, "the stop clears; the counters keep the brake armed");
+      // the developer resolves the cause and resets the counter
+      ok(alper(fx.hub, "set-ticket", id, "M001", "T001", "attempts=0", "stopReason=null"));
+      r = ok(alper(fx.hub, "resume", id)).json;
+      assert.equal(ticket(fx, id, "M001", "T001").status, "todo");
+    } finally { fx.cleanup(); }
+  });
+
+  test("squashing: a landed squash is recorded, not repeated", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      buildTicket(fx, id, "M001", "T001", "api", "Payment API stores a card token");
+      buildTicket(fx, id, "M001", "T002", "web", "Checkout page offers to save the card");
+      for (const p of ["accepting", "reviewing", "judging", "fixing", "squashing"]) ok(alper(fx.hub, "phase", id, "M001", p));
+      // crash: the api squash landed in git but was not recorded
+      git(fx.api, "checkout", "--quiet", `sdd/${id}/spec`);
+      git(fx.api, "merge", "--squash", `sdd/${id}/M001`);
+      git(fx.api, "commit", "--quiet", "-m", "FUNC-1234: Payment API stores card tokens");
+      const r = ok(alper(fx.hub, "resume", id)).json;
+      assert.match(r.milestones[0].next, /squash/);
+      const a = ok(alper(fx.hub, "squash", id, "M001", "api", "--subject", "Payment API stores card tokens")).json;
+      assert.equal(a.landed, true);
+      ok(alper(fx.hub, "squash", id, "M001", "web", "--subject", "Checkout page offers to save the card"));
+      ok(alper(fx.hub, "finish-squash", id, "M001"));
+      assert.equal(git(fx.api, "rev-list", "--count", `main..sdd/${id}/spec`), "1");
+    } finally { fx.cleanup(); }
+  });
+});
+
+describe("status and dashboard", () => {
+  test("status text and dashboard data come from one state and agree", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      buildTicket(fx, id, "M001", "T001", "api", "Payment API stores a card token");
+      ok(alper(fx.hub, "block", id, "M001", "T002", "4", "No rule for expired cards"));
+      alper(fx.hub, "stop", id, "M001", "4", "T002 needs a decision", "--ticket", "T002");
+      fs.mkdirSync(path.join(fx.hub, ".local", "specs", id, "milestones", "M001", "acceptance"), { recursive: true });
+      fs.writeFileSync(path.join(fx.hub, ".local", "specs", id, "milestones", "M001", "acceptance", "check.md"), "---\nkind: script\ncommand: node acceptance/run.mjs\n---\n\n## What it proves\n\nA card saves.\n");
+      fs.writeFileSync(path.join(fx.hub, ".local", "specs", id, "milestones", "M001", "acceptance", "run.mjs"), "console.log('</script><b>x</b>')\n");
+
+      const file = ok(alper(fx.hub, "dashboard")).out;
+      assert.ok(file.endsWith(path.join(".local", "dashboard", "index.html")));
+      assert.ok(fs.existsSync(path.join(path.dirname(file), "mermaid.min.js")), "offline mermaid copy");
+      const html = fs.readFileSync(file, "utf8");
+      assert.ok(!/cdn\.|https?:\/\/[^"'\s]*\.js/.test(html.replace(/https?:\/\/(www\.)?w3\.org[^"'\s]*/g, "")), "no CDN");
+      assert.ok(!html.includes("console.log('</script>"), "embedded text cannot close the script");
+
+      const embedded = extractState(html);
+      const live = readState(fx.hub);
+      const text = statusText(live);
+      const strip = s => JSON.parse(JSON.stringify(s, (k, v) => (k === "html" || k === "updated" ? undefined : v)));
+      assert.deepEqual(strip(embedded), strip(live));
+      for (const spec of embedded.specs) {
+        const c = counts(spec);
+        assert.ok(text.includes(`tickets ${c.done}/${c.tickets} done · milestones squashed ${c.squashed}/${c.milestones} · stops ${c.stops}`));
+        for (const m of spec.milestones) {
+          assert.ok(text.includes(`${m.id} `) && text.includes(m.title));
+          for (const t of m.tickets) assert.match(text, new RegExp(`\\] ${t.id} ${t.repo}\\s+${t.status}\\s+${t.attempts}/3`));
+        }
+      }
+      assert.match(text, /STOP · brake 4 · M001 · T002 \(web\)/);
+      assert.match(text, /acceptance: script · node acceptance\/run\.mjs/);
+      const t1 = embedded.specs[0].milestones[0].tickets[0];
+      assert.equal(t1.commitOk, true);
+      assert.equal(t1.commitMessage, "FUNC-1234: Payment API stores a card token");
+      assert.ok(embedded.specs[0].doc.some(s => s.title === "User Stories" && /<ol class="plain">/.test(s.html)));
+      assert.ok(embedded.specs[0].doc.some(s => /<pre class="mermaid"/.test(s.html)), "spec diagrams render as mermaid");
+    } finally { fx.cleanup(); }
+  });
+
+  test("status with no specs", () => {
+    const fx = makeProduct();
+    try {
+      assert.match(ok(alper(fx.hub, "status")).out, /No specs/);
+      ok(alper(fx.hub, "dashboard"));
+    } finally { fx.cleanup(); }
+  });
+});

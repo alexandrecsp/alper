@@ -1,0 +1,244 @@
+// Git work in the product repos: branches, the check gate, commits, squash, resume.
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { git, branchExists, commitExists, currentBranch, head, isDirty, stagedFiles, isRepo } from "./git.mjs";
+import { readConfig, readProfiles, repoPath } from "./hub.mjs";
+import { loadSpec, loadMilestone, msRepos, LIMITS } from "./plan.mjs";
+import { formatMessage } from "./commit.mjs";
+import { setTicket, countAttempt, setMilestone } from "./ops.mjs";
+import { updateDoc } from "./frontmatter.mjs";
+
+export class GitOpError extends Error {}
+
+export const specBranch = specId => `sdd/${specId}/spec`;
+export const msBranch = (specId, msId) => `sdd/${specId}/${msId}`;
+
+const repoDir = (hub, repo) => {
+  const dir = repoPath(hub, repo);
+  if (!fs.existsSync(dir) || !isRepo(dir)) throw new GitOpError(`repo "${repo}" at ${dir} is not a git repo`);
+  return dir;
+};
+
+// -------------------------------------------------------------- branches
+
+// Create the spec branch in each repo (from its base), and, with a milestone,
+// the milestone branch (from the spec branch). Checks out the milestone branch.
+export function ensureBranches(hub, specId, msId) {
+  const spec = loadSpec(hub, specId);
+  const repos = msId ? msRepos(spec.milestones.find(m => m.id === msId) || { tickets: [] }) : Object.keys(spec.bases);
+  if (msId && !spec.milestones.some(m => m.id === msId)) throw new GitOpError(`no milestone ${msId}`);
+  const out = [];
+  for (const repo of repos) {
+    const dir = repoDir(hub, repo);
+    const base = spec.bases[repo];
+    if (!base) throw new GitOpError(`spec.md has no base branch for ${repo}`);
+    const sb = specBranch(specId);
+    const actions = [];
+    if (!branchExists(dir, sb)) {
+      if (!branchExists(dir, base)) throw new GitOpError(`${repo}: base branch ${base} does not exist`);
+      git(dir, ["branch", sb, base]); actions.push(`created ${sb} from ${base}`);
+    }
+    if (msId) {
+      const mb = msBranch(specId, msId);
+      if (!branchExists(dir, mb)) { git(dir, ["branch", mb, sb]); actions.push(`created ${mb} from ${sb}`); }
+      if (currentBranch(dir) !== mb) {
+        if (isDirty(dir)) throw new GitOpError(`${repo} has uncommitted changes; run resume to stash them`);
+        git(dir, ["checkout", "--quiet", mb]); actions.push(`checked out ${mb}`);
+      }
+    }
+    out.push({ repo, path: dir, actions });
+  }
+  return out;
+}
+
+// ------------------------------------------------------------- check gate
+
+export function runChecks(hub, repo) {
+  const prof = readProfiles(hub)[repo];
+  if (!prof) throw new GitOpError(`no profile for repo ${repo}`);
+  const dir = repoDir(hub, repo);
+  const results = [];
+  for (const name of ["types", "lint", "tests"]) {
+    const cmd = prof.checks[name];
+    if (!cmd || (name === "tests" && prof.testMode === "no-tests")) continue;
+    const r = spawnSync(cmd, { cwd: dir, shell: true, encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    const output = ((r.stdout || "") + (r.stderr || "")).trim();
+    results.push({ name, cmd, ok: r.status === 0, output });
+    if (r.status !== 0) break;
+  }
+  const failed = results.find(r => !r.ok);
+  return { ok: !failed, results, failed };
+}
+
+const tail = (s, n = 30) => s.split("\n").slice(-n).join("\n");
+
+// ---------------------------------------------------------------- commit
+
+// Commit the staged changes in one repo, after the check gate (brake 1).
+// With a ticket, a failed gate counts one attempt (brake 2), and a commit marks the ticket done.
+export function commit(hub, { spec: specId, repo, subject, body, type, ticket, skipChecks }) {
+  const config = readConfig(hub);
+  const profile = readProfiles(hub)[repo];
+  if (!profile) throw new GitOpError(`no profile for repo ${repo}`);
+  const spec = loadSpec(hub, specId);
+  const fm = formatMessage({ config, profile, key: spec.key, subject, body, type });
+  if (!fm.ok) return { ok: false, stage: "message", errors: fm.errors };
+  const dir = repoDir(hub, repo);
+  const staged = stagedFiles(dir);
+  if (!staged.length) return { ok: false, stage: "stage", errors: ["nothing is staged; stage the change with git add first"] };
+
+  let t = null, msId = null;
+  if (ticket) {
+    [msId] = ticket.split("/");
+    const tId = ticket.split("/")[1];
+    const ms = loadMilestone(hub, specId, msId);
+    t = ms.tickets.find(x => x.id === tId);
+    if (!t) throw new GitOpError(`no ticket ${ticket}`);
+    if (t.repo !== repo) throw new GitOpError(`${tId} belongs to ${t.repo}, not ${repo}`);
+    if (t.status === "done") throw new GitOpError(`${tId} is done; one ticket makes one commit`);
+    if (t.status === "blocked") throw new GitOpError(`${tId} is blocked: ${t.stopReason}`);
+    const want = msBranch(specId, msId);
+    if (currentBranch(dir) !== want) throw new GitOpError(`${repo} is on ${currentBranch(dir)}, not ${want}`);
+  }
+
+  if (skipChecks) {
+    const nonDoc = staged.filter(f => !/\.md$/i.test(f));
+    if (nonDoc.length) return { ok: false, stage: "checks", errors: [`checks can be skipped only for markdown-only commits; staged: ${nonDoc.join(", ")}`] };
+  } else {
+    const gate = runChecks(hub, repo);
+    if (!gate.ok) {
+      const evidence = `$ ${gate.failed.cmd}\n${tail(gate.failed.output)}`;
+      if (t) {
+        const a = countAttempt(hub, specId, msId, t.id, evidence);
+        return { ok: false, stage: "checks", brake: a.brake ? 2 : null, attempts: a.attempts, limit: LIMITS.attempts, evidence };
+      }
+      return { ok: false, stage: "checks", evidence };
+    }
+  }
+  // A plain commit, so the repo's own hooks (for example commitlint) apply.
+  const before = git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"], { allowFail: true }).out;
+  const res = git(dir, ["commit", "--quiet", "-F", "-"], { input: fm.message + "\n", allowFail: true });
+  if (!res.ok || git(dir, ["rev-parse", "HEAD"], { allowFail: true }).out === before) {
+    return { ok: false, stage: "commit", errors: [res.err || res.out || "git made no commit"] };
+  }
+  const sha = head(dir);
+  if (t) setTicket(hub, specId, msId, t.id, { status: "done", commit: sha, stopReason: null });
+  return { ok: true, sha, message: fm.message };
+}
+
+// ----------------------------------------------------------------- squash
+
+// Squash one repo's milestone branch into the spec branch. Safe to run again.
+export function squash(hub, { spec: specId, ms: msId, repo, subject, body, type }) {
+  const config = readConfig(hub);
+  const profile = readProfiles(hub)[repo];
+  const spec = loadSpec(hub, specId);
+  const ms = spec.milestones.find(m => m.id === msId);
+  if (!ms) throw new GitOpError(`no milestone ${msId}`);
+  if (ms.squash && ms.squash[repo]) return { ok: true, skipped: true, sha: ms.squash[repo] };
+  const dir = repoDir(hub, repo);
+  const sb = specBranch(specId), mb = msBranch(specId, msId);
+  const record = sha => { setMilestone(hub, specId, msId, { squash: { ...(loadMilestone(hub, specId, msId).squash || {}), [repo]: sha } }); return sha; };
+  if (isDirty(dir)) throw new GitOpError(`${repo} has uncommitted changes; run resume to stash them`);
+  const landed = !branchExists(dir, mb) || git(dir, ["diff", "--quiet", sb, mb], { allowFail: true }).ok;
+  if (landed) return { ok: true, landed: true, sha: record(head(dir, sb)) };
+  const fm = formatMessage({ config, profile, key: spec.key, subject, body, type });
+  if (!fm.ok) return { ok: false, errors: fm.errors };
+  git(dir, ["checkout", "--quiet", sb]);
+  git(dir, ["merge", "--squash", mb]);
+  const res = git(dir, ["commit", "--quiet", "-F", "-"], { input: fm.message + "\n", allowFail: true });
+  if (!res.ok) { git(dir, ["reset", "--quiet", "--merge"], { allowFail: true }); return { ok: false, errors: [res.err || res.out] }; }
+  return { ok: true, sha: record(head(dir)), message: fm.message };
+}
+
+// After every touched repo has a squash SHA: delete the milestone branches and set phase done.
+export function finishSquash(hub, specId, msId) {
+  const ms = loadMilestone(hub, specId, msId);
+  const repos = msRepos(ms);
+  const missing = repos.filter(r => !ms.squash[r]);
+  if (missing.length) return { ok: false, errors: [`no squash SHA for: ${missing.join(", ")}`] };
+  const deleted = [];
+  for (const repo of repos) {
+    const dir = repoDir(hub, repo);
+    const mb = msBranch(specId, msId);
+    if (currentBranch(dir) === mb) git(dir, ["checkout", "--quiet", specBranch(specId)]);
+    if (branchExists(dir, mb)) { git(dir, ["branch", "-D", mb]); deleted.push(`${repo}:${mb}`); }
+  }
+  setMilestone(hub, specId, msId, { phase: "done" });
+  return { ok: true, deleted };
+}
+
+// ----------------------------------------------------------------- resume
+
+const RESUME_ACTION = {
+  pending: "Create the milestone branches (branch), set phase building, and start the frontier.",
+  building: "Continue the frontier.",
+  accepting: "Run the acceptance check again. acceptanceFixRounds keeps its value.",
+  reviewing: "Run both reviews again. Write review.md only when both return.",
+  judging: "Run the judge on the findings in review.md with no verdict.",
+  fixing: "Send builder the fix findings with no fix commit. judgeRounds keeps its value.",
+  squashing: "Run squash for each repo (it skips or records landed squashes), then finish-squash.",
+  done: "Nothing.",
+};
+
+const stashMessage = (specId, scope) => `alper/${specId}/${scope} ${new Date().toISOString()}`;
+
+function stash(dir, message) {
+  git(dir, ["stash", "push", "--include-untracked", "-m", message]);
+  return git(dir, ["stash", "list", "-1", "--format=%gd %s"]).out;
+}
+
+// Reconcile the files with git. Never deletes work: uncommitted changes go to a stash.
+export function resume(hub, specId) {
+  const spec = loadSpec(hub, specId);
+  const report = { spec: specId, milestones: [] };
+  const local = {};
+  const dirOf = repo => (local[repo] ??= (() => { try { return repoDir(hub, repo); } catch { return null; } })());
+
+  for (const m of spec.milestones) {
+    if (m.phase === "done") continue;
+    const r = { id: m.id, phase: m.phase, changes: [], next: RESUME_ACTION[m.phase] };
+    if (m.stopReason) {
+      setMilestone(hub, specId, m.id, { stopReason: null });
+      r.changes.push(`cleared stop (brake ${m.stopReason.brake}: ${String(m.stopReason.text).split("\n")[0]})`);
+    }
+    for (const t of m.tickets) {
+      const dir = dirOf(t.repo);
+      if (t.status === "done") {
+        if (!t.commit || !dir || !commitExists(dir, t.commit)) {
+          setTicket(hub, specId, m.id, t.id, { status: "todo", commit: null });
+          r.changes.push(`${t.id}: done, but commit ${t.commit || "(none)"} is missing in ${t.repo} -> todo`);
+        }
+      } else if (t.status === "in-progress") {
+        const patch = { status: "todo" };
+        if (dir && isDirty(dir)) {
+          patch.stash = stash(dir, stashMessage(specId, `${m.id}/${t.id}`));
+          r.changes.push(`${t.id}: uncommitted work in ${t.repo} stashed as "${patch.stash}" -> todo`);
+        } else r.changes.push(`${t.id}: in progress with no uncommitted work -> todo`);
+        setTicket(hub, specId, m.id, t.id, patch);
+      } else if (t.status === "blocked") {
+        if (!t.stopReason && t.attempts < LIMITS.attempts) {
+          setTicket(hub, specId, m.id, t.id, { status: "todo" });
+          r.changes.push(`${t.id}: blocked, cause cleared -> todo`);
+        } else {
+          r.changes.push(`${t.id}: still blocked (${t.attempts}/${LIMITS.attempts} attempts${t.stopReason ? "; stopReason is set" : ""}). Clear stopReason and reset attempts after you resolve the cause.`);
+          r.stillBlocked = (r.stillBlocked || []).concat(t.id);
+        }
+      }
+    }
+    if (m.phase !== "pending") {
+      for (const repo of msRepos(m)) {
+        const dir = dirOf(repo);
+        if (dir && isDirty(dir)) {
+          const name = stash(dir, stashMessage(specId, `${m.id}/${m.phase}`));
+          updateDoc(m.file, d => ({ ...d, stash: [...(Array.isArray(d.stash) ? d.stash : d.stash ? [d.stash] : []), `${repo}: ${name}`] }));
+          r.changes.push(`${repo}: uncommitted work stashed as "${name}"`);
+        }
+      }
+    }
+    report.milestones.push(r);
+    break; // milestones run in order; later ones have not started
+  }
+  return report;
+}

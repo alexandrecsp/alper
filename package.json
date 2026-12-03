@@ -1,0 +1,12 @@
+{
+  "name": "alper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Alper: a Claude Code plugin that takes a product from idea to spec to built code, across many repos.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "bin": { "alper": "scripts/alper.mjs" },
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\""
+  }
+}

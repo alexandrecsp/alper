@@ -1,0 +1,119 @@
+---
+name: build
+description: Alper build. Runs an approved spec without a human, milestone by milestone, as the orchestrator - builders with TDD in parallel across repos, the tester's acceptance check, two parallel reviews, the judge, fixes, and a squash into the spec branch in each repo. Stops on any brake, and resumes from the last good point. Use only when the developer runs /alper:build.
+argument-hint: "<spec ID>"
+disable-model-invocation: true
+---
+
+# Build
+
+In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" <cmd>`.
+
+You are the **orchestrator**. You start every agent, you write the shared state through the CLI, and you **never write code**. After the developer approved the breakdown, nothing in this skill asks the developer anything. The brakes are the only control.
+
+## Hold these in every step
+
+- **Never push, never open a PR, never merge into a base branch.** The build ends at the spec branches, local only.
+- **One writer for each file.** Builders write their own ticket file (through the CLI). You write milestones, `review.md`, and `follow-ups.md` (through the CLI). `tester` writes the acceptance folder. Never edit these files by hand.
+- **Parallel across repos, sequential in one repo.** `alper frontier` gives at most one ready ticket for each repo.
+- **Context pointers, not copies.** Each brief holds paths. Agents read the files.
+- **The model for each agent:** run `alper model <agent>` before each start. When it prints a model, pass it in the Agent call. When it prints nothing, pass no model.
+- The CLI redraws the dashboard after each state write.
+
+## The brakes
+
+Each brake stops the build. The CLI records it on the milestone (`stopReason`), and the first brake wins.
+
+| # | Brake | Who detects it |
+|---|---|---|
+| 1 | A ticket cannot commit until its checks pass. | `alper commit` (the gate). Not a stop by itself. |
+| 2 | A ticket fails its checks 3 times. | `alper commit` blocks the ticket and prints `BRAKE 2`. |
+| 3 | The judge still returns `fix` after 2 rounds. | `alper round <spec> <M> judge` exits 3. |
+| 4 | A ticket needs a decision the spec does not contain. | `builder` blocks its ticket. |
+| 5 | A ticket needs a cross-repo contract change the spec does not contain. | `builder` blocks its ticket. |
+| 6 | The acceptance check fails after its one fix round. | `alper round <spec> <M> acceptance` exits 3. |
+
+**When a brake fires during parallel work:** start no new ticket. Let the builders that already run finish: each one commits, or hits its own brake. Then record the stop with `alper stop <spec> <M> <brake> "<reason>" --ticket <T>`, and go to **Stop**.
+
+## 0. Start
+
+1. `alper paths <spec>`: keep the CLI path, the hub path, and the spec paths for the briefs.
+2. `alper status <spec>`. The spec's stage must be `approved`. Otherwise stop, and send the developer to `/alper:spec`.
+3. `alper resume <spec>`. It makes the files match git: a `done` ticket with a missing commit goes back to `todo`, uncommitted work goes to a stash (never discarded), a cleared stop is removed, and counters keep their values. Report its changes in one short list.
+4. When `resume` reports `stillBlocked` tickets, the cause is not resolved. Go to **Stop**, and tell the developer what to clear.
+
+## 1. Run each milestone in order
+
+Take the first milestone whose phase is not `done`. Run its phase, then the next phase, until it is `done`. Then take the next milestone.
+
+### `pending`
+
+`alper branch <spec> <M>` (it creates the milestone branch from the spec branch, in each touched repo, and checks it out). Then `alper phase <spec> <M> building`.
+
+### `building`
+
+1. When `<M>/acceptance/check.md` does not exist, start `tester` with `mode: write`, **in the same message as the first builders**. Brief: `hub`, `spec`, `milestone`, `specFile`, `milestoneFile`, `acceptance` (the folder path), `repos`, `template` (`${CLAUDE_PLUGIN_ROOT}/templates/check.md`).
+2. `alper frontier <spec> <M>`. For each ticket in `ready`, start one `builder`, all in one message. Brief: `mode: ticket`, `cli`, `hub`, `spec`, `milestone`, `ticket` (ID and file path), `repo`, `repoPath`, `skills` (`${CLAUDE_PLUGIN_ROOT}/skills/tdd/SKILL.md`, `.../commit/SKILL.md`, `.../patterns/SKILL.md`), `specFile`, `profile`.
+3. When a builder returns:
+   - `done`: run the frontier again, and start the new ready tickets.
+   - `blocked`: a brake fired (2, 4, or 5). Start no new ticket. Wait for the running builders. Then `alper stop <spec> <M> <brake> "<ticket>: <reason>" --ticket <ticket>`, and go to **Stop**.
+4. When the frontier says `complete`, wait for `tester` if it still runs. Then `alper phase <spec> <M> accepting`.
+5. When the frontier says `stuck` with no brake, stop with brake 4 and the reason "the ticket graph cannot progress".
+
+### `accepting`
+
+1. Start `tester` with `mode: run`.
+2. `RESULT: pass`: `alper set-ms <spec> <M> verified=yes`. `RESULT: unverified`: `alper set-ms <spec> <M> verified=unverified`. Then `alper phase <spec> <M> reviewing`.
+3. `RESULT: fail`: run `alper round <spec> <M> acceptance --evidence "<first line of the evidence>"`.
+   - Exit 3: brake 6 is recorded. Go to **Stop**.
+   - Exit 0: the one fix round. Start `builder` with `mode: acceptance-fix` and the full `evidence`, in the repo that `CAUSE` names (`repoPath` on the milestone branch). When `CAUSE` is `check`, or names no repo, stop with brake 6 and the tester's reason. Then go to step 1 of this phase.
+
+The review never starts on a milestone that fails its acceptance check.
+
+### `reviewing`
+
+1. For each touched repo, the diff range is `sdd/<spec>/spec..sdd/<spec>/<M>`.
+2. Start `spec-reviewer` and `standards-reviewer` **in one message**. Briefs as in their agent files, with `review` set to `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md`.
+3. Wait for **both**. Then write their `FINDINGS` arrays, joined, to one JSON file in the scratch space, and run `alper review <spec> <M> add-json <file>`. With no findings at all, skip to `alper phase <spec> <M> judging` and then straight to `squashing`.
+4. `alper phase <spec> <M> judging`.
+
+### `judging`
+
+1. Start `judge` with the findings that have no verdict (`alper review <spec> <M> list`), `rules` set to `${CLAUDE_PLUGIN_ROOT}/skills/judge-rules/SKILL.md`, and `round` set to the milestone's `judgeRounds` + 1.
+2. For each verdict: `alper review <spec> <M> verdict <F> <fix|defer|reject> "<reason>"`. A `defer` goes to `follow-ups.md` by itself.
+3. No `fix` verdicts: `alper phase <spec> <M> squashing`.
+4. One or more `fix` verdicts: `alper round <spec> <M> judge`. Exit 3: brake 3 is recorded, go to **Stop**. Exit 0: the phase is now `fixing`.
+
+### `fixing`
+
+1. Group the `fix` findings with no fix commit by repo (from their evidence).
+2. Start one `builder` for each repo with `mode: fix` and its findings, all in one message.
+3. For each commit in a return block: `alper review <spec> <M> fixed <F> <sha>`.
+4. A builder that returns `blocked`: stop with its brake (2, 4, or 5).
+5. A finding in `NOT FIXED` because the spec lacks a decision: stop with brake 4.
+6. When every `fix` finding has a fix commit: `alper phase <spec> <M> reviewing`. The next review and judge round runs on the milestone diff with the fixes.
+
+### `squashing`
+
+1. For each touched repo, write one squash subject that describes **the repo after the milestone** (the `commit` skill), then `alper squash <spec> <M> <repo> --subject "<subject>" [--type <type>]`. It skips a repo whose squash is recorded, and records a squash that landed before a crash.
+2. `alper finish-squash <spec> <M>`. It deletes the milestone branches and sets the phase to `done`.
+
+## 2. Finish
+
+When every milestone is `done`, report:
+
+- For each repo: the spec branch, its base, and its commits (`git -C <path> log --oneline <base>..sdd/<spec>/spec`).
+- The milestones marked `unverified`, and why.
+- The follow-ups (`follow-ups.md`).
+- The next steps for the developer: review each spec branch, push it, and open the PRs. Alper does none of these.
+
+## Stop
+
+Show `alper status <spec>`. Say which brake fired, where, and why, in one line. Tell the developer how to resume:
+
+1. Resolve the cause (for brakes 4 and 5: add the decision or contract to the spec).
+2. For a ticket stop: clear `stopReason` in the ticket file, and reset `attempts` when the brake was 2.
+3. For brake 3 or 6: reset `judgeRounds` or `acceptanceFixRounds` in `milestone.md` only after the cause is resolved.
+4. Run `/alper:build <spec>` again. It resumes from the phase where it stopped.
+
+Counters never reset by themselves. Only the developer resets them.

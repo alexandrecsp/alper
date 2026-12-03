@@ -1,0 +1,471 @@
+#!/usr/bin/env node
+// Alper CLI. The skills and agents call this for every deterministic step.
+// Usage: node scripts/alper.mjs <command> [args] [--hub <path>]
+// Exit codes: 0 ok · 1 error or failed check · 2 bad usage · 3 a brake fired.
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as H from "./lib/hub.mjs";
+import { parseScalar, stringifyYaml } from "./lib/yaml.mjs";
+import { checkKey, formatMessage, checkMessage } from "./lib/commit.mjs";
+import { modelFor } from "./lib/model.mjs";
+import * as P from "./lib/plan.mjs";
+import * as O from "./lib/ops.mjs";
+import * as G from "./lib/gitops.mjs";
+import { readState, statusText } from "./lib/state.mjs";
+import { renderDashboard } from "./lib/dashboard.mjs";
+import { joinVariants, storyTrace, readStoryNumbers, gapCount } from "./lib/proto.mjs";
+import { detectRepo } from "./lib/detect.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const TEMPLATES = path.join(ROOT, "templates");
+
+// ------------------------------------------------------------------ args
+
+function parseArgs(argv) {
+  const pos = [], opt = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--")) {
+      const eq = a.indexOf("=");
+      if (eq > 0) opt[a.slice(2, eq)] = a.slice(eq + 1);
+      else if (i + 1 < argv.length && !argv[i + 1].startsWith("--")) opt[a.slice(2)] = argv[++i];
+      else opt[a.slice(2)] = true;
+    } else pos.push(a);
+  }
+  return { pos, opt };
+}
+
+class Usage extends Error {}
+const need = (v, what) => { if (v === undefined || v === null || v === true || v === "") throw new Usage(`missing ${what}`); return v; };
+const out = v => process.stdout.write((typeof v === "string" ? v : JSON.stringify(v, null, 2)) + "\n");
+const fields = list => Object.fromEntries(list.map(kv => {
+  const i = kv.indexOf("=");
+  if (i < 1) throw new Usage(`expected field=value, got "${kv}"`);
+  return [kv.slice(0, i), parseScalar(kv.slice(i + 1))];
+}));
+const readStdin = () => { try { return fs.readFileSync(0, "utf8"); } catch { return ""; } };
+
+function hubOf(opt) {
+  return opt.hub ? path.resolve(opt.hub) : H.findHub();
+}
+
+function redraw(hub) {
+  try { renderDashboard(hub); } catch (e) { process.stderr.write(`dashboard not rendered: ${e.message}\n`); }
+}
+
+function copyTemplate(name, dest, vars = {}) {
+  let t = fs.readFileSync(path.join(TEMPLATES, name), "utf8");
+  for (const [k, v] of Object.entries(vars)) t = t.split(`{{${k}}}`).join(v);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, t);
+}
+
+// -------------------------------------------------------------- commands
+
+const HELP = `alper <command>
+
+Hub and repos
+  hub-init [--product N] [--key-pattern RE] [--key-format F] [--ceiling N]
+  repo-add <name> --remote URL [--path LOCAL]     write repos/<name>.yaml from detection
+  repo-path <name> <local-path>                   record a local path in .local/repos.yaml
+  detect <path>                                   facts a script can find in a repo
+  paths [spec]   config   model <agent>
+
+Spec and breakdown
+  spec-id <slug>        next free spec ID          spec-new <slug>   create the spec folder
+  key-check <value>     stage <spec> <brainstorm|spec|approved>
+  new-milestone <spec> <M> --title T               new-ticket <spec> <M> <T> --repo R --title T [--kind test-setup] [--blocked-by T1,T2] [--seam S]
+  validate <spec>   ceiling <spec>   graph <spec> [M]
+
+Build
+  branch <spec> [M]     frontier <spec> <M>        phase <spec> <M> <phase>
+  start <spec> <M> <T>  block <spec> <M> <T> <brake> <text>   set-ticket <spec> <M> <T> k=v...
+  set-ms <spec> <M> k=v...    stop <spec> <M> <brake> <text> [--ticket T]
+  round <spec> <M> judge|acceptance [--evidence TEXT]
+  checks <repo>
+  commit --spec S --repo R --subject TEXT [--body TEXT] [--type T] [--ticket M/T] [--skip-checks]
+  commit-msg --spec S --repo R --subject TEXT [--body TEXT] [--type T]
+  commit-check --spec S --repo R [--message TEXT | stdin]
+  review <spec> <M> add <spec|standards> <text> | add-json <file> | verdict <F> <fix|defer|reject> <reason> | fixed <F> <sha> | list
+  squash <spec> <M> <repo> --subject TEXT [--body TEXT] [--type T]
+  finish-squash <spec> <M>
+  resume <spec>
+
+Status
+  status [spec] [--json]    dashboard
+
+Prototype
+  join <out.html> <variant.html>... [--question TEXT]
+  trace <screens.html> <stories.md> [--no-ui 3,4]
+  gaps <gaps.md> <round>
+`;
+
+const C = {
+  help: () => out(HELP),
+
+  "hub-init": ({ opt }) => {
+    const hub = path.resolve(opt.hub || ".");
+    const hp = H.hubPaths(hub);
+    const made = [];
+    if (!fs.existsSync(hp.config)) {
+      const cfg = {
+        product: opt.product || path.basename(hub),
+        keyPattern: opt["key-pattern"] || "",
+        keyFormat: opt["key-format"] || "{key}: {subject}",
+        ceiling: opt.ceiling ? Number(opt.ceiling) : 6,
+        models: {},
+        dashboard: { refresh: 10 },
+      };
+      if (cfg.keyPattern) { try { new RegExp(cfg.keyPattern); } catch (e) { throw new Usage(`--key-pattern is not a valid regex: ${e.message}`); } }
+      fs.writeFileSync(hp.config, "# Alper hub config. Versioned. See the Alper README.\n" + stringifyYaml(cfg));
+      made.push(H.CONFIG_FILE);
+    }
+    for (const d of [hp.profiles, hp.adr, hp.specs]) if (!fs.existsSync(d)) { fs.mkdirSync(d, { recursive: true }); made.push(path.relative(hub, d) + "/"); }
+    if (!fs.existsSync(hp.glossary)) { copyTemplate("GLOSSARY.md", hp.glossary); made.push(H.GLOSSARY_FILE); }
+    const gi = path.join(hub, ".gitignore");
+    const cur = fs.existsSync(gi) ? fs.readFileSync(gi, "utf8") : "";
+    if (!cur.split(/\r?\n/).includes(H.LOCAL_DIR + "/")) { fs.appendFileSync(gi, (cur && !cur.endsWith("\n") ? "\n" : "") + H.LOCAL_DIR + "/\n"); made.push(".gitignore"); }
+    out({ hub, created: made });
+  },
+
+  "repo-add": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const name = need(pos[0], "repo name");
+    if (!/^[a-z0-9][a-z0-9_-]*$/.test(name)) throw new Usage("repo names use a-z, 0-9, _ and -");
+    const file = path.join(H.hubPaths(hub).profiles, `${name}.yaml`);
+    const det = opt.path ? detectRepo(path.resolve(opt.path)) : null;
+    if (!fs.existsSync(file)) {
+      const prof = {
+        name,
+        remote: opt.remote || det?.remote || "",
+        checks: det ? det.checks : { types: null, lint: null, tests: null },
+        testMode: "default",
+        architecture: "",
+        commitPrefix: det?.commitPrefix || "",
+        adrDir: "docs/adr",
+        theme: det && det.themeHints.length ? { sources: det.themeHints } : null,
+      };
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `# Repo profile: ${name}. Versioned. Confirm each detected value.\n` + stringifyYaml(prof));
+    }
+    if (opt.path) H.writeLocalRepos(hub, { ...H.readLocalRepos(hub), [name]: path.resolve(opt.path).replace(/\\/g, "/") });
+    out({ profile: file, detected: det });
+  },
+
+  "repo-path": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const [name, p] = [need(pos[0], "repo name"), need(pos[1], "local path")];
+    const abs = path.resolve(p);
+    if (!fs.existsSync(abs)) throw new Usage(`${abs} does not exist`);
+    H.writeLocalRepos(hub, { ...H.readLocalRepos(hub), [name]: abs.replace(/\\/g, "/") });
+    out({ repo: name, path: abs });
+  },
+
+  detect: ({ pos }) => out(detectRepo(path.resolve(need(pos[0], "repo path")))),
+
+  paths: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const r = { hub: H.hubPaths(hub), plugin: ROOT, templates: TEMPLATES, cli: path.join(ROOT, "scripts", "alper.mjs") };
+    if (pos[0]) { const id = H.resolveSpecId(hub, pos[0]); r.spec = H.specPaths(hub, id); r.specId = id; }
+    out(r);
+  },
+
+  config: ({ opt }) => { const hub = hubOf(opt); out({ hub, config: H.readConfig(hub), profiles: H.readProfiles(hub), local: H.readLocalRepos(hub) }); },
+
+  model: ({ pos, opt }) => { const m = modelFor(H.readConfig(hubOf(opt)), need(pos[0], "agent name")); if (m) out(m); },
+
+  "spec-id": ({ pos, opt }) => out(H.nextSpecId(hubOf(opt), need(pos[0], "slug"))),
+
+  "spec-new": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.nextSpecId(hub, need(pos[0], "slug"));
+    const sp = H.specPaths(hub, id);
+    fs.mkdirSync(sp.dir, { recursive: true });
+    copyTemplate("brainstorm.md", sp.brainstorm, { id, date: new Date().toISOString().slice(0, 10) });
+    redraw(hub);
+    out({ id, dir: sp.dir, brainstorm: sp.brainstorm });
+  },
+
+  "key-check": ({ pos, opt }) => {
+    const r = checkKey(H.readConfig(hubOf(opt)), pos[0] || "");
+    out(r);
+    return r.ok ? 0 : 1;
+  },
+
+  stage: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const stage = need(pos[1], "stage");
+    if (stage === "approved") {
+      const v = P.validateSpec(hub, id);
+      if (!v.ok) { out({ ok: false, errors: v.errors }); return 1; }
+    }
+    O.setSpecStage(hub, id, stage);
+    redraw(hub);
+    out({ ok: true, spec: id, stage });
+  },
+
+  "new-milestone": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const ms = need(pos[1], "milestone ID");
+    if (!P.MS_ID_RE.test(ms)) throw new Usage("milestone IDs look like M001");
+    const mp = H.milestonePaths(hub, id, ms);
+    if (fs.existsSync(mp.milestone)) throw new Usage(`${mp.milestone} exists`);
+    const title = need(opt.title, "--title");
+    fs.mkdirSync(mp.tickets, { recursive: true });
+    O.writeDoc(mp.milestone, { id: ms, title, phase: "pending", judgeRounds: 0, acceptanceFixRounds: 0, verified: null, squash: {}, stopReason: null },
+      fs.readFileSync(path.join(TEMPLATES, "milestone.md"), "utf8"));
+    out({ milestone: mp.milestone });
+  },
+
+  "new-ticket": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const [ms, t] = [need(pos[1], "milestone ID"), need(pos[2], "ticket ID")];
+    if (!P.T_ID_RE.test(t)) throw new Usage("ticket IDs look like T001");
+    const file = H.ticketPath(hub, id, ms, t);
+    if (fs.existsSync(file)) throw new Usage(`${file} exists`);
+    const blockedBy = typeof opt["blocked-by"] === "string" ? opt["blocked-by"].split(",").map(x => x.trim()).filter(Boolean) : [];
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    O.writeDoc(file, { id: t, title: need(opt.title, "--title"), repo: need(opt.repo, "--repo"), kind: opt.kind || "feature", blockedBy,
+      seam: typeof opt.seam === "string" ? opt.seam : "", status: "todo", attempts: 0, commit: null, stash: null, stopReason: null },
+      fs.readFileSync(path.join(TEMPLATES, "ticket.md"), "utf8"));
+    out({ ticket: file });
+  },
+
+  validate: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const r = P.validateSpec(hub, H.resolveSpecId(hub, pos[0]));
+    out(r);
+    return r.ok ? 0 : 1;
+  },
+
+  ceiling: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const r = P.checkCeiling(hub, H.resolveSpecId(hub, pos[0]));
+    out(r);
+    return r.ok ? 0 : 1;
+  },
+
+  graph: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const spec = P.loadSpec(hub, id);
+    const ids = pos[1] ? [pos[1]] : spec.milestones.map(m => m.id);
+    const r = {};
+    for (const m of ids) r[m] = P.writeTicketGraph(hub, id, m);
+    redraw(hub);
+    out(pos[1] ? r[pos[1]] : r);
+  },
+
+  frontier: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    out(P.frontier(P.loadSpec(hub, id), need(pos[1], "milestone ID")));
+  },
+
+  branch: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    out(G.ensureBranches(hub, H.resolveSpecId(hub, pos[0]), pos[1]));
+  },
+
+  phase: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    O.setPhase(hub, id, need(pos[1], "milestone ID"), need(pos[2], "phase"));
+    redraw(hub);
+    out({ ok: true, milestone: pos[1], phase: pos[2] });
+  },
+
+  start: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const t = P.loadMilestone(hub, id, need(pos[1], "milestone ID")).tickets.find(x => x.id === need(pos[2], "ticket ID"));
+    if (!t) throw new Usage(`no ticket ${pos[2]}`);
+    if (t.status !== "todo") throw new Usage(`${t.id} is ${t.status}, not todo`);
+    O.setTicket(hub, id, pos[1], pos[2], { status: "in-progress" });
+    redraw(hub);
+    out({ ok: true, ticket: pos[2], status: "in-progress" });
+  },
+
+  block: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    O.blockTicket(hub, id, need(pos[1], "milestone ID"), need(pos[2], "ticket ID"), need(pos[3], "brake number"), need(pos.slice(4).join(" "), "reason"));
+    redraw(hub);
+    out({ ok: true, ticket: pos[2], status: "blocked" });
+  },
+
+  "set-ticket": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    out(O.setTicket(hub, id, need(pos[1], "milestone ID"), need(pos[2], "ticket ID"), fields(pos.slice(3))));
+    redraw(hub);
+  },
+
+  "set-ms": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const f = fields(pos.slice(2));
+    if ("phase" in f) throw new Usage("use the phase command to change the phase");
+    out(O.setMilestone(hub, id, need(pos[1], "milestone ID"), f));
+    redraw(hub);
+  },
+
+  stop: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const r = O.stopMilestone(hub, id, need(pos[1], "milestone ID"), need(pos[2], "brake number"), need(pos.slice(3).join(" "), "reason"), opt.ticket);
+    redraw(hub);
+    out({ ok: true, ...r });
+    return 3;
+  },
+
+  round: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const ms = need(pos[1], "milestone ID");
+    const kind = need(pos[2], "judge or acceptance");
+    const r = kind === "judge" ? O.judgeRound(hub, id, ms) : kind === "acceptance" ? O.acceptanceRound(hub, id, ms, opt.evidence) : null;
+    if (!r) throw new Usage("round takes judge or acceptance");
+    redraw(hub);
+    out(r.brake ? { ...r, result: `BRAKE ${kind === "judge" ? 3 : 6}: the build stops` } : { ...r, result: "run the fix round" });
+    return r.brake ? 3 : 0;
+  },
+
+  checks: ({ pos, opt }) => {
+    const r = G.runChecks(hubOf(opt), need(pos[0], "repo"));
+    out({ ok: r.ok, results: r.results.map(x => ({ name: x.name, cmd: x.cmd, ok: x.ok, output: x.ok ? undefined : x.output.split("\n").slice(-40).join("\n") })) });
+    return r.ok ? 0 : 1;
+  },
+
+  commit: ({ opt }) => {
+    const hub = hubOf(opt);
+    const spec = H.resolveSpecId(hub, need(opt.spec, "--spec"));
+    const r = G.commit(hub, { spec, repo: need(opt.repo, "--repo"), subject: need(opt.subject, "--subject"), body: opt.body === true ? "" : opt.body, type: opt.type, ticket: opt.ticket, skipChecks: !!opt["skip-checks"] });
+    redraw(hub);
+    if (r.brake) { out({ ...r, result: `BRAKE ${r.brake}: ${opt.ticket} failed its checks ${r.attempts}/${r.limit} times. Return blocked.` }); return 3; }
+    out(r);
+    return r.ok ? 0 : 1;
+  },
+
+  "commit-msg": ({ opt }) => {
+    const hub = hubOf(opt);
+    const spec = P.loadSpec(hub, H.resolveSpecId(hub, need(opt.spec, "--spec")));
+    const profile = H.readProfiles(hub)[need(opt.repo, "--repo")];
+    if (!profile) throw new Usage(`no profile for ${opt.repo}`);
+    const r = formatMessage({ config: H.readConfig(hub), profile, key: spec.key, subject: need(opt.subject, "--subject"), body: opt.body === true ? "" : opt.body, type: opt.type });
+    out(r.ok ? r.message : r);
+    return r.ok ? 0 : 1;
+  },
+
+  "commit-check": ({ opt }) => {
+    const hub = hubOf(opt);
+    const spec = P.loadSpec(hub, H.resolveSpecId(hub, need(opt.spec, "--spec")));
+    const profile = H.readProfiles(hub)[need(opt.repo, "--repo")];
+    const message = typeof opt.message === "string" ? opt.message : readStdin();
+    const r = checkMessage(message, { config: H.readConfig(hub), profile, key: spec.key });
+    out(r);
+    return r.ok ? 0 : 1;
+  },
+
+  review: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const ms = need(pos[1], "milestone ID");
+    const sub = need(pos[2], "review subcommand");
+    let r;
+    if (sub === "add") r = { added: O.addFindings(hub, id, ms, [{ axis: need(pos[3], "axis"), text: need(pos.slice(4).join(" "), "finding text") }]) };
+    else if (sub === "add-json") {
+      const list = JSON.parse(fs.readFileSync(need(pos[3], "JSON file"), "utf8"));
+      r = { added: O.addFindings(hub, id, ms, list) };
+    } else if (sub === "verdict") r = O.setVerdict(hub, id, ms, need(pos[3], "finding ID"), need(pos[4], "verdict"), need(pos.slice(5).join(" "), "reason"));
+    else if (sub === "fixed") r = O.setFix(hub, id, ms, need(pos[3], "finding ID"), need(pos[4], "fix SHA"));
+    else if (sub === "list") r = O.readReview(H.milestonePaths(hub, id, ms).review);
+    else throw new Usage("review takes add, add-json, verdict, fixed, or list");
+    if (sub !== "list") redraw(hub);
+    out(r);
+  },
+
+  squash: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const r = G.squash(hub, { spec: id, ms: need(pos[1], "milestone ID"), repo: need(pos[2], "repo"), subject: opt.subject, body: opt.body === true ? "" : opt.body, type: opt.type });
+    redraw(hub);
+    out(r);
+    return r.ok ? 0 : 1;
+  },
+
+  "finish-squash": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const r = G.finishSquash(hub, H.resolveSpecId(hub, pos[0]), need(pos[1], "milestone ID"));
+    redraw(hub);
+    out(r);
+    return r.ok ? 0 : 1;
+  },
+
+  resume: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const r = G.resume(hub, H.resolveSpecId(hub, pos[0]));
+    redraw(hub);
+    out(r);
+  },
+
+  status: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const state = readState(hub);
+    const id = pos[0] ? H.resolveSpecId(hub, pos[0]) : null;
+    out(opt.json ? state : statusText(state, id));
+  },
+
+  dashboard: ({ opt }) => {
+    const r = renderDashboard(hubOf(opt));
+    out(r.file);
+  },
+
+  join: ({ pos, opt }) => {
+    const dest = need(pos[0], "output file");
+    const files = pos.slice(1);
+    fs.writeFileSync(dest, joinVariants(files, { question: typeof opt.question === "string" ? opt.question : undefined }));
+    out({ file: path.resolve(dest), variants: files.length });
+  },
+
+  trace: ({ pos, opt }) => {
+    const html = fs.readFileSync(need(pos[0], "screens file"), "utf8");
+    const stories = readStoryNumbers(fs.readFileSync(need(pos[1], "stories file"), "utf8"));
+    const r = storyTrace(html, stories, { noUi: typeof opt["no-ui"] === "string" ? opt["no-ui"].split(",") : [] });
+    out(r);
+    return r.screensWithoutStory.length || r.unknownStories.length || r.storiesWithoutScreen.length ? 1 : 0;
+  },
+
+  gaps: ({ pos }) => {
+    const r = gapCount(fs.readFileSync(need(pos[0], "gaps.md"), "utf8"), need(pos[1], "round"));
+    out(r);
+    return r.stop ? 1 : 0;
+  },
+};
+
+export const COMMANDS = Object.keys(C);
+
+// ------------------------------------------------------------------ main
+
+export function main(argv) {
+  const [cmd, ...rest] = argv;
+  const fn = C[cmd || "help"];
+  if (!fn) { process.stderr.write(`unknown command "${cmd}". Run: alper help\n`); return 2; }
+  try {
+    const code = fn(parseArgs(rest));
+    return typeof code === "number" ? code : 0;
+  } catch (e) {
+    if (e instanceof Usage) { process.stderr.write(`usage: ${e.message}\n`); return 2; }
+    process.stderr.write(`error: ${e.message}\n`);
+    return 1;
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = main(process.argv.slice(2));
+}

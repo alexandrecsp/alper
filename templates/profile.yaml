@@ -1,0 +1,19 @@
+# Repo profile. Versioned in the hub: repos/<name>.yaml
+name: api
+remote: git@example.com:acme/api.git
+checks:
+  types: pnpm tsc --noEmit
+  lint: pnpm lint
+  tests: pnpm test
+# default: a repo with no test runner gets a test setup ticket. no-tests: tickets skip TDD, milestones are unverified.
+testMode: default
+# The detected (brownfield) or chosen (greenfield) architecture style, in one or two lines.
+architecture: "Hexagonal: domain in src/domain, adapters in src/adapters, HTTP in src/http"
+# Empty for none. "{type}: " for Conventional Commits (commitlint).
+commitPrefix: ""
+commitTypes: [feat, fix, refactor, test, docs, chore, build, ci, perf, style]
+# Repo-only ADRs go here, on the spec branch.
+adrDir: docs/adr
+# UI repos only: where the theme lives. Hi-fi prototypes use it.
+theme:
+  sources: [src/styles/tokens.css, tailwind.config.ts, src/components/ui/]

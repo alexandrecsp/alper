@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alper · acme-workshop</title>
+<!-- Mockup loads mermaid from a CDN. The real dashboard loads a copy that the plugin ships, so it works offline. -->
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<style>
+  /* ---- Roles. One place for every color. ---- */
+  :root {
+    color-scheme: dark;
+    --page:      #0b0c0d;
+    --surface:   #121315;
+    --surface-2: #17191b;
+    --line:      #23262a;
+    --line-2:    #30343a;
+    --ink:       #e7e7e4;
+    --ink-2:     #9a9ea4;
+    --ink-3:     #62666c;
+    /* Status (muted pastels, validated on --surface: CVD all-pairs >= 9.1, normal-vision >= 16.2, contrast >= 3:1).
+       Always paired with a glyph + label, never color alone. */
+    --todo:  #6f737a;
+    --run:   #9aa8ff;
+    --done:  #7fd9c4;
+    --stop:  #f5c46a;   /* the one accent: stops, blocked tickets, brakes at limit */
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0; }
+  html, body { height: 100%; }
+  body { background: var(--page); color: var(--ink); font: 13px/1.45 var(--sans); }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: inherit; }
+  .mono { font-family: var(--mono); font-feature-settings: "tnum"; }
+  .lb { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+  .muted { color: var(--ink-2); }
+  .faint { color: var(--ink-3); }
+
+  /* ---- Shell ---- */
+  .app { display: grid; grid-template-rows: 48px 1fr; grid-template-columns: 232px 1fr 340px; height: 100vh; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 24px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--page); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .28em; font-size: 12px; }
+  .brand i { width: 12px; height: 12px; background: var(--ink); display: inline-block; }
+  .crumb { color: var(--ink-2); }
+  .crumb b { color: var(--ink); font-weight: 500; }
+  .spacer { flex: 1; }
+  .live { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); padding: 4px 10px; }
+  .live .dot { width: 6px; height: 6px; background: var(--done); }
+  .live.paused .dot { background: var(--ink-3); }
+  .mock { border: 1px dashed var(--line-2); padding: 3px 8px; color: var(--ink-3); }
+
+  aside.nav { border-right: 1px solid var(--line); padding: 18px 0; overflow: auto; background: var(--page); }
+  aside.nav > .lb { padding: 0 20px 10px; }
+  .spec-item { display: block; width: 100%; padding: 10px 20px; border-left: 2px solid transparent; }
+  .spec-item:hover { background: var(--surface); }
+  .spec-item.on { background: var(--surface); border-left-color: var(--ink); }
+  .spec-item .id { font-family: var(--mono); font-size: 12px; }
+  .spec-item .st { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+  .nav-foot { margin-top: 24px; padding: 16px 20px 0; border-top: 1px solid var(--line); }
+  .nav-foot div { display: flex; justify-content: space-between; padding: 3px 0; }
+
+  main { overflow: auto; padding: 24px 28px 48px; }
+  aside.detail { border-left: 1px solid var(--line); overflow: auto; background: var(--surface); }
+
+  /* ---- Glyph + label status ---- */
+  .g { display: inline-block; width: 9px; height: 9px; flex: none; }
+  .g.todo { border: 1px solid var(--todo); }
+  .g.run  { background: linear-gradient(90deg, var(--run) 50%, transparent 50%); border: 1px solid var(--run); }
+  .g.done { background: var(--done); }
+  .g.blk  { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid var(--stop); }
+
+  /* ---- Spec head + view bar ---- */
+  .spec-head h1 { font-size: 22px; font-weight: 400; letter-spacing: -.01em; }
+  .spec-head h1 .mono { font-size: 13px; color: var(--ink-2); margin-right: 12px; vertical-align: 3px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; }
+  .meta span { color: var(--ink-2); }
+  .meta b { color: var(--ink); font-weight: 400; font-family: var(--mono); font-size: 12px; }
+  .viewbar { display: flex; align-items: stretch; margin-top: 18px; border-bottom: 1px solid var(--line); }
+  .viewbar button { padding: 9px 14px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); box-shadow: inset 0 -2px 0 transparent; }
+  .viewbar button:hover { color: var(--ink); }
+  .viewbar button.on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+  .viewbar .path { margin-left: auto; display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+  .viewbar .path button { padding: 0; font: inherit; letter-spacing: 0; text-transform: none; color: var(--ink-2); box-shadow: none; }
+  .viewbar .path button:hover { color: var(--ink); text-decoration: underline; }
+  .viewbar .path b { color: var(--ink); font-weight: 400; }
+
+  /* ---- Stop banner ---- */
+  .stop { margin-top: 20px; border: 1px solid var(--stop); border-left-width: 4px; background: rgba(245,196,106,.06); padding: 12px 16px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 14px; align-items: start; }
+  .stop .g { margin-top: 4px; }
+  .stop .t { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--stop); }
+  .stop .why { grid-column: 2; font-family: var(--mono); font-size: 12px; color: var(--ink); }
+  .stop .next { grid-column: 2; color: var(--ink-2); }
+  .stop .acts { grid-row: 1 / span 3; grid-column: 3; display: flex; gap: 6px; }
+  .btn { border: 1px solid var(--line-2); padding: 6px 10px; color: var(--ink-2); white-space: nowrap; }
+  .btn:hover { color: var(--ink); border-color: var(--ink-3); }
+
+  /* ---- KPI tiles ---- */
+  .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 20px; }
+  .tile { background: var(--surface); padding: 14px 16px 16px; min-height: 96px; display: flex; flex-direction: column; justify-content: space-between; }
+  .tile .v { font-size: 28px; font-weight: 300; letter-spacing: -.02em; margin-top: 6px; }
+  .tile .v small { font-size: 14px; color: var(--ink-3); margin-left: 2px; }
+  .seg { display: flex; gap: 2px; height: 4px; margin-top: 10px; }
+  .seg i { display: block; height: 100%; }
+  .tile .sub { font-size: 11.5px; color: var(--ink-2); margin-top: 8px; }
+
+  /* ---- Milestone tabs + panel ---- */
+  .section { margin-top: 28px; }
+  .section-h { display: flex; align-items: center; gap: 16px; margin-bottom: 10px; }
+  .tabs { display: flex; border: 1px solid var(--line); width: max-content; }
+  .tab { padding: 9px 16px; display: flex; align-items: center; gap: 8px; border-right: 1px solid var(--line); color: var(--ink-2); }
+  .tab:last-child { border-right: 0; }
+  .tab:hover { color: var(--ink); background: var(--surface); }
+  .tab.on { color: var(--ink); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--ink); }
+  .tab .mono { font-size: 12px; }
+  .ms { border: 1px solid var(--line); background: var(--surface); }
+  .ms-top { padding: 16px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+  .ms-top h2 { font-size: 15px; font-weight: 400; }
+  .ms-grid { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1.2fr; }
+  .ms-cell { padding: 14px 18px 16px; border-right: 1px solid var(--line); }
+  .ms-cell:last-child { border-right: 0; }
+  .ms-cell .val { margin-top: 8px; }
+
+  .phases { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 10px; }
+  .phases div { height: 4px; background: var(--line-2); }
+  .phases div.past { background: var(--ink-3); }
+  .phases div.now  { background: var(--run); }
+  .phases div.now.halt { background: var(--stop); }
+  .phases div.all  { background: var(--done); }
+  .phase-names { margin-top: 8px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+  .phase-names .now { color: var(--ink); }
+
+  .meter { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .meter .boxes { display: flex; gap: 2px; }
+  .meter .boxes i { width: 18px; height: 8px; border: 1px solid var(--line-2); display: block; }
+  .meter .boxes i.on { background: var(--ink-2); border-color: var(--ink-2); }
+  .meter.limit .boxes i.on { background: var(--stop); border-color: var(--stop); }
+  .meter .n { font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+  .meter.limit .n { color: var(--stop); }
+  .meter .k { width: 110px; font-size: 11.5px; color: var(--ink-2); }
+
+  /* ---- Ticket graph ---- */
+  .graph-wrap { border: 1px solid var(--line); border-top: 0; background: var(--page); overflow: auto; position: relative; }
+  .graph { position: relative; min-width: 100%; }
+  .graph svg { position: absolute; inset: 0; pointer-events: none; }
+  .lane { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+  .lane:first-child { border-top: 0; }
+  .lane-name { position: absolute; left: 0; top: 0; bottom: 0; width: 92px; padding: 12px 16px; border-right: 1px solid var(--line); background: var(--surface); }
+  .lane-name .mono { font-size: 12px; color: var(--ink); }
+  .lane-name .base { font-size: 10.5px; color: var(--ink-3); margin-top: 2px; font-family: var(--mono); }
+  .card { position: absolute; width: 214px; height: 64px; background: var(--surface-2); border: 1px solid var(--line-2); padding: 8px 10px 8px 13px; overflow: hidden; }
+  .card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); }
+  .card:hover { border-color: var(--ink-3); }
+  .card.sel { border-color: var(--ink); }
+  .card.blocked { border-color: var(--stop); }
+  .card.dim { opacity: .38; }
+  .card .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .card .id { font-family: var(--mono); font-size: 11.5px; color: var(--ink); }
+  .card .st { display: flex; align-items: center; gap: 6px; font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+  .card .ti { margin-top: 5px; font-size: 12px; color: var(--ink-2); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .edge { fill: none; stroke: var(--ink-3); stroke-width: 1; transition: opacity .12s; }
+  .edge.hot { stroke: var(--ink); stroke-width: 1.5; }
+  .edge.cold { opacity: .18; }
+  .graph-head { display: flex; align-items: center; gap: 14px; border: 1px solid var(--line); background: var(--surface); padding: 10px 18px; }
+  .legend { display: flex; gap: 18px; margin-left: auto; }
+  .legend span { display: flex; align-items: center; gap: 6px; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+  .toggle { display: flex; border: 1px solid var(--line-2); }
+  .toggle button { padding: 4px 10px; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+  .toggle button.on { color: var(--ink); background: var(--surface-2); }
+
+  /* ---- Tables ---- */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 400; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .tbl { border: 1px solid var(--line); background: var(--page); }
+  .tbl.attached { border-top: 0; }
+  tbody tr.click { cursor: pointer; }
+  tbody tr.click:hover td { background: var(--surface); }
+  .verdict { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; border: 1px solid var(--line-2); padding: 2px 7px; color: var(--ink); white-space: nowrap; }
+  .verdict.reject { color: var(--ink-3); }
+  .two { display: grid; grid-template-columns: 1.7fr 1fr; gap: 20px; }
+  .empty { padding: 18px; color: var(--ink-3); border: 1px solid var(--line); background: var(--page); }
+
+  /* ---- Document view ---- */
+  .doc { max-width: 920px; margin-top: 28px; }
+  .doc-kind { display: flex; align-items: center; gap: 10px; }
+  .doc > h1 { font-size: 26px; font-weight: 300; letter-spacing: -.015em; margin-top: 8px; line-height: 1.25; }
+  .doc .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 20px; }
+  .doc .facts div { background: var(--surface); padding: 10px 14px; }
+  .doc .facts b { display: block; margin-top: 4px; font-weight: 400; font-family: var(--mono); font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+  .doc > h2 { font-size: 10.5px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); margin: 36px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; }
+  .doc > h2 .n { color: var(--ink-3); font-family: var(--mono); letter-spacing: 0; }
+  .doc > p { font-size: 14px; line-height: 1.65; color: var(--ink); max-width: 72ch; }
+  .doc > p + p { margin-top: 10px; }
+  .doc ol.stories { list-style: none; counter-reset: s; }
+  .doc ol.stories li { counter-increment: s; display: grid; grid-template-columns: 36px 1fr; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; line-height: 1.55; color: var(--ink-2); }
+  .doc ol.stories li::before { content: counter(s, decimal-leading-zero); font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); padding-top: 2px; }
+  .doc ol.stories li b { color: var(--ink); font-weight: 400; }
+  .doc ul.plain { list-style: none; }
+  .doc ul.plain li { position: relative; padding: 5px 0 5px 18px; font-size: 13.5px; line-height: 1.55; color: var(--ink); }
+  .doc ul.plain li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 6px; height: 1px; background: var(--ink-3); }
+  figure.dia { border: 1px solid var(--line); background: var(--page); margin-top: 4px; }
+  figure.dia + figure.dia { margin-top: 16px; }
+  figure.dia figcaption { display: flex; justify-content: space-between; padding: 9px 14px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  figure.dia .body { padding: 22px; display: flex; justify-content: center; overflow-x: auto; min-height: 80px; }
+  figure.dia .body .mm { width: 100%; display: flex; justify-content: center; }
+  figure.dia .body .mm svg { max-width: 100%; height: auto; }
+  pre.mermaid { visibility: hidden; font-family: var(--mono); font-size: 12px; color: var(--ink-2); white-space: pre; }
+  pre.mermaid.raw, pre.mermaid[data-processed] { visibility: visible; }
+  pre.code { border: 1px solid var(--line); background: var(--page); padding: 14px 16px; font-family: var(--mono); font-size: 12px; line-height: 1.6; color: var(--ink-2); overflow-x: auto; white-space: pre; }
+  .pick { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line-2); padding: 1px 7px; white-space: nowrap; }
+  .pick.none { color: var(--ink-3); }
+  .doc .note { border-left: 2px solid var(--line-2); padding: 6px 12px; color: var(--ink-2); font-size: 12.5px; margin-top: 12px; }
+
+  /* ---- Detail panel ---- */
+  .d-sec { padding: 18px 20px; border-bottom: 1px solid var(--line); }
+  .d-sec:last-child { border-bottom: 0; }
+  .d-id { font-family: var(--mono); font-size: 12px; color: var(--ink-2); display: flex; justify-content: space-between; }
+  .d-title { font-size: 16px; font-weight: 400; margin-top: 8px; line-height: 1.35; }
+  .d-status { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; border: 1px solid var(--line-2); padding: 5px 10px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; }
+  .d-acts { display: flex; gap: 6px; margin-top: 14px; }
+  .kv { display: grid; grid-template-columns: 92px 1fr; gap: 8px 12px; margin-top: 10px; }
+  .kv dt { color: var(--ink-2); font-size: 12px; }
+  .kv dd { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); padding: 3px 8px; font-family: var(--mono); font-size: 11.5px; }
+  .chip:hover { border-color: var(--ink-3); }
+  .crit { list-style: none; margin-top: 10px; }
+  .crit li { display: flex; gap: 10px; padding: 4px 0; color: var(--ink-2); }
+  .crit li::before { content: ""; width: 10px; height: 10px; border: 1px solid var(--line-2); flex: none; margin-top: 3px; }
+  .crit li.ok { color: var(--ink); }
+  .crit li.ok::before { background: var(--ink-2); border-color: var(--ink-2); }
+  .reason { margin-top: 10px; border-left: 2px solid var(--stop); padding: 8px 12px; background: rgba(245,196,106,.05); font-family: var(--mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
+  .commit { margin-top: 10px; border: 1px solid var(--line); padding: 10px 12px; background: var(--page); font-family: var(--mono); font-size: 12px; }
+  .commit .sha { color: var(--ink-3); }
+  .toc { list-style: none; margin-top: 10px; }
+  .toc button { display: block; width: 100%; padding: 5px 0; color: var(--ink-2); font-size: 12.5px; }
+  .toc button:hover { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand"><i></i>ALPER</div>
+    <div class="crumb">hub <b class="mono">acme-workshop</b></div>
+    <span class="lb mock">Mockup · fake data</span>
+    <div class="spacer"></div>
+    <div class="crumb">last write <b class="mono" id="updated"></b></div>
+    <button class="live" id="live" title="Pause or resume auto-reload"><span class="dot"></span><span class="lb" id="live-t">Live · 10s</span></button>
+  </header>
+  <aside class="nav">
+    <div class="lb">Specs</div>
+    <div id="specs"></div>
+    <div class="nav-foot">
+      <div class="lb" style="padding:0 0 8px">Repos</div>
+      <div><span class="mono">api</span><span class="faint mono">~/code/api</span></div>
+      <div><span class="mono">web</span><span class="faint mono">~/code/web</span></div>
+      <div><span class="mono">infra</span><span class="faint mono">~/code/infra</span></div>
+    </div>
+  </aside>
+  <main id="main"></main>
+  <aside class="detail" id="detail"></aside>
+</div>
+
+<script>
+/* ============================================================
+   Fake state. The real dashboard script reads the hub's .local/ files
+   (spec.md, milestone.md, review.md, tickets/Txxx.md, follow-ups.md),
+   renders their markdown to HTML, and embeds the result here.
+   ============================================================ */
+const HUB = { name: "acme-workshop", updated: "2026-12-03 14:32:07", refresh: 10, ceiling: 6 };
+/* "pending" comes before "building" and has no segment in the track. */
+const PHASES = ["building", "accepting", "reviewing", "judging", "fixing", "squashing", "done"];
+
+const SPECS = [
+  {
+    id: "001-saved-card", title: "Customers pay with a saved card", key: "FUNC-1234",
+    bases: { api: "main", web: "main", infra: "master" },
+    followUps: ["Card token travels as a raw string across 4 modules. Give it its own type. (M001 · F2)"],
+    doc: {
+      problem: [
+        "Customers type their card number on every purchase. 31% of checkouts that reach the payment step stop there, and support tickets name card entry as the main cause.",
+        "The payment API, the checkout page, and the secrets store each need a change, so no single repo can deliver this alone."
+      ],
+      solution: [
+        "Customers save a card once, at checkout. On later purchases, they pick a saved card and pay. The payment API stores only a token, never the card number. Vault holds the encryption key. The credit limit check moves into the payment API, before any charge."
+      ],
+      stories: [
+        "As a <b>customer</b>, I want to save my card at checkout, so that I do not type it again.",
+        "As a <b>customer</b>, I want to see my saved cards at checkout, so that I can pick one.",
+        "As a <b>customer</b>, I want expired cards shown but not selectable, so that I know why a card is missing from the choice.",
+        "As a <b>customer</b>, I want to pay with a saved card in one click, so that checkout is fast.",
+        "As a <b>customer</b>, I want a clear message when an amount is above my credit limit, so that I can pick another card.",
+        "As a <b>customer</b>, I want a retried payment to charge me only once, so that a network error never charges me twice.",
+        "As a <b>customer</b>, I want to remove a saved card, so that I control my data.",
+        "As a <b>customer</b>, I want to name a saved card, so that I tell my cards apart.",
+        "As an <b>on-call engineer</b>, I want an alert when saved-card charges fail, so that I find a processor outage fast."
+      ],
+      decisions: [
+        ["Card processor access (api)", "hexagonal port", "Two adapters today: the processor client and an in-memory fake for tests."],
+        ["Saved-card list (api)", "none", "One query, one caller."],
+        ["Credit limit check (api)", "none", "One rule. A strategy would be speculative."],
+        ["Card token storage (api + infra)", "none", "Vault transit encryption. No local key."],
+        ["Checkout card picker (web)", "none", "Follows the web repo's current component style."]
+      ],
+      testing: [
+        "Seam 1: the payment API's HTTP interface (POST /cards, GET /cards, POST /charges). All api behavior is tested through it.",
+        "Seam 2: the checkout page in the browser, with the payment API on a local test server.",
+        "The card processor is behind the hexagonal port. Tests use the in-memory fake.",
+        "Prior art: api/test/http/refunds.spec.ts and web/e2e/checkout.spec.ts."
+      ],
+      out: ["Wallets (Apple Pay, Google Pay).", "Sharing a saved card between accounts.", "Changing the credit limit itself."],
+      diagrams: [
+        { kind: "Repo map", req: "required", code:
+`flowchart LR
+  web["web<br/>Checkout page"] -- "GET /cards<br/>POST /charges" --> api["api<br/>Payment API"]
+  api -- "encrypt / decrypt token" --> vault[("infra<br/>Vault")]
+  api -- "charge token" --> psp["Card processor<br/>(external)"]
+  alerts["infra<br/>Alerts"] -. "watch failures" .-> api` },
+        { kind: "Sequence · pay with a saved card", req: "required", code:
+`sequenceDiagram
+  participant W as web · Checkout
+  participant A as api · Payment API
+  participant V as infra · Vault
+  participant P as Card processor
+  W->>A: POST /charges {cardId, amount, retryKey}
+  A->>A: Check credit limit
+  alt amount above limit
+    A-->>W: 422 limit_exceeded
+  else within limit
+    A->>V: Decrypt card token
+    V-->>A: token
+    A->>P: Charge token (retryKey)
+    P-->>A: approved
+    A-->>W: 201 charge
+  end` },
+        { kind: "State · saved card", req: "optional", code:
+`stateDiagram-v2
+  [*] --> saved
+  saved --> expired: card date passes
+  saved --> removed: customer removes
+  expired --> removed: customer removes
+  removed --> [*]` }
+      ]
+    },
+    milestones: [
+      {
+        id: "M001", title: "Customers save a card at checkout", phase: "done",
+        goal: "A customer saves a card during checkout. The token is stored encrypted, and the card appears in the customer's saved cards.",
+        judgeRounds: 1, acceptanceFixRounds: 0, verified: "yes",
+        acceptance: "e2e · web/e2e/save-card.spec.ts",
+        acceptanceCode: null,
+        squash: { api: "a41c9e2", web: "9f8e7d6", infra: "3b1d0aa" }, stopReason: null,
+        tickets: [
+          { id: "T003", repo: "infra", title: "Vault holds the card token encryption key", status: "done", attempts: 0, commit: "1e0c7b4", blockedBy: [],
+            what: "Vault has a transit key for card tokens. Only the payment API's role can use it.", seam: "Vault policy test (infra)",
+            criteria: [["Key exists in the payments transit path", 1], ["Only the payment API role can use it", 1]] },
+          { id: "T001", repo: "api", title: "Payment API stores a card token for a customer", status: "done", attempts: 1, commit: "c2f9a10", blockedBy: ["T003"],
+            what: "POST /cards takes a processor token and stores it, encrypted with the Vault key. The card number never reaches the API.", seam: "HTTP · POST /cards",
+            criteria: [["POST /cards stores a token, never the card number", 1], ["Token is encrypted with the Vault key", 1]] },
+          { id: "T002", repo: "web", title: "Checkout page offers to save the card", status: "done", attempts: 0, commit: "58d1e3f", blockedBy: ["T001"],
+            what: "The checkout page has a 'Save this card' checkbox, off by default. After payment, a checked card is saved.", seam: "Browser · checkout page",
+            criteria: [["Checkbox is off by default", 1], ["Saved card appears after payment", 1]] }
+        ],
+        review: [
+          { id: "F1", axis: "spec", text: "Saved-card list shows expired cards as selectable", verdict: "fix", reason: "Spec story 3 excludes expired cards", fix: "4c1d2e0" },
+          { id: "F2", axis: "standards", text: "Possible Primitive Obsession: card token passed as a raw string", verdict: "defer", reason: "Real, but outside this slice" },
+          { id: "F3", axis: "standards", text: "Mysterious Name: proc() in the payment module", verdict: "fix", reason: "Name hides the charge flow", fix: "77ab12f" },
+          { id: "F4", axis: "spec", text: "Scope creep: checkout page adds a card nickname field", verdict: "reject", reason: "Spec story 8 asks for nicknames" }
+        ]
+      },
+      {
+        id: "M002", title: "Customers pay with a saved card", phase: "building",
+        goal: "A customer picks a saved card at checkout and pays. Amounts above the credit limit are refused with a clear message. Failed charges raise an alert.",
+        judgeRounds: 0, acceptanceFixRounds: 0, verified: null,
+        acceptance: "script · acceptance/charge-saved-card.sh (ready)",
+        acceptanceCode:
+`#!/usr/bin/env bash
+# M002 acceptance: a customer pays with a saved card, across api and web.
+set -euo pipefail
+
+card=$(curl -sf "$API/cards" -H "$AUTH" | jq -r '[.[] | select(.expired | not)][0].id')
+
+# Within the limit: charged once, even when retried.
+curl -sf -X POST "$API/charges" -H "$AUTH" -d "{\\"cardId\\":\\"$card\\",\\"amount\\":1000,\\"retryKey\\":\\"acc-1\\"}"
+curl -sf -X POST "$API/charges" -H "$AUTH" -d "{\\"cardId\\":\\"$card\\",\\"amount\\":1000,\\"retryKey\\":\\"acc-1\\"}"
+test "$(curl -sf "$API/charges?retryKey=acc-1" -H "$AUTH" | jq length)" = 1
+
+# Above the limit: refused with 422.
+code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/charges" -H "$AUTH" \\
+  -d "{\\"cardId\\":\\"$card\\",\\"amount\\":99999999,\\"retryKey\\":\\"acc-2\\"}")
+test "$code" = 422
+
+# The checkout page pays with the saved card.
+(cd "$WEB" && npx playwright test e2e/pay-saved-card.spec.ts)`,
+        squash: {}, stopReason: { brake: 2, ticket: "T006", text: "T006 failed its checks 3 times" },
+        tickets: [
+          { id: "T004", repo: "api", title: "Payment API lists a customer's saved cards", status: "done", attempts: 0, commit: "0b7e5d2", blockedBy: [],
+            what: "GET /cards returns the caller's saved cards, newest first. Expired cards carry expired: true.", seam: "HTTP · GET /cards",
+            criteria: [["GET /cards returns only the caller's cards", 1], ["Expired cards carry expired: true", 1]] },
+          { id: "T005", repo: "infra", title: "Vault policy lets the payment API read card tokens", status: "done", attempts: 0, commit: "e81a6c9", blockedBy: [],
+            what: "The payment API's role can decrypt card tokens. No other role can.", seam: "Vault policy test (infra)",
+            criteria: [["Policy grants decrypt on payments/tokens to the payment API role only", 1]] },
+          { id: "T006", repo: "api", title: "Payment API charges a saved card and enforces the credit limit", status: "blocked", attempts: 3, commit: null, blockedBy: ["T004", "T005"],
+            what: "POST /charges takes a saved card ID, an amount, and a retry key. It checks the credit limit first. Within the limit, it decrypts the token and charges it through the processor port. A repeated retry key returns the first charge.", seam: "HTTP · POST /charges",
+            stopReason: "Brake 2 · checks failed 3/3\n$ pnpm test\npayment/charge.spec.ts\n  ✕ rejects amount above the credit limit\n    expected status 422, received 500",
+            criteria: [["POST /charges accepts a saved card ID", 1], ["Amount above the limit returns 422", 0], ["Charge is idempotent on the retry key", 0]] },
+          { id: "T007", repo: "web", title: "Checkout page lists the customer's saved cards", status: "done", attempts: 2, commit: "6a3f0c1", blockedBy: ["T004"],
+            what: "The checkout page shows the saved cards above the card form. Expired cards show, but cannot be selected.", seam: "Browser · checkout page",
+            criteria: [["Expired cards show, but cannot be selected", 1]] },
+          { id: "T008", repo: "web", title: "Checkout page pays with a selected saved card", status: "todo", attempts: 0, commit: null, blockedBy: ["T006", "T007"],
+            what: "The pay button sends the selected saved card ID. A limit error shows a message next to the card.", seam: "Browser · checkout page",
+            criteria: [["Pay button sends the saved card ID", 0], ["Limit error shows a clear message", 0]] },
+          { id: "T009", repo: "infra", title: "Alert fires when saved-card charges fail", status: "todo", attempts: 0, commit: null, blockedBy: ["T006"],
+            what: "An alert fires when more than 5% of saved-card charges fail over 10 minutes.", seam: "Alert rule test (infra)",
+            criteria: [["Alert at 5% failures over 10 min", 0]] }
+        ],
+        review: []
+      },
+      {
+        id: "M003", title: "Customers remove a saved card", phase: "pending",
+        goal: "A customer removes a saved card from the account page. The token is deleted.",
+        judgeRounds: 0, acceptanceFixRounds: 0, verified: null, acceptance: "—", acceptanceCode: null, squash: {}, stopReason: null,
+        tickets: [
+          { id: "T010", repo: "api", title: "Payment API deletes a saved card and its token", status: "todo", attempts: 0, commit: null, blockedBy: [],
+            what: "DELETE /cards/:id removes the card and its token.", seam: "HTTP · DELETE /cards/:id", criteria: [["DELETE /cards/:id removes the token", 0]] },
+          { id: "T011", repo: "web", title: "Account page removes a saved card", status: "todo", attempts: 0, commit: null, blockedBy: ["T010"],
+            what: "The account page lists saved cards with a remove action that asks for confirmation.", seam: "Browser · account page", criteria: [["Remove asks for confirmation", 0]] }
+        ],
+        review: []
+      }
+    ]
+  },
+  {
+    id: "002-audit-log", title: "Admins see an audit log of account changes", key: "FUNC-1301",
+    bases: { api: "main", web: "main" }, followUps: [], doc: null,
+    milestones: [
+      {
+        id: "M001", title: "Account changes appear in the audit log", phase: "reviewing",
+        goal: "Each account change writes an audit entry, and admins read the entries on the admin page.",
+        judgeRounds: 0, acceptanceFixRounds: 1, verified: "yes", acceptance: "script · acceptance/audit-entry.sh", acceptanceCode: null,
+        squash: {}, stopReason: null,
+        tickets: [
+          { id: "T001", repo: "api", title: "Account service writes an audit entry for each change", status: "done", attempts: 0, commit: "d14be70", blockedBy: [], criteria: [["Entry has actor, field, old, new", 1]] },
+          { id: "T002", repo: "api", title: "Admin API lists audit entries by account", status: "done", attempts: 1, commit: "8c2a9f3", blockedBy: ["T001"], criteria: [["Paged, newest first", 1]] },
+          { id: "T003", repo: "web", title: "Admin page shows the audit log for an account", status: "done", attempts: 0, commit: "f0e6b21", blockedBy: ["T002"], criteria: [["Columns: time, actor, change", 1]] }
+        ],
+        review: []
+      }
+    ]
+  },
+  {
+    id: "003-sso-login", title: "Staff sign in with company SSO", key: "FUNC-1188",
+    bases: { api: "main", web: "main", infra: "master" }, followUps: [], doc: null,
+    milestones: [
+      { id: "M001", title: "Staff sign in with SSO", phase: "done", goal: "Staff sign in through the company identity provider.",
+        judgeRounds: 0, acceptanceFixRounds: 0, verified: "yes", acceptance: "e2e · web/e2e/sso.spec.ts", acceptanceCode: null,
+        squash: { api: "77d0e1a", web: "2b9c4e8", infra: "aa31f06" }, stopReason: null,
+        tickets: [
+          { id: "T001", repo: "infra", title: "Identity provider trusts the staff app", status: "done", attempts: 0, commit: "5d1c2b7", blockedBy: [], criteria: [] },
+          { id: "T002", repo: "api", title: "Auth API accepts SSO tokens for staff", status: "done", attempts: 0, commit: "c90a4e1", blockedBy: ["T001"], criteria: [] },
+          { id: "T003", repo: "web", title: "Staff login page signs in through SSO", status: "done", attempts: 0, commit: "41fe8a2", blockedBy: ["T002"], criteria: [] }
+        ], review: [] }
+    ]
+  }
+];
+
+/* ============================================================
+   Derived state + helpers
+   ============================================================ */
+const STATUS = {
+  todo:          { g: "todo", c: "var(--todo)", label: "Todo" },
+  "in-progress": { g: "run",  c: "var(--run)",  label: "In progress" },
+  done:          { g: "done", c: "var(--done)", label: "Done" },
+  blocked:       { g: "blk",  c: "var(--stop)", label: "Blocked" }
+};
+const specState = s => s.milestones.some(m => m.stopReason) ? "stopped"
+  : s.milestones.every(m => m.phase === "done") ? "done" : "running";
+const SPEC_STATE = { stopped: { g: "blk", label: "Stopped" }, running: { g: "run", label: "Running" }, done: { g: "done", label: "Done" } };
+const msGlyph = m => m.stopReason ? "blk" : m.phase === "done" ? "done" : m.phase !== "pending" ? "run" : "todo";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const glyph = g => `<span class="g ${g}" aria-hidden="true"></span>`;
+const $ = id => document.getElementById(id);
+
+/* ============================================================
+   Routing. Hash: #spec/milestone/ticket[/~doc]  doc = spec | ms | ticket
+   ============================================================ */
+function route() {
+  const parts = decodeURIComponent(location.hash.slice(1)).split("/").filter(Boolean);
+  const doc = parts.length && parts[parts.length - 1].startsWith("~") ? parts.pop().slice(1) : null;
+  const [sid, mid, tid] = parts;
+  let spec = SPECS.find(s => s.id === sid);
+  if (!spec) spec = SPECS.find(s => specState(s) === "stopped") || SPECS[0];
+  let ms = spec.milestones.find(m => m.id === mid);
+  if (!ms) ms = spec.milestones.find(m => m.stopReason) || spec.milestones.find(m => m.phase !== "done") || spec.milestones[0];
+  let t = ms.tickets.find(x => x.id === tid) || null;
+  if (!t && !sid && ms.stopReason) t = ms.tickets.find(x => x.id === ms.stopReason.ticket);
+  return { spec, ms, t, doc: doc === "ticket" && !t ? "ms" : doc };
+}
+function go(spec, ms, t, doc) {
+  const h = "#" + [spec.id, ms && ms.id, t && t.id, doc && "~" + doc].filter(Boolean).join("/");
+  if (location.hash !== h) location.hash = h; else render();
+}
+let view = sessionStorage.getItem("alper.view") || "graph";
+
+/* ============================================================
+   Scroll memory. The page scrolls inside panels, not the window,
+   so a reload loses the position unless we keep it ourselves.
+   ============================================================ */
+const PANES = ["main", "detail"];
+const readScroll = () => {
+  const o = {};
+  PANES.forEach(k => { const e = $(k); o[k] = [e.scrollTop, e.scrollLeft]; });
+  const g = document.querySelector(".graph-wrap"); if (g) o.graph = [g.scrollTop, g.scrollLeft];
+  return o;
+};
+const writeScroll = o => {
+  if (!o) return;
+  PANES.forEach(k => { if (o[k]) { $(k).scrollTop = o[k][0]; $(k).scrollLeft = o[k][1]; } });
+  const g = document.querySelector(".graph-wrap"); if (g && o.graph) { g.scrollTop = o.graph[0]; g.scrollLeft = o.graph[1]; }
+};
+const saveForReload = () => sessionStorage.setItem("alper.scroll", JSON.stringify({ hash: location.hash, s: readScroll() }));
+const loadAfterReload = () => {
+  const o = JSON.parse(sessionStorage.getItem("alper.scroll") || "null");
+  return o && o.hash === location.hash ? o.s : null;
+};
+let lastMainKey = null, lastDetailKey = null;
+
+/* ============================================================
+   Mermaid: themed to match, cached so a reload does not redraw
+   ============================================================ */
+const MERMAID_OK = typeof mermaid !== "undefined";
+if (MERMAID_OK) mermaid.initialize({
+  startOnLoad: false, theme: "base", securityLevel: "strict",
+  fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+  themeVariables: {
+    darkMode: true, background: "#0b0c0d", fontSize: "13px",
+    primaryColor: "#17191b", primaryBorderColor: "#3a3e45", primaryTextColor: "#e7e7e4",
+    secondaryColor: "#121315", tertiaryColor: "#121315",
+    lineColor: "#7a7e85", textColor: "#c9cbcd", edgeLabelBackground: "#0b0c0d",
+    clusterBkg: "#121315", clusterBorder: "#30343a",
+    actorBkg: "#17191b", actorBorder: "#3a3e45", actorTextColor: "#e7e7e4", actorLineColor: "#30343a",
+    signalColor: "#9a9ea4", signalTextColor: "#e7e7e4",
+    labelBoxBkgColor: "#121315", labelBoxBorderColor: "#3a3e45", labelTextColor: "#e7e7e4", loopTextColor: "#9a9ea4",
+    noteBkgColor: "#121315", noteBorderColor: "#3a3e45", noteTextColor: "#c9cbcd",
+    activationBkgColor: "#23262a", activationBorderColor: "#3a3e45",
+    altBackground: "#121315", stateBkg: "#17191b", stateLabelColor: "#e7e7e4", nodeTextColor: "#e7e7e4", stateBorder: "#3a3e45", transitionColor: "#7a7e85"
+  },
+  themeCSS: `rect, .node rect, rect.actor, .note, .labelBox { rx: 0 !important; ry: 0 !important; }
+             .edgeLabel, .edgeLabel p { background: #0b0c0d !important; color: #9a9ea4 !important; font-size: 11.5px; }
+             .messageText { font-size: 12px !important; }
+             .nodeLabel, .nodeLabel p, .stateLabel text, g.stateGroup text { color: #e7e7e4 !important; fill: #e7e7e4 !important; }`,
+  flowchart: { curve: "basis", padding: 14 },
+  sequence: { mirrorActors: false, actorMargin: 60, messageMargin: 34 }
+});
+const mmCache = JSON.parse(sessionStorage.getItem("alper.mm5") || "{}");
+let mmSeq = 0;
+async function drawMermaid() {
+  const nodes = [...document.querySelectorAll("pre.mermaid:not([data-processed])")];
+  for (const n of nodes) {
+    const code = n.dataset.code;
+    if (!MERMAID_OK) { n.classList.add("raw"); continue; }
+    if (!mmCache[code]) {
+      try { mmCache[code] = (await mermaid.render("mm" + Date.now() + "_" + (mmSeq++), code)).svg; }
+      catch (e) { n.classList.add("raw"); continue; }
+      try { sessionStorage.setItem("alper.mm5", JSON.stringify(mmCache)); } catch (e) {}
+    }
+    n.outerHTML = `<div class="mm">${mmCache[code]}</div>`;
+  }
+}
+const diagram = (kind, req, code) => `<figure class="dia"><figcaption><span class="lb">${esc(kind)}</span><span class="lb faint">${req || ""}</span></figcaption>
+  <div class="body"><pre class="mermaid" data-code="${esc(code)}">${esc(code)}</pre></div></figure>`;
+
+/* ============================================================
+   Render
+   ============================================================ */
+async function render(first) {
+  const r = route();
+  const { spec, ms, t, doc } = r;
+  const mainKey = [spec.id, doc === "spec" ? "" : ms.id, doc === "ticket" ? t.id : "", doc || "overview"].join("|");
+  const detailKey = [spec.id, ms.id, t ? t.id : ""].join("|");
+  const before = readScroll();
+  const target = first ? loadAfterReload() : {
+    main: mainKey === lastMainKey ? before.main : [0, 0],
+    detail: detailKey === lastDetailKey ? before.detail : [0, 0],
+    graph: mainKey === lastMainKey ? before.graph : null
+  };
+
+  $("updated").textContent = HUB.updated;
+  renderNav(spec);
+  $("main").innerHTML = header(r) + (doc === "spec" ? specDoc(r) : doc === "ms" ? msDoc(r) : doc === "ticket" ? ticketDoc(r) : overview(r));
+  bindMain(r);
+  renderDetail(r);
+  writeScroll(target);
+  lastMainKey = mainKey; lastDetailKey = detailKey;
+
+  await drawMermaid();           // diagrams change the height, so set the scroll again
+  writeScroll(target);
+}
+
+function renderNav(cur) {
+  $("specs").innerHTML = SPECS.map(s => {
+    const st = SPEC_STATE[specState(s)];
+    return `<button class="spec-item ${s === cur ? "on" : ""}" data-spec="${s.id}">
+      <div class="id">${s.id}</div><div class="st">${glyph(st.g)}${st.label}</div></button>`;
+  }).join("");
+  document.querySelectorAll("[data-spec]").forEach(b => b.onclick = () => go(SPECS.find(x => x.id === b.dataset.spec)));
+}
+
+function header({ spec, ms, t, doc }) {
+  const path = doc === "ms" ? `<button data-nav="ms-ov">${spec.id}</button><span>/</span><b>${ms.id}</b>`
+    : doc === "ticket" ? `<button data-nav="ms-ov">${spec.id}</button><span>/</span><button data-nav="ms-doc">${ms.id}</button><span>/</span><b>${t.id}</b>`
+    : "";
+  return `
+  <div class="spec-head">
+    <h1><span class="mono">${spec.id}</span>${esc(spec.title)}</h1>
+    <div class="meta">
+      <span>key <b>${spec.key}</b></span>
+      <span>branch <b>sdd/${spec.id}/spec</b></span>
+      <span>bases ${Object.entries(spec.bases).map(([r, b]) => `<b>${r}→${b}</b>`).join(" &nbsp;")}</span>
+    </div>
+  </div>
+  <div class="viewbar">
+    <button data-nav="overview" class="${!doc ? "on" : ""}">Overview</button>
+    <button data-nav="spec" class="${doc === "spec" ? "on" : ""}">Spec</button>
+    <button data-nav="ms-doc" class="${doc === "ms" || doc === "ticket" ? "on" : ""}">Milestone ${ms.id}</button>
+    <div class="path">${path}</div>
+  </div>`;
+}
+
+function stopBanner(spec) {
+  const stop = spec.milestones.find(m => m.stopReason);
+  if (!stop) return "";
+  const tk = stop.tickets.find(x => x.id === stop.stopReason.ticket);
+  return `
+  <div class="stop" role="alert">
+    ${glyph("blk")}
+    <div class="t">Stopped · Brake ${stop.stopReason.brake} · ${stop.id} · ${stop.stopReason.ticket} ${tk ? tk.repo : ""}</div>
+    <div class="why">${esc(stop.stopReason.text)}</div>
+    <div class="next">Resolve the cause, reset the counter in the ticket file, then run <span class="mono">/alper:build</span> to resume.</div>
+    <div class="acts"><button class="btn" data-jump="${stop.id}/${stop.stopReason.ticket}">Select</button><button class="btn" data-jumpdoc="${stop.id}/${stop.stopReason.ticket}">Read ticket</button></div>
+  </div>`;
+}
+
+/* ---------------- Overview ---------------- */
+function overview({ spec, ms }) {
+  const all = spec.milestones.flatMap(m => m.tickets);
+  const n = k => all.filter(x => x.status === k).length;
+  const done = n("done"), blocked = n("blocked"), run = n("in-progress"), todo = n("todo");
+  const squashed = spec.milestones.filter(m => m.phase === "done").length;
+  const stops = spec.milestones.filter(m => m.stopReason);
+  const unverified = spec.milestones.filter(m => m.verified === "unverified").length;
+  const segBar = parts => {
+    const tot = parts.reduce((a, p) => a + p[0], 0) || 1;
+    return `<div class="seg">${parts.filter(p => p[0]).map(p => `<i style="flex:${p[0] / tot};background:${p[1]}"></i>`).join("")}</div>`;
+  };
+  let h = stopBanner(spec);
+  h += `
+  <div class="tiles">
+    <div class="tile"><div class="lb">Tickets</div>
+      <div><div class="v">${done}<small>/${all.length}</small></div>
+      ${segBar([[done, "var(--done)"], [run, "var(--run)"], [blocked, "var(--stop)"], [todo, "var(--line-2)"]])}</div></div>
+    <div class="tile"><div class="lb">Milestones squashed</div>
+      <div><div class="v">${squashed}<small>/${spec.milestones.length}</small></div>
+      ${segBar(spec.milestones.map(m => [1, m.phase === "done" ? "var(--done)" : m.stopReason ? "var(--stop)" : m.phase !== "pending" ? "var(--run)" : "var(--line-2)"]))}</div></div>
+    <div class="tile"><div class="lb">Stops</div>
+      <div class="v" style="${stops.length ? "color:var(--stop)" : ""}">${stops.length}</div>
+      <div class="sub">${stops.length ? "brake " + stops.map(m => m.stopReason.brake).join(", ") : "none"}</div></div>
+    <div class="tile"><div class="lb">Unverified</div>
+      <div class="v">${unverified}</div><div class="sub">milestones with no automatic check</div></div>
+    <div class="tile"><div class="lb">Follow-ups</div>
+      <div class="v">${spec.followUps.length}</div><div class="sub">deferred by the judge</div></div>
+  </div>`;
+
+  h += `<div class="section"><div class="section-h"><div class="tabs">${spec.milestones.map(m =>
+    `<button class="tab ${m === ms ? "on" : ""}" data-ms="${m.id}">${glyph(msGlyph(m))}<span class="mono">${m.id}</span><span class="lb">${m.stopReason ? "stopped" : m.phase}</span></button>`
+  ).join("")}</div></div>`;
+  h += msPanel(spec, ms, true) + `</div>`;
+  h += graphBlock(ms);
+
+  h += `<div class="section two">
+    <div><div class="section-h"><div class="lb">Review · ${ms.id}</div><div class="faint" style="font-size:11.5px">judge round ${ms.judgeRounds}</div></div>
+      ${reviewBlock(ms)}</div>
+    <div><div class="section-h"><div class="lb">Follow-ups · ${spec.id}</div></div>
+      ${spec.followUps.length ? `<div class="tbl"><table><tbody>${spec.followUps.map(f => `<tr><td>${esc(f)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">None.</div>`}</div>
+  </div>`;
+  return h;
+}
+
+function msPanel(spec, ms, withRead) {
+  const pi = PHASES.indexOf(ms.phase);
+  const bar = PHASES.map((p, i) => {
+    let c = "";
+    if (ms.phase === "done") c = "all";
+    else if (pi >= 0 && i < pi) c = "past";
+    else if (i === pi) c = "now" + (ms.stopReason ? " halt" : "");
+    return `<div class="${c}" title="${p}"></div>`;
+  }).join("");
+  const names = pi >= 0
+    ? `<span class="now">${ms.stopReason ? "stopped in " : ""}${ms.phase}</span><span class="faint mono"> · ${pi + 1}/${PHASES.length}</span>${pi < PHASES.length - 1 ? `<span class="faint"> · next ${PHASES[pi + 1]}</span>` : ""}`
+    : `<span class="faint">pending</span>`;
+  const meter = (k, v, max) => `<div class="meter ${v >= max ? "limit" : ""}"><span class="k">${k}</span>
+    <span class="boxes">${Array.from({ length: max }, (_, i) => `<i class="${i < v ? "on" : ""}"></i>`).join("")}</span><span class="n">${v}/${max}</span></div>`;
+  const squash = Object.keys(ms.squash).length
+    ? Object.entries(ms.squash).map(([r, s]) => `<div class="mono" style="font-size:12px"><span class="muted">${r}</span> ${s}</div>`).join("")
+    : `<div class="faint">not squashed</div>`;
+  const verified = ms.verified === "yes" ? `${glyph("done")} verified` : ms.verified === "unverified" ? `${glyph("todo")} unverified` : `<span class="faint">not run</span>`;
+  const [k, ...rest] = ms.acceptance.split(" · ");
+  const acc = rest.length
+    ? `<div class="val" style="font-size:11.5px;color:var(--ink-2)">${esc(k)}</div><div class="mono" style="font-size:12px;overflow-wrap:anywhere;margin-top:2px">${esc(rest.join(" · "))}</div>`
+    : `<div class="val faint">${esc(k)}</div>`;
+  return `
+  <div class="ms">
+    <div class="ms-top">
+      <div><div class="lb">${ms.id} · ${ms.tickets.length}/${HUB.ceiling} tickets</div><h2 style="margin-top:4px">${esc(ms.title)}</h2></div>
+      <div style="display:flex;align-items:center;gap:14px"><span class="mono muted" style="font-size:12px">sdd/${spec.id}/${ms.id}</span>
+      ${withRead ? `<button class="btn" data-nav="ms-doc">Read milestone</button>` : ""}</div>
+    </div>
+    <div class="ms-grid">
+      <div class="ms-cell"><div class="lb">Phase</div><div class="phases">${bar}</div><div class="phase-names">${names}</div></div>
+      <div class="ms-cell"><div class="lb">Brakes</div>${meter("judge rounds", ms.judgeRounds, 2)}${meter("acceptance fix", ms.acceptanceFixRounds, 1)}</div>
+      <div class="ms-cell"><div class="lb">Acceptance</div>${acc}<div class="val" style="display:flex;align-items:center;gap:8px">${verified}</div></div>
+      <div class="ms-cell"><div class="lb">Squash</div><div class="val">${squash}</div></div>
+    </div>
+  </div>`;
+}
+
+function graphBlock(ms) {
+  return `
+  <div class="section">
+    <div class="graph-head">
+      <div class="lb">Ticket graph</div>
+      <div class="toggle"><button data-view="graph" class="${view === "graph" ? "on" : ""}">Graph</button><button data-view="table" class="${view === "table" ? "on" : ""}">Table</button></div>
+      <div class="legend">${Object.values(STATUS).map(s => `<span>${glyph(s.g)}${s.label}</span>`).join("")}</div>
+    </div>
+    ${view === "graph" ? `<div class="graph-wrap"><div class="graph" id="graph"></div></div>` : ticketTable(ms)}
+  </div>`;
+}
+
+function ticketTable(ms) {
+  return `<div class="tbl attached"><table>
+    <thead><tr><th>Ticket</th><th>Repo</th><th>Behavior</th><th>Status</th><th>Blocked by</th><th>Attempts</th><th>Commit</th></tr></thead>
+    <tbody>${ms.tickets.map(t => {
+      const s = STATUS[t.status];
+      return `<tr class="click" data-t="${t.id}"><td class="mono">${t.id}</td><td class="mono">${t.repo}</td><td>${esc(t.title)}</td>
+        <td><span style="display:inline-flex;align-items:center;gap:6px">${glyph(s.g)}${s.label}</span></td>
+        <td class="mono muted">${t.blockedBy.join(", ") || "—"}</td><td class="mono">${t.attempts}/3</td><td class="mono muted">${t.commit || "—"}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+}
+
+function reviewBlock(ms) {
+  if (!ms.review.length) return `<div class="empty">${ms.phase === "reviewing" ? "Reviews are running." : "No review yet. The review starts after the acceptance check passes."}</div>`;
+  return `<div class="tbl"><table>
+    <thead><tr><th>ID</th><th>Axis</th><th>Finding</th><th>Verdict</th><th>Reason</th><th>Fix</th></tr></thead>
+    <tbody>${ms.review.map(f => `<tr><td class="mono">${f.id}</td><td class="muted">${f.axis}</td><td>${esc(f.text)}</td>
+      <td><span class="verdict ${f.verdict}">${f.verdict}</span></td><td class="muted">${esc(f.reason)}</td><td class="mono muted">${f.fix || "—"}</td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+
+/* ---------------- Spec document ---------------- */
+function specDoc({ spec }) {
+  const d = spec.doc;
+  if (!d) return `<div class="doc"><div class="empty">Mockup: only 001-saved-card has a full spec document.</div></div>`;
+  return `
+  <article class="doc">
+    <div class="doc-kind"><span class="lb">Spec</span><span class="lb faint">.local/specs/${spec.id}/spec.md</span></div>
+    <h1>${esc(spec.title)}</h1>
+    <div class="facts">
+      <div><span class="lb">Key</span><b>${spec.key}</b></div>
+      <div><span class="lb">Spec branch</span><b>sdd/${spec.id}/spec</b></div>
+      <div><span class="lb">Repos · base</span><b>${Object.entries(spec.bases).map(([r, b]) => `${r}→${b}`).join("  ")}</b></div>
+      <div><span class="lb">Milestones</span><b>${spec.milestones.map(m => m.id).join("  ")}</b></div>
+    </div>
+    <h2 id="s-problem">Problem statement</h2>${d.problem.map(p => `<p>${esc(p)}</p>`).join("")}
+    <h2 id="s-solution">Solution</h2>${d.solution.map(p => `<p>${esc(p)}</p>`).join("")}
+    <h2 id="s-diagrams">Diagrams <span class="n">${d.diagrams.length}</span></h2>
+    ${d.diagrams.map(x => diagram(x.kind, x.req, x.code)).join("")}
+    <h2 id="s-stories">User stories <span class="n">${d.stories.length}</span></h2>
+    <ol class="stories">${d.stories.map(s => `<li><span>${s}</span></li>`).join("")}</ol>
+    <h2 id="s-decisions">Implementation decisions · pattern picks</h2>
+    <div class="tbl"><table><thead><tr><th>Module</th><th>Pick</th><th>Reason</th></tr></thead>
+      <tbody>${d.decisions.map(([m, p, why]) => `<tr><td>${esc(m)}</td><td><span class="pick ${p === "none" ? "none" : ""}">${esc(p)}</span></td><td class="muted">${esc(why)}</td></tr>`).join("")}</tbody></table></div>
+    <h2 id="s-testing">Testing decisions · seams</h2>
+    <ul class="plain">${d.testing.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+    <h2 id="s-out">Out of scope</h2>
+    <ul class="plain">${d.out.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+    <h2>Milestones</h2>
+    <div class="tbl"><table><thead><tr><th>Milestone</th><th>Slice</th><th>Phase</th><th>Tickets</th></tr></thead>
+      <tbody>${spec.milestones.map(m => `<tr class="click" data-msdoc="${m.id}"><td class="mono">${m.id}</td><td>${esc(m.title)}</td>
+        <td><span style="display:inline-flex;align-items:center;gap:6px">${glyph(msGlyph(m))}${m.stopReason ? "stopped" : m.phase}</span></td><td class="mono">${m.tickets.length}</td></tr>`).join("")}</tbody></table></div>
+  </article>`;
+}
+
+/* ---------------- Milestone document ---------------- */
+function msDoc({ spec, ms }) {
+  const repos = [...new Set(ms.tickets.map(t => t.repo))];
+  return `
+  ${stopBanner(spec)}
+  <article class="doc" style="max-width:none">
+    <div class="doc-kind">${glyph(msGlyph(ms))}<span class="lb">Milestone ${ms.id}</span><span class="lb faint">.local/specs/${spec.id}/milestones/${ms.id}/milestone.md</span></div>
+    <h1>${esc(ms.title)}</h1>
+    <p style="margin-top:12px;color:var(--ink-2)">${esc(ms.goal || "")}</p>
+    <div class="facts">
+      <div><span class="lb">Branch</span><b>sdd/${spec.id}/${ms.id}</b></div>
+      <div><span class="lb">Repos</span><b>${repos.join("  ")}</b></div>
+      <div><span class="lb">Tickets</span><b>${ms.tickets.length} / ${HUB.ceiling}</b></div>
+      <div><span class="lb">Phase</span><b>${ms.stopReason ? "stopped in " : ""}${ms.phase}</b></div>
+    </div>
+    <h2>State</h2>
+    ${msPanel(spec, ms, false)}
+  </article>
+  ${graphBlock(ms).replace('<div class="section">', '<div>')}
+  <article class="doc" style="max-width:none">
+    <h2>Acceptance check</h2>
+    ${ms.acceptanceCode ? `<pre class="code">${esc(ms.acceptanceCode)}</pre><div class="note">Written by <span class="mono">tester</span> from the spec, before the builders finished. Lives in the hub, not in a code repo.</div>`
+      : `<div class="empty">${ms.acceptance === "—" ? "Not written yet." : esc(ms.acceptance)}</div>`}
+    <h2>Tickets</h2>
+    <div class="tbl"><table><thead><tr><th>Ticket</th><th>Repo</th><th>Behavior</th><th>Status</th><th>Seam</th></tr></thead>
+      <tbody>${ms.tickets.map(t => `<tr class="click" data-tdoc="${t.id}"><td class="mono">${t.id}</td><td class="mono">${t.repo}</td><td>${esc(t.title)}</td>
+        <td><span style="display:inline-flex;align-items:center;gap:6px">${glyph(STATUS[t.status].g)}${STATUS[t.status].label}</span></td><td class="muted">${esc(t.seam || "—")}</td></tr>`).join("")}</tbody></table></div>
+    <h2>Review</h2>
+    ${reviewBlock(ms)}
+  </article>`;
+}
+
+/* ---------------- Ticket document ---------------- */
+function ticketDoc({ spec, ms, t }) {
+  const s = STATUS[t.status];
+  const blocks = ms.tickets.filter(x => x.blockedBy.includes(t.id));
+  const chip = id => { const x = ms.tickets.find(k => k.id === id); return `<button class="chip" data-tdoc="${id}">${glyph(STATUS[x.status].g)}${id} <span class="faint">${x.repo}</span></button>`; };
+  return `
+  ${t.status === "blocked" ? stopBanner(spec) : ""}
+  <article class="doc">
+    <div class="doc-kind">${glyph(s.g)}<span class="lb">Ticket ${t.id} · ${t.repo}</span><span class="lb faint">.local/specs/${spec.id}/milestones/${ms.id}/tickets/${t.id}.md</span></div>
+    <h1>${esc(t.title)}</h1>
+    <div class="facts">
+      <div><span class="lb">Status</span><b>${s.label}</b></div>
+      <div><span class="lb">Repo · branch</span><b>${t.repo} · sdd/${spec.id}/${ms.id}</b></div>
+      <div><span class="lb">Attempts</span><b style="${t.attempts >= 3 ? "color:var(--stop)" : ""}">${t.attempts} / 3</b></div>
+      <div><span class="lb">Commit</span><b>${t.commit || "—"}</b></div>
+    </div>
+    ${t.stopReason ? `<h2>Stop reason</h2><div class="reason">${esc(t.stopReason)}</div>` : ""}
+    <h2>What to build</h2><p>${esc(t.what || t.title)}</p>
+    ${t.seam ? `<h2>Test seam</h2><p class="mono" style="font-size:13px">${esc(t.seam)}</p>` : ""}
+    <h2>Acceptance criteria <span class="n">${t.criteria.filter(c => c[1]).length}/${t.criteria.length}</span></h2>
+    <ul class="crit">${t.criteria.map(([c, ok]) => `<li class="${ok ? "ok" : ""}">${esc(c)}</li>`).join("") || `<li>None recorded.</li>`}</ul>
+    <h2>Dependencies</h2>
+    <div class="graph-head"><div class="lb">Blocked by → this ticket → blocks</div>
+      <div class="legend">${Object.values(STATUS).map(s => `<span>${glyph(s.g)}${s.label}</span>`).join("")}</div></div>
+    <div class="graph-wrap"><div class="graph" id="graph"></div></div>
+    <h2>Commit message</h2>
+    ${t.commit ? `<div class="commit"><div class="sha">${t.commit}</div>${spec.key}: ${esc(t.title)}</div>` : `<div class="empty">No commit yet.</div>`}
+  </article>`;
+}
+
+/* ---------------- Events ---------------- */
+function bindMain(r) {
+  const { spec, ms, t, doc } = r;
+  const main = $("main");
+  const navs = {
+    overview: () => go(spec, ms, t),
+    spec: () => go(spec, ms, t, "spec"),
+    "ms-doc": () => go(spec, ms, null, "ms"),
+    "ms-ov": () => go(spec, ms, t)
+  };
+  main.querySelectorAll("[data-nav]").forEach(b => b.onclick = navs[b.dataset.nav]);
+  main.querySelectorAll("[data-ms]").forEach(b => b.onclick = () => go(spec, spec.milestones.find(m => m.id === b.dataset.ms)));
+  main.querySelectorAll("[data-msdoc]").forEach(b => b.onclick = () => go(spec, spec.milestones.find(m => m.id === b.dataset.msdoc), null, "ms"));
+  main.querySelectorAll("[data-tdoc]").forEach(b => b.onclick = () => go(spec, ms, ms.tickets.find(x => x.id === b.dataset.tdoc), "ticket"));
+  main.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { view = b.dataset.view; sessionStorage.setItem("alper.view", view); render(); });
+  main.querySelectorAll("[data-jump],[data-jumpdoc]").forEach(b => b.onclick = () => {
+    const [mid, tid] = (b.dataset.jump || b.dataset.jumpdoc).split("/"); const m = spec.milestones.find(x => x.id === mid);
+    go(spec, m, m.tickets.find(x => x.id === tid), b.dataset.jumpdoc ? "ticket" : null);
+  });
+  main.querySelectorAll("[data-t]").forEach(row => row.onclick = () => go(spec, ms, ms.tickets.find(x => x.id === row.dataset.t), doc));
+  if (doc === "ticket") {
+    const near = new Set([...t.blockedBy, t.id, ...ms.tickets.filter(x => x.blockedBy.includes(t.id)).map(x => x.id)]);
+    drawGraph(spec, { ...ms, tickets: ms.tickets.filter(x => near.has(x.id)) }, t, doc);
+  } else if (view === "graph" && $("graph")) drawGraph(spec, ms, t, doc);
+}
+
+/* ---- Graph layout: lanes = repos, columns = dependency depth ---- */
+function drawGraph(spec, ms, sel, doc) {
+  const el = $("graph");
+  const CW = 214, CH = 64, GX = 64, GY = 12, LANE_W = 92, PAD = 18;
+  const byId = Object.fromEntries(ms.tickets.map(t => [t.id, t]));
+  const depth = {};
+  const d = t => depth[t.id] ?? (depth[t.id] = t.blockedBy.filter(b => byId[b]).reduce((a, b) => Math.max(a, d(byId[b]) + 1), 0));
+  ms.tickets.forEach(d);
+  const repos = Object.keys(spec.bases).filter(r => ms.tickets.some(t => t.repo === r));
+  const cols = Math.max(...ms.tickets.map(t => depth[t.id])) + 1;
+  const pos = {}; let y = 0; const lanes = [];
+  repos.forEach(r => {
+    const count = {}; let maxStack = 1;
+    ms.tickets.filter(t => t.repo === r).forEach(t => {
+      const c = depth[t.id]; const k = count[c] = (count[c] || 0) + 1; maxStack = Math.max(maxStack, k);
+      pos[t.id] = { x: LANE_W + PAD + c * (CW + GX), y: y + PAD + (k - 1) * (CH + GY) };
+    });
+    const hgt = PAD * 2 + maxStack * CH + (maxStack - 1) * GY;
+    lanes.push({ r, y, h: hgt }); y += hgt;
+  });
+  const W = LANE_W + PAD * 2 + cols * CW + (cols - 1) * GX, H = y;
+  el.style.width = W + "px"; el.style.height = H + "px";
+  const related = new Set();
+  if (sel) { related.add(sel.id); sel.blockedBy.forEach(b => related.add(b)); ms.tickets.filter(t => t.blockedBy.includes(sel.id)).forEach(t => related.add(t.id)); }
+
+  let html = lanes.map(l => `<div class="lane" style="top:${l.y}px;height:${l.h}px"><div class="lane-name"><div class="mono">${l.r}</div><div class="base">${spec.bases[l.r]}</div></div></div>`).join("");
+  let paths = "";
+  ms.tickets.forEach(t => t.blockedBy.filter(b => byId[b]).forEach(b => {
+    const a = pos[b], z = pos[t.id];
+    const x1 = a.x + CW, y1 = a.y + CH / 2, x2 = z.x - 6, y2 = z.y + CH / 2, mx = (x1 + x2) / 2;
+    const hot = sel && (sel.id === t.id || sel.id === b);
+    paths += `<path data-a="${b}" data-b="${t.id}" class="edge ${hot ? "hot" : sel ? "cold" : ""}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" marker-end="url(#arr${hot ? "h" : ""})"/>`;
+  }));
+  html += `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>
+      <marker id="arr" viewBox="0 0 6 6" refX="1" refY="3" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#62666c"/></marker>
+      <marker id="arrh" viewBox="0 0 6 6" refX="1" refY="3" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#e7e7e4"/></marker>
+    </defs>${paths}</svg>`;
+  html += ms.tickets.map(t => {
+    const s = STATUS[t.status], p = pos[t.id];
+    const cls = ["card", t === sel ? "sel" : "", t.status === "blocked" ? "blocked" : "", sel && !related.has(t.id) ? "dim" : ""].join(" ");
+    return `<button class="${cls}" data-card="${t.id}" style="left:${p.x}px;top:${p.y}px;--c:${s.c}" title="${esc(t.title)}">
+      <div class="row"><span class="id">${t.id}</span><span class="st">${glyph(s.g)}${s.label}</span></div>
+      <div class="ti">${esc(t.title)}</div></button>`;
+  }).join("");
+  el.innerHTML = html;
+
+  const paint = id => el.querySelectorAll(".edge").forEach(e => {
+    const on = !!id && (e.dataset.a === id || e.dataset.b === id);
+    e.classList.toggle("hot", on); e.classList.toggle("cold", !!id && !on);
+    e.setAttribute("marker-end", on ? "url(#arrh)" : "url(#arr)");
+  });
+  el.querySelectorAll("[data-card]").forEach(c => {
+    const id = c.dataset.card;
+    c.onclick = () => doc === "ticket" ? go(spec, ms, byId[id], "ticket") : go(spec, ms, byId[id] === sel ? null : byId[id], doc);
+    c.onmouseenter = () => paint(id);
+    c.onmouseleave = () => paint(sel && sel.id);
+  });
+}
+
+/* ---- Detail panel ---- */
+function renderDetail({ spec, ms, t, doc }) {
+  const el = $("detail");
+  if (doc === "spec" && spec.doc) {
+    el.innerHTML = `<div class="d-sec"><div class="d-id"><span>${spec.id}</span><span>spec</span></div><div class="d-title">${esc(spec.title)}</div></div>
+      <div class="d-sec"><div class="lb">On this page</div><ul class="toc">
+        ${[["s-problem", "Problem statement"], ["s-solution", "Solution"], ["s-diagrams", "Diagrams"], ["s-stories", "User stories"], ["s-decisions", "Implementation decisions"], ["s-testing", "Testing decisions"], ["s-out", "Out of scope"]]
+          .map(([id, l]) => `<li><button data-toc="${id}">${l}</button></li>`).join("")}</ul></div>`;
+    el.querySelectorAll("[data-toc]").forEach(b => b.onclick = () => { const h = $(b.dataset.toc); $("main").scrollTop += h.getBoundingClientRect().top - $("main").getBoundingClientRect().top - 16; });
+    return;
+  }
+  if (!t) {
+    el.innerHTML = `<div class="d-sec"><div class="d-id"><span>${ms.id}</span><span>${spec.id}</span></div>
+      <div class="d-title">${esc(ms.title)}</div>
+      <div class="d-acts"><button class="btn" data-dnav="ms">Read milestone</button></div></div>
+      <div class="d-sec"><div class="lb">Tickets</div>
+      <div class="kv">${Object.entries(STATUS).map(([k, s]) => `<dt style="display:flex;align-items:center;gap:6px">${glyph(s.g)}${s.label}</dt><dd>${ms.tickets.filter(x => x.status === k).length}</dd>`).join("")}</div></div>
+      <div class="d-sec faint">Select a ticket in the graph to see its file.</div>`;
+    el.querySelector("[data-dnav]").onclick = () => go(spec, ms, null, "ms");
+    return;
+  }
+  const s = STATUS[t.status];
+  const blocks = ms.tickets.filter(x => x.blockedBy.includes(t.id));
+  const chip = id => { const x = ms.tickets.find(k => k.id === id); return `<button class="chip" data-t="${id}">${glyph(STATUS[x.status].g)}${id} <span class="faint">${x.repo}</span></button>`; };
+  const lim = t.attempts >= 3;
+  el.innerHTML = `
+    <div class="d-sec">
+      <div class="d-id"><span>${t.id} · ${t.repo}</span><span>${ms.id}</span></div>
+      <div class="d-title">${esc(t.title)}</div>
+      <div class="d-status" style="border-color:${t.status === "blocked" ? "var(--stop)" : "var(--line-2)"}">${glyph(s.g)}${s.label}</div>
+      ${doc === "ticket" ? "" : `<div class="d-acts"><button class="btn" data-dnav="ticket">Read ticket</button></div>`}
+    </div>
+    ${t.stopReason ? `<div class="d-sec"><div class="lb" style="color:var(--stop)">Stop reason</div><div class="reason">${esc(t.stopReason)}</div></div>` : ""}
+    <div class="d-sec"><div class="lb">Brake</div>
+      <div class="meter ${lim ? "limit" : ""}"><span class="k">attempts</span><span class="boxes">${[0, 1, 2].map(i => `<i class="${i < t.attempts ? "on" : ""}"></i>`).join("")}</span><span class="n">${t.attempts}/3</span></div></div>
+    <div class="d-sec"><div class="lb">Commit</div>
+      ${t.commit ? `<div class="commit"><div class="sha">${t.commit}</div>${spec.key}: ${esc(t.title)}</div>` : `<div class="faint" style="margin-top:8px">No commit yet.</div>`}</div>
+    <div class="d-sec"><div class="lb">Blocked by</div><div class="chips" style="margin-top:10px">${t.blockedBy.map(chip).join("") || `<span class="faint">None</span>`}</div>
+      <div class="lb" style="margin-top:16px">Blocks</div><div class="chips" style="margin-top:10px">${blocks.map(x => chip(x.id)).join("") || `<span class="faint">None</span>`}</div></div>
+    ${t.criteria.length ? `<div class="d-sec"><div class="lb">Acceptance criteria</div><ul class="crit">${t.criteria.map(([c, ok]) => `<li class="${ok ? "ok" : ""}">${esc(c)}</li>`).join("")}</ul></div>` : ""}
+    <div class="d-sec"><div class="lb">File</div><div class="mono faint" style="font-size:11.5px;margin-top:8px;word-break:break-all">.local/specs/${spec.id}/milestones/${ms.id}/tickets/${t.id}.md</div></div>`;
+  const rd = el.querySelector("[data-dnav]"); if (rd) rd.onclick = () => go(spec, ms, t, "ticket");
+  el.querySelectorAll("[data-t]").forEach(b => b.onclick = () => go(spec, ms, ms.tickets.find(x => x.id === b.dataset.t), doc));
+}
+
+/* ============================================================
+   Auto-reload every HUB.refresh seconds.
+   Selection lives in the hash. Scroll lives in sessionStorage.
+   ============================================================ */
+let paused = localStorage.getItem("alper.paused") === "1";
+const live = $("live");
+function paintLive() { live.classList.toggle("paused", paused); $("live-t").textContent = paused ? "Paused" : `Live · ${HUB.refresh}s`; }
+live.onclick = () => { paused = !paused; localStorage.setItem("alper.paused", paused ? "1" : "0"); paintLive(); };
+paintLive();
+setInterval(() => { if (!paused) { saveForReload(); location.reload(); } }, HUB.refresh * 1000);
+window.addEventListener("pagehide", saveForReload);
+window.addEventListener("hashchange", () => render(false));
+render(true);
+</script>
+</body>
+</html>

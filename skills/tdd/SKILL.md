@@ -1,0 +1,37 @@
+---
+name: tdd
+description: Alper test-driven development. Red, green, refactor, one behavior at a time, through the test seams the spec defines. Used by builder for every ticket in a repo that is not marked no-tests.
+user-invocable: false
+---
+
+# TDD
+
+Build each behavior of the ticket in a loop: **red, green, refactor**. One behavior at a time.
+
+## What a good test is
+
+- It checks **external behavior through a module's interface**, not its implementation details. It survives a refactor that keeps the behavior.
+- It goes through a **seam** that the spec's Testing Decisions name: an HTTP interface, a public function, a page in a browser, a CLI. When the ticket names a seam, use it.
+- It follows the prior art that the spec names. Copy the repo's test style, file layout, and helpers.
+- It uses the fakes that the design provides (for example the in-memory adapter of a port). Do not mock what you own when a seam exists.
+
+## The loop
+
+1. **Red.** Write one test for one behavior from the ticket's acceptance criteria. Run it. It fails for the right reason: the behavior is missing, not a typo.
+2. **Green.** Write the least code that passes it. Run the test again.
+3. **Refactor.** Remove duplication and fix names, in code and tests, while all tests stay green. Follow the repo's architecture and the spec's pattern pick.
+4. Next behavior.
+
+Run the repo's full test command before you commit. The CLI runs the full check gate on commit, and a failed gate counts an attempt.
+
+## When TDD does not fit
+
+- **Test setup ticket** (`kind: test-setup`): install and configure the repo's test runner, add the test command to the repo, and write one passing smoke test. Tell the orchestrator the new test command in your return block, so the developer can add it to the repo profile.
+- **`no-tests` repo:** skip tests. The types and lint checks still gate the commit.
+- **Pure config or docs:** no test, when no behavior changes. Say so in the commit body.
+
+## Signs that you are off track
+
+- A test that checks a private function or a call order. Test the behavior that the caller sees instead.
+- Many tests break after a small refactor. They test implementation details.
+- You write code that no failing test asks for. Delete it, or write the test first.

@@ -1,0 +1,14 @@
+# Alper hub config. Versioned: alper.yaml at the hub root.
+product: acme
+# The commit key. A regex; empty means no key.
+keyPattern: '^FUNC-\d+$'
+# Where the key goes. {key} and {subject}.
+keyFormat: '{key}: {subject}'
+# The most tickets in one milestone.
+ceiling: 6
+# Model overrides for each agent. No entry: the agent uses its own default.
+models: {}
+#  designer: opus
+#  judge: opus
+dashboard:
+  refresh: 10

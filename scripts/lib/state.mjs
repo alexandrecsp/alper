@@ -1,0 +1,215 @@
+// The state reader. It reads the hub's .local/ files and git, and builds one
+// state object. Both /alper:status (text) and the dashboard (HTML) render
+// this one object, so the two always show the same data.
+
+import fs from "node:fs";
+import path from "node:path";
+import { readConfig, readProfiles, readLocalRepos, listSpecIds, hubPaths, specPaths } from "./hub.mjs";
+import { loadSpec, LIMITS, PHASES, msRepos } from "./plan.mjs";
+import { readReview, readFollowUps } from "./ops.mjs";
+import { sections, readDoc } from "./frontmatter.mjs";
+import { commitExists, commitMessage, isRepo } from "./git.mjs";
+
+const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+function newestMtime(dir) {
+  let best = 0;
+  if (!fs.existsSync(dir)) return best;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === "dashboard") continue;
+    const p = path.join(dir, e.name);
+    best = Math.max(best, e.isDirectory() ? newestMtime(p) : fs.statSync(p).mtimeMs);
+  }
+  return best;
+}
+
+const stamp = ms => {
+  if (!ms) return "—";
+  const d = new Date(ms), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
+
+function readAcceptance(dir) {
+  if (!fs.existsSync(dir)) return { kind: null, summary: "not written yet", files: [] };
+  const files = fs.readdirSync(dir).filter(f => fs.statSync(path.join(dir, f)).isFile()).sort();
+  const out = { kind: null, summary: "", files: [] };
+  for (const f of files) {
+    const text = fs.readFileSync(path.join(dir, f), "utf8");
+    if (f === "check.md") {
+      const { data, body } = readDoc(path.join(dir, f));
+      out.kind = data.kind || null;
+      out.summary = data.kind === "e2e" ? `e2e · ${data.repo ? data.repo + ": " : ""}${data.command || ""}`
+        : data.kind === "script" ? `script · ${data.command || data.file || ""}`
+        : data.kind === "unverified" ? `unverified · ${data.reason || ""}` : "";
+      out.files.unshift({ name: f, text: body.trim(), markdown: true });
+    } else out.files.push({ name: f, text: text.replace(/\s+$/, "") });
+  }
+  if (!out.summary) out.summary = files.length ? files.join(", ") : "not written yet";
+  return out;
+}
+
+function protoLinks(sp) {
+  const links = [];
+  if (fs.existsSync(sp.sketch)) {
+    const rounds = fs.readdirSync(sp.sketch).map(f => f.match(/^r(\d+)-(screens|domain)\.html$/)).filter(Boolean);
+    const last = Math.max(0, ...rounds.map(m => Number(m[1])));
+    for (const m of rounds.filter(m => Number(m[1]) === last)) links.push({ kind: `sketch ${m[2]}`, label: `sketch r${last} ${m[2]}`, file: path.join(sp.sketch, m[0]) });
+  }
+  if (fs.existsSync(sp.prototypes)) {
+    for (const name of fs.readdirSync(sp.prototypes).sort()) {
+      const v = path.join(sp.prototypes, name, "verdict.md");
+      if (!fs.existsSync(v)) continue;
+      const { data, body } = readDoc(v);
+      const verdict = (sections(body).find(s => s.title.toLowerCase() === "verdict") || {}).text || "";
+      links.push({ kind: "prototype", label: name, question: data.question || "", verdict: verdict.split("\n")[0], phase: data.phase || "", file: data.final ? path.join(sp.prototypes, name, data.final) : v, verdictFile: v });
+    }
+  }
+  return links;
+}
+
+export function specState(spec) {
+  if (spec.milestones.some(m => m.stopReason)) return "stopped";
+  if (spec.milestones.length && spec.milestones.every(m => m.phase === "done")) return "done";
+  if (spec.stage !== "approved") return "planning";
+  return spec.milestones.some(m => m.phase !== "pending") ? "running" : "approved";
+}
+
+export function readState(hub, { git = true } = {}) {
+  const config = readConfig(hub);
+  const profiles = readProfiles(hub);
+  const local = readLocalRepos(hub);
+  const hp = hubPaths(hub);
+  const repoDir = name => (local[name] ? path.resolve(hub, local[name]) : null);
+  const gitOk = {};
+  const canGit = name => git && (gitOk[name] ??= !!repoDir(name) && fs.existsSync(repoDir(name)) && isRepo(repoDir(name)));
+
+  const specs = listSpecIds(hub).map(id => {
+    const s = loadSpec(hub, id);
+    const sp = specPaths(hub, id);
+    return {
+      id,
+      title: s.title || id,
+      key: s.key,
+      stage: s.stage,
+      state: specState(s),
+      bases: s.bases,
+      branch: `sdd/${id}/spec`,
+      file: path.relative(hub, sp.spec).replace(/\\/g, "/"),
+      followUps: readFollowUps(sp.followUps),
+      doc: s.exists
+        ? sections(s.body)
+          .map(x => ({ id: "s-" + slug(x.title || "intro"), title: x.title, md: x.title ? x.text : x.text.replace(/^# .*\n?/, "").trim() }))
+          .filter(x => x.title || x.md)
+        : null,
+      links: protoLinks(sp).map(l => ({ ...l, file: path.relative(hp.dashboard, l.file).replace(/\\/g, "/"), verdictFile: l.verdictFile && path.relative(hp.dashboard, l.verdictFile).replace(/\\/g, "/") })),
+      milestones: s.milestones.map(m => ({
+        id: m.id,
+        title: m.title || m.id,
+        phase: PHASES.includes(m.phase) ? m.phase : "pending",
+        goal: m.goal,
+        judgeRounds: m.judgeRounds,
+        acceptanceFixRounds: m.acceptanceFixRounds,
+        verified: m.verified,
+        squash: m.squash || {},
+        stopReason: m.stopReason,
+        branch: `sdd/${id}/${m.id}`,
+        repos: msRepos(m),
+        file: path.relative(hub, m.file).replace(/\\/g, "/"),
+        sections: sections(m.body).filter(x => x.title).map(x => ({ title: x.title, md: x.text })),
+        acceptance: readAcceptance(m.paths.acceptance),
+        review: readReview(m.paths.review),
+        tickets: m.tickets.map(t => {
+          // After a squash, ticket commits live only on deleted branches. git may prune them; that is fine.
+          let ok = t.commit && canGit(t.repo) ? commitExists(repoDir(t.repo), t.commit) : null;
+          if (ok === false && m.phase === "done") ok = null;
+          return {
+            id: t.id,
+            repo: t.repo,
+            title: t.title || t.id,
+            kind: t.kind,
+            status: t.status,
+            attempts: t.attempts,
+            commit: t.commit,
+            commitOk: ok,
+            commitMessage: ok ? commitMessage(repoDir(t.repo), t.commit) : null,
+            stash: t.stash,
+            stopReason: t.stopReason,
+            blockedBy: t.blockedBy,
+            seam: t.seam,
+            criteria: t.criteria,
+            file: path.relative(hub, t.file).replace(/\\/g, "/"),
+            sections: sections(t.body).filter(x => x.title).map(x => ({ title: x.title, md: x.text })),
+          };
+        }),
+      })),
+    };
+  });
+
+  return {
+    hub: {
+      name: config.product || path.basename(hub),
+      path: hub,
+      updated: stamp(newestMtime(hp.specs)),
+      refresh: Number(config.dashboard.refresh) || 10,
+      ceiling: config.ceiling,
+      limits: LIMITS,
+    },
+    repos: Object.values(profiles).map(p => ({ name: p.name, path: local[p.name] || null, remote: p.remote, testMode: p.testMode })),
+    specs,
+  };
+}
+
+// ------------------------------------------------------------- text output
+
+export const GLYPH = { todo: "[ ]", "in-progress": "[~]", done: "[x]", blocked: "[!]" };
+export const STATE_LABEL = { stopped: "STOPPED", running: "RUNNING", done: "DONE", planning: "PLANNING", approved: "APPROVED" };
+
+export function counts(spec) {
+  const all = spec.milestones.flatMap(m => m.tickets);
+  return {
+    tickets: all.length,
+    done: all.filter(t => t.status === "done").length,
+    inProgress: all.filter(t => t.status === "in-progress").length,
+    blocked: all.filter(t => t.status === "blocked").length,
+    todo: all.filter(t => t.status === "todo").length,
+    milestones: spec.milestones.length,
+    squashed: spec.milestones.filter(m => m.phase === "done").length,
+    stops: spec.milestones.filter(m => m.stopReason).length,
+    unverified: spec.milestones.filter(m => m.verified === "unverified").length,
+    followUps: spec.followUps.length,
+  };
+}
+
+export function statusText(state, specId) {
+  const L = [];
+  const specs = specId ? state.specs.filter(s => s.id === specId) : state.specs;
+  L.push(`ALPER · ${state.hub.name} · last write ${state.hub.updated}`);
+  if (!specs.length) { L.push("", "No specs. Run /alper:brainstorm."); return L.join("\n"); }
+  for (const s of specs) {
+    const c = counts(s);
+    L.push("", `${s.id}  ${s.title}  [${STATE_LABEL[s.state]}]`);
+    L.push(`  key ${s.key || "—"} · branch ${s.branch} · bases ${Object.entries(s.bases).map(([r, b]) => `${r}→${b}`).join(" ") || "—"}`);
+    for (const m of s.milestones.filter(m => m.stopReason)) {
+      const t = m.tickets.find(x => x.id === m.stopReason.ticket);
+      L.push(`  STOP · brake ${m.stopReason.brake} · ${m.id}${m.stopReason.ticket ? ` · ${m.stopReason.ticket}${t ? ` (${t.repo})` : ""}` : ""}: ${String(m.stopReason.text).split("\n")[0]}`);
+    }
+    L.push(`  tickets ${c.done}/${c.tickets} done · milestones squashed ${c.squashed}/${c.milestones} · stops ${c.stops} · unverified ${c.unverified} · follow-ups ${c.followUps}`);
+    for (const m of s.milestones) {
+      const g = m.stopReason ? "[!]" : m.phase === "done" ? "[x]" : m.phase === "pending" ? "[ ]" : "[~]";
+      L.push("", `  ${m.id} ${g} ${m.phase}${m.stopReason ? " (stopped)" : ""} · ${m.title}`);
+      const sq = Object.entries(m.squash).map(([r, x]) => `${r} ${String(x).slice(0, 7)}`).join(" ");
+      L.push(`       judge rounds ${m.judgeRounds}/${state.hub.limits.judgeRounds} · acceptance fix ${m.acceptanceFixRounds}/${state.hub.limits.acceptanceFixRounds} · verified ${m.verified || "—"} · squash ${sq || "—"}`);
+      L.push(`       acceptance: ${m.acceptance.summary}`);
+      for (const t of m.tickets) {
+        const sha = t.commit ? String(t.commit).slice(0, 7) + (t.commitOk === false ? " (missing in repo)" : "") : "";
+        const by = t.blockedBy.length ? ` ← ${t.blockedBy.join(", ")}` : "";
+        L.push(`       ${GLYPH[t.status] || "[?]"} ${t.id} ${t.repo.padEnd(8)} ${t.status.padEnd(11)} ${t.attempts}/${state.hub.limits.attempts}  ${t.title}${by}${sha ? "  " + sha : ""}`);
+        if (t.stopReason) L.push(...String(t.stopReason).split("\n").slice(0, 4).map(x => `             ${x}`));
+        if (t.stash) L.push(`             stash: ${t.stash}`);
+      }
+      const open = m.review.filter(f => !f.verdict).length;
+      if (m.review.length) L.push(`       review: ${m.review.length} findings · fix ${m.review.filter(f => f.verdict === "fix").length} · defer ${m.review.filter(f => f.verdict === "defer").length} · reject ${m.review.filter(f => f.verdict === "reject").length}${open ? ` · no verdict ${open}` : ""}`);
+    }
+  }
+  return L.join("\n");
+}
