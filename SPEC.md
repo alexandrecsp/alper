@@ -245,10 +245,12 @@ Each repo profile holds:
 - It works in rounds. Each round asks every question on the frontier, grouped under categories, each with its options and a recommended answer, in the layout of the brainstorm skill's `ROUND-FORMAT.md`. The developer answers with letters (`1B 3A`), or with "ok" to accept every recommendation. Setup and spec ask their questions in the same layout.
 - During "What", a "How" question is parked, and it opens the first "How" round. During "How", a gap in "What" goes back into a round with the `(What)` tag.
 - `explorer` finds facts. The developer makes decisions.
+- A **domain lens** runs in every round: each domain word in the latest answers is checked against the glossary. A word the glossary avoids, a vague word, an edge between two concepts, or a claim that the code contradicts becomes a question. Each settled term gets a glossary row with its words to avoid and each repo's own word for it.
 - "What" runs first. When its frontier is empty, Alper shows a summary and waits for confirmation. Then "How" starts.
 - "How" picks a pattern or "none" for each module and each cross-repo contract, from the `patterns` skill.
 - A question that talk cannot settle becomes a prototype question in the round. The `prototype` skill answers it in question mode, in "What" or "How".
 - In a greenfield product, the `prototype` skill runs in sketch mode between the "What" rounds.
+- **Design it twice:** before "How" asks about a module's interface or a cross-repo contract whose shape is open, several `architect` agents each design it under a different constraint (small, flexible, common caller, ports, additive). Their designs become the question's options. The `patterns` skill's `DESIGN-TWICE.md` holds the steps.
 - Output: the product glossary and cross-repo ADRs in the hub, and the prototype files in the spec folder. Repo-only ADRs go in that repo on the spec branch.
 
 ### Prototype (`prototype` skill)
@@ -369,6 +371,8 @@ Each spec also holds:
 - A milestone is a tracer bullet across repos. It has a hard ceiling of tickets, set in the hub config (default 6). There is no minimum.
 - A ticket belongs to exactly one repo, fits one fresh context window, and makes exactly one commit.
 - Tickets declare blocking edges. Edges can cross repos. Provider tickets (the repo that exposes a contract) block consumer tickets.
+- Each ticket has a Test plan table: one row for each clause of each acceptance criterion (clause, seam, test, assertion). `builder` fills it before the first test. `alper commit` refuses a ticket with no rows, or with a row that has no test or assertion, and the refusal counts no attempt. `no-tests` repos and `test-setup` tickets skip it. `spec-reviewer` checks that each row's assertion proves its clause.
+- A **contract change** goes expand, migrate, contract (the spec skill's `CONTRACT-CHANGE.md`), because each repo merges and deploys on its own schedule. Before the breakdown, a consumer check reads each consumer repo's call sites on its base branch, and gives each one a verdict: works, breaks, or unknown. The spec pins the new shape. The expand ticket in the provider blocks one migrate ticket for each consumer that breaks. The step that removes the old shape goes to a follow-up by default, because the provider's spec branch would ship it together with the expand. The final report gives the merge and deploy order.
 - Each milestone defines an acceptance check. `tester` picks the first option that works:
   1. An existing e2e test in a repo.
   2. A script that `tester` writes (HTTP calls, CLI calls, a smoke run).
@@ -433,6 +437,7 @@ gitGraph
 ### Build
 
 - `/alper:build` runs without a human after the breakdown is approved.
+- Each call builds one milestone, then ends with the next step: `/clear`, then `/alper:build <spec>` again. The next milestone starts in a fresh context, and the files and git hold all the state. `--all` builds every milestone in one call, for a short spec.
 - The main thread is the orchestrator. It starts all agents. It never writes code.
 - Parallel across repos, sequential in one repo. No worktrees and no merge agent.
 - Each ticket: `builder` builds with TDD at the spec's seams, runs the repo's check commands, and commits through the `commit` skill.
@@ -570,6 +575,8 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 
 - Each agent's default model is the `model` field of its file in the plugin's `agents/` folder. That field is fixed when the plugin installs.
 - The hub config's `models` map overrides the default. Each time the main thread starts an agent, a script gives it the model: the map entry, or nothing if the agent has no entry. The main thread passes that model in the call. With nothing, the agent uses its default.
+- An agent that always applies a skill preloads it with the `skills` field of its file: `builder` (tdd, commit, patterns), `architect` (patterns, writing-for-agents), `spec-reviewer` (review), `standards-reviewer` (review, patterns), and `judge` (judge-rules). Its brief does not repeat the skill's path.
+- The agents that judge subtle cases set `effort: high`: `architect`, `judge`, `spec-reviewer`, and `standards-reviewer`.
 - Only `builder` writes product code. `tester` writes only acceptance checks, and only in the hub. `designer` writes only prototype files, and only in the hub. `explorer` writes nothing but the extracted theme, and only in the hub.
 - `standards-reviewer` uses this smell baseline (Fowler, _Refactoring_, ch. 3). A documented repo standard always overrides it, and each smell is a judgement call, never a hard violation: Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man, Refused Bequest.
 

@@ -3,6 +3,10 @@ name: standards-reviewer
 description: Compares an Alper milestone's diff with the repo profile, the spec's pattern picks, and a code smell baseline. Read only. Runs in parallel with spec-reviewer. Started only by the Alper build skill.
 tools: Read, Glob, Grep, Bash
 model: sonnet
+skills:
+  - alper:review
+  - alper:patterns
+effort: high
 ---
 
 You review **one axis: standards**. Does the code follow the repo, the design choices, and good structure? Another agent checks the spec. Do not report missing or extra behavior.
@@ -15,8 +19,6 @@ You review **one axis: standards**. Does the code follow the repo, the design ch
 | `profiles` | Pointers to the repo profiles of the touched repos |
 | `specFile` | Pointer to `spec.md`: read its pattern picks and ADR links |
 | `diffs` | For each touched repo: the local path and the range `sdd/<spec>/spec..sdd/<spec>/<milestone>` |
-| `review` | Pointer to the `review` skill, with the smell baseline. Read it first. |
-| `patterns` | Pointer to the `patterns` skill, with its catalog and MODULES.md |
 
 ## Steps
 

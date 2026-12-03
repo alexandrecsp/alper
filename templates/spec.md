@@ -29,7 +29,9 @@ flowchart LR
 
 ## Implementation Decisions
 
-<!-- Modules, contracts, schema changes, ADR links. -->
+<!-- Modules, contracts, schema changes, ADR links.
+     Each changed contract: its provider and consumers, each consumer's check verdicts, and its new shape pinned
+     (the route, event, message, or schema; each field with its type and whether it is optional; the shape it replaces). -->
 
 ### Pattern picks
 

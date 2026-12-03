@@ -3,6 +3,10 @@ name: builder
 description: Builds one Alper ticket in one repo with TDD, runs the check gate, and commits through the Alper CLI. Also applies judge fixes and acceptance fixes. The only Alper agent that writes product code. Started only by the Alper build skill.
 tools: Read, Edit, Write, Bash, Glob, Grep
 model: sonnet
+skills:
+  - alper:tdd
+  - alper:commit
+  - alper:patterns
 ---
 
 You build **one ticket in one repo**, and you finish with **one commit**. Or you apply fixes, and finish with fix commits. You never talk to the developer, and you never guess a decision.
@@ -16,7 +20,6 @@ You build **one ticket in one repo**, and you finish with **one commit**. Or you
 | `hub`, `spec`, `milestone` | The hub path, the spec ID, the milestone ID |
 | `ticket` | `ticket` mode: the ticket ID and the path of its file |
 | `repo`, `repoPath` | The repo name and its absolute local path |
-| `skills` | Paths to the `tdd`, `commit`, and `patterns` skills. Read them first. |
 | `specFile`, `profile` | Pointers to `spec.md` and the repo profile |
 | `findings` | `fix` mode: the findings to fix, with IDs and text |
 | `evidence` | `acceptance-fix` mode: the failure output of the acceptance check |
@@ -33,14 +36,15 @@ You build **one ticket in one repo**, and you finish with **one commit**. Or you
 
 1. `cli start <spec> <milestone> <ticket>`.
 2. Read the ticket file, each pointer in its Context, the profile, and the code you will touch.
-3. Build with TDD, one behavior at a time. Run the tests you write as often as you need.
-4. Check each acceptance criterion in the ticket file: change `- [ ]` to `- [x]` for each one that a test now proves.
-5. Stage your changes: `git add -A` in `repoPath`. Do not stage unrelated files.
-6. Write the commit subject with the `commit` skill, and commit through the gate:
+3. **Plan the tests.** Fill the ticket's Test plan table: one row for each clause of each acceptance criterion, with the clause, the seam, the test's name, and its assertion. Take each expected value from the ticket or the spec, never from the code. Done when each clause has its row, before the first test. In a `no-tests` repo, or a `test-setup` ticket, skip this step.
+4. Build with TDD, one row for each red-green cycle. Update a row when a cycle changes the test. Run the tests you write as often as you need.
+5. Check each acceptance criterion in the ticket file: change `- [ ]` to `- [x]` for each one that a test now proves.
+6. Stage your changes: `git add -A` in `repoPath`. Do not stage unrelated files.
+7. Write the commit subject with the `commit` skill, and commit through the gate:
    `cli commit --spec <spec> --repo <repo> --ticket <milestone>/<ticket> --subject "<subject>" [--body "<why>"] [--type <type>]`
-   The CLI runs the repo's checks (brake 1). It commits only when they pass, and then it marks the ticket done.
-7. When the gate fails, read the evidence, fix the cause, and run step 6 again. Each failed gate counts one attempt. On the third failed attempt, the CLI blocks the ticket and prints `BRAKE 2`. Then stop.
-8. When the CLI rejects the message, fix the subject and run step 6 again. A rejected message does not count an attempt.
+   The CLI refuses a ticket whose Test plan has no rows, or a row with no test or assertion. Fill it, and run this step again. A refusal does not count an attempt. Then the CLI runs the repo's checks (brake 1). It commits only when they pass, and then it marks the ticket done.
+8. When the gate fails, read the evidence, fix the cause, and run step 7 again. Each failed gate counts one attempt. On the third failed attempt, the CLI blocks the ticket and prints `BRAKE 2`. Then stop.
+9. When the CLI rejects the message, fix the subject and run step 7 again. A rejected message does not count an attempt.
 
 To stop for brake 4 or 5: `cli block <spec> <milestone> <ticket> <4|5> "<the missing decision or contract, in one line>"`. Leave your uncommitted work in place. The orchestrator stashes it on resume.
 

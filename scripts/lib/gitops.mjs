@@ -98,6 +98,12 @@ export function commit(hub, { spec: specId, repo, subject, body, type, ticket, s
     if (t.repo !== repo) throw new GitOpError(`${tId} belongs to ${t.repo}, not ${repo}`);
     if (t.status === "done") throw new GitOpError(`${tId} is done; one ticket makes one commit`);
     if (t.status === "blocked") throw new GitOpError(`${tId} is blocked: ${t.stopReason}`);
+    // Brake 1 needs a plan to check against: one test plan row per clause, before the gate runs.
+    if (profile.testMode !== "no-tests" && t.kind !== "test-setup") {
+      if (!t.testPlan.length) return { ok: false, stage: "test-plan", errors: [`${tId} has no test plan rows; fill its Test plan table (one row for each clause of each acceptance criterion) before you commit`] };
+      const holes = t.testPlan.filter(r => !r.test || !r.assertion).map(r => r.clause || "(no clause)");
+      if (holes.length) return { ok: false, stage: "test-plan", errors: [`${tId} test plan rows lack a test or an assertion: ${holes.join("; ")}`] };
+    }
     const want = msBranch(specId, msId);
     if (currentBranch(dir) !== want) throw new GitOpError(`${repo} is on ${currentBranch(dir)}, not ${want}`);
   }

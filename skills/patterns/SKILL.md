@@ -10,6 +10,8 @@ Each module and each cross-repo contract in a spec gets a **pattern pick**: one 
 
 Read [MODULES.md](MODULES.md) first. This skill uses its words: module, interface, seam, port, adapter, depth, and contract.
 
+When the shape of an interface or a contract is still open in "How", brainstorm designs it twice, by [DESIGN-TWICE.md](DESIGN-TWICE.md).
+
 ## The rules
 
 1. **`none` is the default.** Most modules need no named pattern. Plain functions and the repo's existing structure are enough.

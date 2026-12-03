@@ -25,6 +25,7 @@ Every agent in the build reads `spec.md`. Read `${CLAUDE_PLUGIN_ROOT}/skills/wri
 The spec holds:
 
 - Problem Statement, Solution, User Stories (numbered), Implementation Decisions (with the pattern pick and reason for each module, the contracts, and links to ADRs), Testing Decisions (with the test seams and prior art), Out of Scope, Further Notes.
+- **Contracts:** pin the new shape of each changed contract by `${CLAUDE_PLUGIN_ROOT}/skills/spec/CONTRACT-CHANGE.md`'s **Pin the shape**.
 - **Diagrams**, in mermaid:
   - Required: one **repo map** (`flowchart`): the repos, what each one does in this spec, and the calls between them.
   - Required: one **sequence diagram** for each flow that crosses repos.
@@ -42,9 +43,10 @@ Write `key`, `bases` (a map of repo to branch), and `title` into the frontmatter
 
 ## 4. Breakdown
 
-1. Start `architect` with `task: breakdown` (model from `alper model architect`). Its brief: `cli` (the CLI path from `alper paths`), `hub`, `spec`, `brainstorm`, `specFile`, `patterns`, `writing` (`${CLAUDE_PLUGIN_ROOT}/skills/writing-for-agents/SKILL.md`), `profiles`, `repos`.
-2. When it returns `QUESTIONS`, the spec is missing a decision. Ask the developer in a round by ROUND-FORMAT.md, write the answers into the spec (and `brainstorm.md`), and start `architect` again.
-3. Run `alper validate <spec>` and `alper graph <spec>`. When `validate` fails, send `architect` the errors as `feedback`.
+1. **Consumer check.** For each cross-repo contract that the spec changes, run the **Consumer check** in `${CLAUDE_PLUGIN_ROOT}/skills/spec/CONTRACT-CHANGE.md`. Write each consumer's verdicts under the contract in Implementation Decisions. A consumer that breaks and is not a touched repo is a question for the developer: add the repo to the spec, or keep the old shape.
+2. Start `architect` with `task: breakdown` (model from `alper model architect`). Its brief: `cli` (the CLI path from `alper paths`), `hub`, `spec`, `brainstorm`, `specFile`, `profiles`, `repos`, `consumers` (the verdicts from step 1, or none), `contractChange` (`${CLAUDE_PLUGIN_ROOT}/skills/spec/CONTRACT-CHANGE.md`).
+3. When it returns `QUESTIONS`, the spec is missing a decision. Ask the developer in a round by ROUND-FORMAT.md, write the answers into the spec (and `brainstorm.md`), and start `architect` again.
+4. Run `alper validate <spec>` and `alper graph <spec>`. When `validate` fails, send `architect` the errors as `feedback`.
 
 ## 5. Show the breakdown and ask
 

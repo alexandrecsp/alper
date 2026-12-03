@@ -20,6 +20,14 @@ export function loadTicket(file) {
     const m = line.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)$/);
     if (m && m[2].trim()) crit.push([m[2].trim(), m[1] !== " " ? 1 : 0]);
   }
+  // Test plan rows: | Clause | Seam | Test | Assertion |, header and separator skipped.
+  const plan = [];
+  for (const line of section(body, "Test plan").split("\n")) {
+    if (!/^\s*\|/.test(line) || /^\s*\|[\s:|-]+\|\s*$/.test(line)) continue;
+    const cells = line.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+    if (cells[0].toLowerCase() === "clause" || !cells.some(Boolean)) continue;
+    plan.push({ clause: cells[0] || "", seam: cells[1] || "", test: cells[2] || "", assertion: cells[3] || "" });
+  }
   return {
     id,
     file,
@@ -34,6 +42,7 @@ export function loadTicket(file) {
     blockedBy: asList(data.blockedBy),
     seam: data.seam || section(body, "Test seam") || "",
     criteria: crit,
+    testPlan: plan,
     body,
     data,
   };

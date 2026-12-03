@@ -1,7 +1,7 @@
 ---
 name: build
-description: Alper build. Runs an approved spec without a human, milestone by milestone, as the orchestrator - builders with TDD in parallel across repos, the tester's acceptance check, two parallel reviews, the judge, fixes, and a squash into the spec branch in each repo. Stops on any brake, and resumes from the last good point. Use only when the developer runs /alper:build.
-argument-hint: "<spec ID>"
+description: Alper build. Runs an approved spec without a human, milestone by milestone, as the orchestrator - builders with TDD in parallel across repos, the tester's acceptance check, two parallel reviews, the judge, fixes, and a squash into the spec branch in each repo. Builds one milestone for each call (all of them with --all), stops on any brake, and resumes from the last good point. Use only when the developer runs /alper:build.
+argument-hint: "<spec ID> [--all]"
 disable-model-invocation: true
 ---
 
@@ -42,9 +42,11 @@ Each brake stops the build. The CLI records it on the milestone (`stopReason`), 
 3. `alper resume <spec>`. It makes the files match git: a `done` ticket with a missing commit goes back to `todo`, uncommitted work goes to a stash (never discarded), a cleared stop is removed, and counters keep their values. Report its changes in one short list.
 4. When `resume` reports `stillBlocked` tickets, the cause is not resolved. Go to **Stop**, and tell the developer what to clear.
 
-## 1. Run each milestone in order
+## 1. Run the next milestone
 
-Take the first milestone whose phase is not `done`. Run its phase, then the next phase, until it is `done`. Then take the next milestone.
+Take the first milestone whose phase is not `done`. Run its phase, then the next phase, until it is `done`.
+
+**One milestone for each call.** Each call builds one milestone, so the next milestone starts in a fresh context. When the milestone is `done` and another milestone is not, go to **Next call**. With `--all` in the arguments, take the next milestone instead, until every milestone is `done`.
 
 ### `pending`
 
@@ -53,7 +55,7 @@ Take the first milestone whose phase is not `done`. Run its phase, then the next
 ### `building`
 
 1. When `<M>/acceptance/check.md` does not exist, start `tester` with `mode: write`, **in the same message as the first builders**. Brief: `hub`, `spec`, `milestone`, `specFile`, `milestoneFile`, `acceptance` (the folder path), `repos`, `template` (`${CLAUDE_PLUGIN_ROOT}/templates/check.md`).
-2. `alper frontier <spec> <M>`. For each ticket in `ready`, start one `builder`, all in one message. Brief: `mode: ticket`, `cli`, `hub`, `spec`, `milestone`, `ticket` (ID and file path), `repo`, `repoPath`, `skills` (`${CLAUDE_PLUGIN_ROOT}/skills/tdd/SKILL.md`, `.../commit/SKILL.md`, `.../patterns/SKILL.md`), `specFile`, `profile`.
+2. `alper frontier <spec> <M>`. For each ticket in `ready`, start one `builder`, all in one message. Brief: `mode: ticket`, `cli`, `hub`, `spec`, `milestone`, `ticket` (ID and file path), `repo`, `repoPath`, `specFile`, `profile`.
 3. When a builder returns:
    - `done`: run the frontier again, and start the new ready tickets.
    - `blocked`: a brake fired (2, 4, or 5). Start no new ticket. Wait for the running builders. Then `alper stop <spec> <M> <brake> "<ticket>: <reason>" --ticket <ticket>`, and go to **Stop**.
@@ -73,13 +75,13 @@ The review never starts on a milestone that fails its acceptance check.
 ### `reviewing`
 
 1. For each touched repo, the diff range is `sdd/<spec>/spec..sdd/<spec>/<M>`.
-2. Start `spec-reviewer` and `standards-reviewer` **in one message**. Briefs as in their agent files, with `review` set to `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md`, and `patterns` to `${CLAUDE_PLUGIN_ROOT}/skills/patterns/SKILL.md`.
+2. Start `spec-reviewer` and `standards-reviewer` **in one message**. Briefs as in their agent files.
 3. Wait for **both**. Then write their `FINDINGS` arrays, joined, to one JSON file in the scratch space, and run `alper review <spec> <M> add-json <file>`. With no findings at all, skip to `alper phase <spec> <M> judging` and then straight to `squashing`.
 4. `alper phase <spec> <M> judging`.
 
 ### `judging`
 
-1. Start `judge` with the findings that have no verdict (`alper review <spec> <M> list`), `rules` set to `${CLAUDE_PLUGIN_ROOT}/skills/judge-rules/SKILL.md`, and `round` set to the milestone's `judgeRounds` + 1.
+1. Start `judge` with the findings that have no verdict (`alper review <spec> <M> list`), and `round` set to the milestone's `judgeRounds` + 1.
 2. For each verdict: `alper review <spec> <M> verdict <F> <fix|defer|reject> "<reason>"`. A `defer` goes to `follow-ups.md` by itself.
 3. No `fix` verdicts: `alper phase <spec> <M> squashing`.
 4. One or more `fix` verdicts: `alper round <spec> <M> judge`. Exit 3: brake 3 is recorded, go to **Stop**. Exit 0: the phase is now `fixing`.
@@ -98,6 +100,14 @@ The review never starts on a milestone that fails its acceptance check.
 1. For each touched repo, write one squash subject that describes **the repo after the milestone** (the `commit` skill), then `alper squash <spec> <M> <repo> --subject "<subject>" [--type <type>]`. It skips a repo whose squash is recorded, and records a squash that landed before a crash.
 2. `alper finish-squash <spec> <M>`. It deletes the milestone branches and sets the phase to `done`.
 
+## Next call
+
+Report the milestone in one line: its ID, its squash commit in each repo, and the number of findings fixed and deferred. Then end with this line, the next milestone filled in:
+
+`Run /clear, then /alper:build <spec> to build <M>.`
+
+The files and git hold all the state, so the next call resumes at that milestone.
+
 ## 2. Finish
 
 When every milestone is `done`, report:
@@ -105,6 +115,7 @@ When every milestone is `done`, report:
 - For each repo: the spec branch, its base, and its commits (`git -C <path> log --oneline <base>..sdd/<spec>/spec`).
 - The milestones marked `unverified`, and why.
 - The follow-ups (`follow-ups.md`).
+- For each contract that the spec changes (Implementation Decisions): the order to merge and deploy the repos, the provider's spec branch first, then each consumer's. Name the follow-up that removes the old shape, when the spec left it out.
 - The next steps for the developer: review each spec branch, push it, and open the PRs. Alper does none of these.
 
 ## Stop

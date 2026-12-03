@@ -60,6 +60,8 @@ Read each sentence and ask: does the agent act differently with it? When the ans
 - [ ] **Test seam** names the interface the tests go through, and one prior-art file.
 - [ ] Each **acceptance criterion** is observable through the seam: an input and the expected result.
 - [ ] **Context** holds pointers with conditions: spec sections, ADRs, the provider ticket of a contract, the prototype's final file for a screen.
+- [ ] Each **acceptance criterion** splits into clauses that builder can each give one Test plan row. The Test plan table stays empty: builder fills it.
+- [ ] A ticket on a changed contract names its step (expand, migrate, or contract) and points to the pinned shape in the spec.
 - [ ] The ticket, its pointers, and the code it touches fit one fresh context window.
 
 ### Subagent brief (the orchestrator writes it)

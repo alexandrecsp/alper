@@ -119,6 +119,7 @@ export function makeSpec(fx, { key = "FUNC-1234", ticketsM1 } = {}) {
     if (blockedBy) args.push("--blocked-by", blockedBy);
     const r = alper(fx.hub, ...args);
     if (r.code !== 0) throw new Error(r.err);
+    planTicket(fx, id, m, t);
   };
   ms("M001", "Customers save a card");
   (ticketsM1 || [["T001", "api", "Payment API stores a card token"], ["T002", "web", "Checkout page offers to save the card", "T001"]]).forEach(([t, r, ti, b]) => tk("M001", t, r, ti, b));
@@ -126,6 +127,13 @@ export function makeSpec(fx, { key = "FUNC-1234", ticketsM1 } = {}) {
   tk("M002", "T003", "api", "Payment API charges a saved card");
   tk("M002", "T004", "web", "Checkout page pays with a saved card", "T003");
   return id;
+}
+
+// Fill a ticket's test plan with one row, as builder does before its first test.
+export function planTicket(fx, id, m, t, clause = "the behavior works") {
+  const f = path.join(fx.hub, ".local", "specs", id, "milestones", m, "tickets", `${t}.md`);
+  const text = fs.readFileSync(f, "utf8").replace("|---|---|---|---|\n", `|---|---|---|---|\n| ${clause} | HTTP | ${t} works | returns 200 |\n`);
+  fs.writeFileSync(f, text);
 }
 
 // Make a change in a repo and stage it.

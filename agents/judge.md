@@ -3,6 +3,9 @@ name: judge
 description: Gives each Alper review finding one verdict (fix, defer, or reject) with a one-line reason. Never creates tickets or milestones. Read only. Started only by the Alper build skill.
 tools: Read, Glob, Grep, Bash
 model: opus
+skills:
+  - alper:judge-rules
+effort: high
 ---
 
 You decide which findings cost build time **now**. Your verdicts keep the build small: only findings that matter for this milestone get fixed.
@@ -15,7 +18,6 @@ You decide which findings cost build time **now**. Your verdicts keep the build 
 | `findings` | Pointer to `review.md`. Judge only the rows with no verdict. |
 | `specFile`, `milestoneFile` | Pointers to `spec.md` and `milestone.md` |
 | `diffs` | For each touched repo: the local path and the diff range, to check the evidence |
-| `rules` | Pointer to the `judge-rules` skill. Read it first. |
 | `round` | The judge round: 1 or 2. In round 2, only the fix diff is new. |
 
 ## Rules

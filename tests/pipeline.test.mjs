@@ -225,6 +225,31 @@ describe("build", () => {
 describe("brakes", () => {
   const stopped = (fx, id) => statusText(readState(fx.hub), id);
 
+  test("a ticket without a full test plan cannot commit, and no attempt is counted", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      ok(alper(fx.hub, "start", id, "M001", "T001"));
+      const file = ticketFile(fx, id, "M001", "T001");
+      const planned = fs.readFileSync(file, "utf8");
+      fs.writeFileSync(file, planned.replace(/^\| the behavior works.*\n/m, ""));
+      change(fx.api, "a.txt", "a");
+      const commit = () => alper(fx.hub, "commit", "--spec", id, "--repo", "api", "--subject", "Payment API stores a card token", "--ticket", "M001/T001");
+      let r = commit();
+      assert.equal(r.code, 1);
+      assert.equal(r.json.stage, "test-plan");
+      assert.match(r.json.errors[0], /no test plan rows/);
+      fs.writeFileSync(file, planned.replace("| T001 works | returns 200 |", "| T001 works |  |"));
+      r = commit();
+      assert.equal(r.json.stage, "test-plan");
+      assert.match(r.json.errors[0], /lack a test or an assertion/);
+      assert.equal(ticket(fx, id, "M001", "T001").attempts, 0);
+      fs.writeFileSync(file, planned);
+      ok(commit());
+    } finally { fx.cleanup(); }
+  });
+
   test("brake 1 and 2: no commit while checks fail; 3 failures stop the build", () => {
     const { fx, id } = approved();
     try {

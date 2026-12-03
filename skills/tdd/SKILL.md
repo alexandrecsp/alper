@@ -17,7 +17,9 @@ Build each behavior of the ticket in a loop: **red, green, refactor**. One behav
 
 ## The loop
 
-1. **Red.** Write one test for one behavior from the ticket's acceptance criteria. Run it. It fails for the right reason: the behavior is missing, not a typo.
+Before the first test, the ticket's Test plan has one row for each clause of each acceptance criterion. Each cycle builds one row.
+
+1. **Red.** Write the test of one Test plan row. Run it. It fails for the right reason: the behavior is missing, not a typo.
 2. **Green.** Write the least code that passes it. Run the test again.
 3. **Refactor.** Remove duplication and fix names, in code and tests, while all tests stay green. Follow the repo's architecture and the spec's pattern pick.
 4. Next behavior.

@@ -4,7 +4,7 @@ Alper is a Claude Code plugin that works as a software workshop. It takes a prod
 
 1. **Brainstorm** (interactive): a grill in rounds. "What" first, then "How". Prototypes answer the questions that talk cannot settle. In a new product, a clickable sketch shows the product before code exists.
 2. **Spec** (interactive): Alper writes the spec, cuts it into milestones (tracer bullets across repos), and cuts each milestone into single-repo tickets. You approve the breakdown.
-3. **Build** (autonomous): Alper builds every milestone with TDD, checks each one with an acceptance check, reviews it on two axes, judges the findings, and squashes it into a spec branch in each repo. It stops on any brake. It never pushes.
+3. **Build** (autonomous): Alper builds each milestone with TDD, checks each one with an acceptance check, reviews it on two axes, judges the findings, and squashes it into a spec branch in each repo. It stops on any brake. It never pushes. Each call builds one milestone, so each milestone starts in a fresh context: run `/clear`, then `/alper:build` again. `--all` builds every milestone in one call.
 
 The full design is in [SPEC.md](SPEC.md).
 
@@ -29,7 +29,7 @@ From a clone of this repo:
 /alper:setup                 # make the hub, register the repos
 /alper:brainstorm saved-card # grill: What, then How
 /alper:spec 001-saved-card   # write the spec, approve the breakdown
-/alper:build 001-saved-card  # build without you
+/alper:build 001-saved-card  # build the next milestone without you
 /alper:status                # where is it?
 /alper:dashboard             # watch it in a local page
 ```
