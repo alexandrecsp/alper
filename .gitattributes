@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# Vendored build output: no diffs, not counted as project code.
+vendor/** -diff linguist-vendored
