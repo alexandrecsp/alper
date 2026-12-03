@@ -73,7 +73,7 @@ The review never starts on a milestone that fails its acceptance check.
 ### `reviewing`
 
 1. For each touched repo, the diff range is `sdd/<spec>/spec..sdd/<spec>/<M>`.
-2. Start `spec-reviewer` and `standards-reviewer` **in one message**. Briefs as in their agent files, with `review` set to `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md`.
+2. Start `spec-reviewer` and `standards-reviewer` **in one message**. Briefs as in their agent files, with `review` set to `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md`, and `patterns` to `${CLAUDE_PLUGIN_ROOT}/skills/patterns/SKILL.md`.
 3. Wait for **both**. Then write their `FINDINGS` arrays, joined, to one JSON file in the scratch space, and run `alper review <spec> <M> add-json <file>`. With no findings at all, skip to `alper phase <spec> <M> judging` and then straight to `squashing`.
 4. `alper phase <spec> <M> judging`.
 

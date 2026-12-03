@@ -77,7 +77,7 @@ Read each sentence and ask: does the agent act differently with it? When the ans
 ### Spec and brainstorm record
 
 - [ ] Each decision is in one place: a story, the glossary, an ADR, or Implementation Decisions. Other places point to it.
-- [ ] Each pattern pick names the variation that exists now.
+- [ ] Each pattern pick names the variation that exists now, or the pattern already in play.
 - [ ] Open questions are empty before the spec is written.
 
 ### Alper's own skills and agent files

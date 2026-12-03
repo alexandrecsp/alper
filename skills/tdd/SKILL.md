@@ -13,7 +13,7 @@ Build each behavior of the ticket in a loop: **red, green, refactor**. One behav
 - It checks **external behavior through a module's interface**, not its implementation details. It survives a refactor that keeps the behavior.
 - It goes through a **seam** that the spec's Testing Decisions name: an HTTP interface, a public function, a page in a browser, a CLI. When the ticket names a seam, use it.
 - It follows the prior art that the spec names. Copy the repo's test style, file layout, and helpers.
-- It uses the fakes that the design provides (for example the in-memory adapter of a port). Do not mock what you own when a seam exists.
+- It uses the fakes that the design provides (for example the in-memory adapter of a port). Each dependency's category in `${CLAUDE_PLUGIN_ROOT}/skills/patterns/MODULES.md` says what runs for real and what gets a fake. Code you own runs for real.
 
 ## The loop
 

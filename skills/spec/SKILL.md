@@ -33,7 +33,7 @@ The spec holds:
 
 ## 3. Bases and key
 
-Ask one round:
+Ask one round, by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`:
 
 1. **Base branch for each touched repo.** Run `alper detect <repo path>` for each one. Recommend its `defaultBranch`. Mixed `main`, `master`, and `develop` repos are fine.
 2. **Commit key** for this spec, when the hub has a `keyPattern`. Check the answer with `alper key-check <value>`. When it fails, show the error and ask again. Never write a key that fails.
@@ -43,7 +43,7 @@ Write `key`, `bases` (a map of repo to branch), and `title` into the frontmatter
 ## 4. Breakdown
 
 1. Start `architect` with `task: breakdown` (model from `alper model architect`). Its brief: `cli` (the CLI path from `alper paths`), `hub`, `spec`, `brainstorm`, `specFile`, `patterns`, `writing` (`${CLAUDE_PLUGIN_ROOT}/skills/writing-for-agents/SKILL.md`), `profiles`, `repos`.
-2. When it returns `QUESTIONS`, the spec is missing a decision. Ask the developer as a numbered round, write the answers into the spec (and `brainstorm.md`), and start `architect` again.
+2. When it returns `QUESTIONS`, the spec is missing a decision. Ask the developer in a round by ROUND-FORMAT.md, write the answers into the spec (and `brainstorm.md`), and start `architect` again.
 3. Run `alper validate <spec>` and `alper graph <spec>`. When `validate` fails, send `architect` the errors as `feedback`.
 
 ## 5. Show the breakdown and ask

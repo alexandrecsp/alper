@@ -98,7 +98,7 @@ flowchart TB
 
 ### Brainstorm
 
-10. As a developer, I want Alper to grill me in rounds of numbered questions with a recommended answer, so that I answer fast and can accept with "yes".
+10. As a developer, I want Alper to grill me in rounds of questions grouped by category, each with options and a recommended answer, so that I answer fast with letters and can accept every recommendation with "ok".
 11. As a developer, I want each round to ask only questions whose prerequisites are settled, so that I never answer a question that a later answer makes useless.
 12. As a developer, I want Alper to find facts in the repos by itself, so that it asks me only for decisions.
 13. As a developer, I want the "What" phase to end with a summary that I confirm, so that "How" never builds on a wrong "What".
@@ -242,10 +242,11 @@ Each repo profile holds:
 
 - It runs in the main thread, because subagents cannot talk to the developer.
 - It takes the spec ID when it starts, so that prototype files have a folder before the spec exists.
-- It works in rounds. Each round asks every question on the frontier, numbered, each with a recommended answer. Each question is worded so that "yes" accepts the recommendation.
+- It works in rounds. Each round asks every question on the frontier, grouped under categories, each with its options and a recommended answer, in the layout of the brainstorm skill's `ROUND-FORMAT.md`. The developer answers with letters (`1B 3A`), or with "ok" to accept every recommendation. Setup and spec ask their questions in the same layout.
+- During "What", a "How" question is parked, and it opens the first "How" round. During "How", a gap in "What" goes back into a round with the `(What)` tag.
 - `explorer` finds facts. The developer makes decisions.
 - "What" runs first. When its frontier is empty, Alper shows a summary and waits for confirmation. Then "How" starts.
-- "How" picks a pattern or "none" for each module, from the `patterns` skill.
+- "How" picks a pattern or "none" for each module and each cross-repo contract, from the `patterns` skill.
 - A question that talk cannot settle becomes a prototype question in the round. The `prototype` skill answers it in question mode, in "What" or "How".
 - In a greenfield product, the `prototype` skill runs in sketch mode between the "What" rounds.
 - Output: the product glossary and cross-repo ADRs in the hub, and the prototype files in the spec folder. Repo-only ADRs go in that repo on the spec branch.
@@ -342,8 +343,10 @@ Each repo profile holds:
 ### Pattern catalog (`patterns` skill)
 
 - A plugin skill that guides the spec and the build. It is not stored in the hub or in the repos.
-- It covers architecture styles (for example hexagonal, MVC, layered) and design patterns (for example strategy, facade, observer).
-- Each entry has "use when", "do not use when", and "how to test it".
+- It covers architecture styles (for example hexagonal, MVC, layered), design patterns (for example strategy, facade, value object), and patterns that sit on a cross-repo contract (for example outbox, idempotent consumer, tolerant reader).
+- Each entry has "use when", "skip when", and "how to test it".
+- Its `MODULES.md` holds the module design words (module, interface, depth, seam, port, adapter, contract), the deletion test, and the dependency categories that decide what a test fakes.
+- When a repo already solves the same problem with a pattern, the pick is that pattern. A repo's own architecture places its parts without a pick.
 - It is language-neutral.
 - "None" is the default. A pattern needs a reason that names a real variation that exists now.
 - In brownfield repos, the current architecture wins. A change to it needs an ADR in that repo.

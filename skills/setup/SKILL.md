@@ -10,7 +10,7 @@ In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mj
 
 The **hub** is a git repo for one product. It holds the versioned config, one profile for each repo, the glossary, and cross-repo ADRs. Its `.local/` folder is git-ignored and holds the specs and each repo's local path.
 
-Ask decisions as numbered questions, each with a recommended answer that "yes" accepts. Find facts yourself.
+Ask decisions in rounds, by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`. Find facts yourself.
 
 ## 1. Find or make the hub
 

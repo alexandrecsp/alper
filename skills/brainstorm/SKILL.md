@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: Alper brainstorm. An interactive grill in rounds of numbered questions with recommended answers, "What" first (with a clickable sketch in a greenfield product), then a confirmed summary, then "How" (pattern picks, contracts, test seams, ADRs). Prototypes answer questions that talk cannot settle. Use when the developer runs /alper:brainstorm or wants to plan a new feature or product change with Alper.
+description: Alper brainstorm. An interactive grill in rounds of questions grouped by category, each with options and a recommended answer, "What" first (with a clickable sketch in a greenfield product), then a confirmed summary, then "How" (pattern picks, contracts, test seams, ADRs). Prototypes answer questions that talk cannot settle. Use when the developer runs /alper:brainstorm or wants to plan a new feature or product change with Alper.
 argument-hint: "<slug or spec ID>"
 ---
 
@@ -23,11 +23,13 @@ Read the hub's `GLOSSARY.md`, the cross-repo ADRs in `docs/adr/`, and each repo 
 
 Each round:
 
-1. Build the **frontier**: every open question whose prerequisites are settled. Do not ask a question that a pending answer can make useless. Record each question's prerequisites.
+1. Build the **frontier**: every open question whose prerequisites are settled. Ask a question only when no pending answer can make it useless. Record each question's prerequisites. A choice you would make silently is a frontier question too.
 2. Send `explorer` (`task: facts`) the questions that facts can answer, in one call before you ask. Put the facts in `brainstorm.md` under Facts, with sources. Drop the questions that facts settle.
-3. Ask every frontier question, **numbered**, each with a **recommended answer**, worded so that "yes" accepts it. Example: `3. Expired cards show in the list, but cannot be picked. Yes?`
-4. The developer answers with numbers: "yes to all", "2: no, hide them", and so on. Record each answer.
-5. When an answer is not clear, ask again in the next round. Never assume.
+3. Write the round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`: questions grouped under categories, each with its options and a recommended answer. Ask every frontier question in it.
+4. Read the developer's reply by ROUND-FORMAT.md's **Reading the answers**. Record each answer in `brainstorm.md`.
+5. When an answer is not clear, ask again in the next round.
+
+**What, then How.** A "What" decision leaves the implementation open: two different builds could both satisfy it. A "How" decision picks between builds. During "What", **park** each "How" question: write it under Parked for How in `brainstorm.md`, and keep it out of the round. During "How", a gap in "What" goes into the next round with the `(What)` tag. Hold back the "How" questions that depend on it until it is answered.
 
 A question that talk cannot settle (how a screen looks, how a flow feels, whether a state model holds) becomes a **prototype question**. Run the `prototype` skill in question mode, and record its one-line verdict as the answer.
 
@@ -39,14 +41,14 @@ Settle the product, not the code: the goal, the users, their main jobs, the user
 - **Greenfield:** after the first round, run the `prototype` skill in **sketch mode** between rounds. The sketch's gaps become the next round's questions.
 - Update `GLOSSARY.md` when a term is settled: one row per term, in the product's words.
 
-When the "What" frontier is empty, write the **What summary** in `brainstorm.md`: goal, users, numbered user stories ("As a <actor>, I want <feature>, so that <benefit>."), rules, and out of scope. Show it and wait for the developer to confirm it. A change goes back into the rounds. In greenfield, the confirmation freezes the sketch.
+When the "What" frontier is empty, write the **What summary** in `brainstorm.md`: goal, users, numbered user stories ("As a <actor>, I want <feature>, so that <benefit>."), rules, out of scope, and, last, the Parked for How list. Show it and wait for the developer to confirm it. A change goes back into the rounds. In greenfield, the confirmation freezes the sketch. The parked questions go into the first "How" frontier.
 
 Set `whatConfirmed: true` and `phase: how` in `brainstorm.md`.
 
 ## 4. "How"
 
 1. Start `architect` with `task: how` (model from `alper model architect`). Its brief points to `brainstorm.md`, the patterns skill (`${CLAUDE_PLUGIN_ROOT}/skills/patterns/`), the profiles, and the repos.
-2. Ask its decisions as numbered rounds: each module's pattern pick (or `none`, the default) with its reason, the cross-repo contracts, the test seams, and the base branch rules.
+2. Ask its decisions as rounds, with the parked questions in the first one: each module's and each contract's pattern pick (or `none`, the default) with its reason, the cross-repo contracts, the test seams, and the base branch rules. Its options and recommendations become the round's options and recommendations.
 3. A pick that changes a brownfield repo's architecture needs an ADR in that repo. No ADR, no change.
 4. Record the answers under How decisions, Contracts, and Test seams.
 

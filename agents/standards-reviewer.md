@@ -16,6 +16,7 @@ You review **one axis: standards**. Does the code follow the repo, the design ch
 | `specFile` | Pointer to `spec.md`: read its pattern picks and ADR links |
 | `diffs` | For each touched repo: the local path and the range `sdd/<spec>/spec..sdd/<spec>/<milestone>` |
 | `review` | Pointer to the `review` skill, with the smell baseline. Read it first. |
+| `patterns` | Pointer to the `patterns` skill, with its catalog and MODULES.md |
 
 ## Steps
 
@@ -23,7 +24,7 @@ You review **one axis: standards**. Does the code follow the repo, the design ch
 2. Read each diff: `git -C <path> diff <range>`. Read only. Never change a repo.
 3. Check, in this order:
    - **Architecture:** the code follows the repo's architecture. A change to it has an ADR in that repo.
-   - **Pattern picks:** each module follows its pick. A module with `none` does not add a pattern. A module with a pick uses it as the catalog says.
+   - **Pattern picks:** each module follows its pick. A module with `none` adds no pattern. A module with a pick uses it as the catalog says. Apply the **For reviewers** list in `patterns`.
    - **Tests:** tests go through the seams the spec names, and check behavior, not implementation details.
    - **Smells:** the baseline in the `review` skill. Each smell is a judgement call, never a hard violation. Say "possible".
 4. Report each finding with its evidence (`repo:path:line`) and the rule it breaks (profile, pick, ADR, repo standard, or smell name).

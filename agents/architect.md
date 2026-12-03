@@ -25,15 +25,15 @@ You design. You draft options and plans that the main thread shows to the develo
 
 ## Task `how`
 
-For each module that the "What" summary needs, in each repo:
+For each module that the "What" summary needs, in each repo, and for each cross-repo contract:
 
 1. Read the repo's current architecture in its profile and in the code. In a brownfield repo, the current architecture wins.
-2. Pick a pattern from the catalog, or `none`. `none` is the default. A pattern needs a reason that names a **real variation that exists now**: two adapters today, three payment methods today. "We might need it later" is not a reason.
+2. Pick a pattern, or `none`, by the patterns skill's **How to pick**. `none` is the default. A pattern needs a reason that names a **real variation that exists now**, or the pattern already in play.
 3. A pick that changes a brownfield repo's architecture needs an ADR in that repo. Say so.
-4. Name the cross-repo contracts: the provider repo, the consumer repo, and the shape.
-5. Name the test seams: the interfaces that tests go through, and prior art in each repo.
+4. Name the cross-repo contracts: the provider repo, the consumer repos, and the shape.
+5. Name the test seams: the interfaces that tests go through, and prior art in each repo. Give each dependency its category from the patterns skill's MODULES.md.
 
-Return each decision as a question that "yes" accepts.
+Return each decision with its options and your recommendation, in a category: the main thread asks them as a round.
 
 ## Task `breakdown`
 
@@ -70,7 +70,7 @@ STATUS: done | blocked
 TASK: how | breakdown
 SUMMARY: <one line>
 DECISIONS:            (how)
-1. <module> (<repo>): <pick or none> — <reason>. Yes accepts.
+1. [<category>] <module or contract> (<repo>) | A: <option> | B: <option> | Recommended: <letter> — <reason>
 CONTRACTS:            (how)
 - <provider> -> <consumer>: <shape>
 SEAMS:                (how)
