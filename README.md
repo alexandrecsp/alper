@@ -105,6 +105,6 @@ The tests run without a model. They build a fixture product (a hub and two git r
 
 ## Credits
 
-Alper is inspired by [Matt Pocock's skills](https://github.com/mattpocock/skills): the idea → spec → build model, the grill rounds, prototypes (the variant switcher and the logic demo), tracer-bullet tickets, and the two-axis review come from his work. Alper rebuilds these ideas from zero and does not copy his files.
+Alper is inspired by [Matt Pocock's skills](https://github.com/mattpocock/skills): the idea → spec → build model, the grill rounds, prototypes (the variant switcher and the logic demo), tracer-bullet tickets, the two-axis review, and the rules for writing documents that agents read (the `writing-for-agents` skill) come from his work. Alper rebuilds these ideas from zero and does not copy his files.
 
 The dashboard ships a copy of [mermaid](https://github.com/mermaid-js/mermaid) (MIT) in [vendor/mermaid/](vendor/mermaid/), so the page works offline.

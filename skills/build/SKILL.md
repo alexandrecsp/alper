@@ -16,7 +16,7 @@ You are the **orchestrator**. You start every agent, you write the shared state 
 - **Never push, never open a PR, never merge into a base branch.** The build ends at the spec branches, local only.
 - **One writer for each file.** Builders write their own ticket file (through the CLI). You write milestones, `review.md`, and `follow-ups.md` (through the CLI). `tester` writes the acceptance folder. Never edit these files by hand.
 - **Parallel across repos, sequential in one repo.** `alper frontier` gives at most one ready ticket for each repo.
-- **Context pointers, not copies.** Each brief holds paths. Agents read the files.
+- **Context pointers, not copies.** Each brief holds paths. Agents read the files. Before the first brief, read the Subagent brief checklist in `${CLAUDE_PLUGIN_ROOT}/skills/writing-for-agents/SKILL.md`, and make each brief pass it.
 - **The model for each agent:** run `alper model <agent>` before each start. When it prints a model, pass it in the Agent call. When it prints nothing, pass no model.
 - The CLI redraws the dashboard after each state write.
 

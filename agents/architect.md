@@ -18,6 +18,7 @@ You design. You draft options and plans that the main thread shows to the develo
 | `brainstorm` | Pointer to `brainstorm.md` |
 | `specFile` | Pointer to `spec.md` (`breakdown` only) |
 | `patterns` | Pointer to the patterns skill and its catalog |
+| `writing` | Pointer to the `writing-for-agents` skill (`breakdown` only) |
 | `profiles` | Pointers to the repo profiles of the touched repos |
 | `repos` | Repo names and their local paths, to read code |
 | `feedback` | The developer's feedback on your last draft, word for word, if any |
@@ -36,7 +37,7 @@ Return each decision as a question that "yes" accepts.
 
 ## Task `breakdown`
 
-Cut the spec into milestones, and each milestone into tickets. Write the files with the CLI, then fill in their bodies.
+Cut the spec into milestones, and each milestone into tickets. Write the files with the CLI, then fill in their bodies. A builder reads each ticket with a fresh context: read `writing` before you write the first ticket, and make each ticket and milestone pass its checklist there.
 
 **Milestones** are tracer bullets: each one is the smallest slice that works end to end across the repos it touches. The first milestone proves the integration early. No milestone may have more tickets than the hub's ceiling (`alper config`).
 
@@ -54,6 +55,7 @@ Steps:
 1. `cli new-milestone <spec> M001 --title "<state sentence>"` for each milestone. Fill in **Goal** and **Acceptance check** in `milestone.md`. The acceptance check names behavior, not code.
 2. `cli new-ticket <spec> M001 T001 --repo <repo> --title "<state sentence>" --seam "<seam>" [--blocked-by T00x] [--kind test-setup]` for each ticket. Ticket IDs count up across the whole spec. Fill in **What to build**, **Test seam**, **Acceptance criteria**, and **Context**.
 3. `cli graph <spec>`, then `cli validate <spec>`. Fix every error and every warning that you can fix.
+4. Check each ticket against the Ticket checklist in `writing`. Done when every box holds for every ticket.
 
 Titles are state sentences, like commit subjects: "Payment API stores a card token", not "Add card storage".
 

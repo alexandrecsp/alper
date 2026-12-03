@@ -635,7 +635,7 @@ The status colors pass the color-blind separation and contrast checks on the sur
 ### Skills
 
 - **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`.
-- **Internal:** `commit`, `tdd`, `patterns`, `review`, `judge-rules`.
+- **Internal:** `commit`, `tdd`, `patterns`, `review`, `judge-rules`, `writing-for-agents`.
 
 ## Testing Decisions
 
@@ -667,4 +667,4 @@ The status colors pass the color-blind separation and contrast checks on the sur
 ## Further Notes
 
 - "Start slow" still applies to full autonomy. The brakes are the only control between the approved breakdown and the spec branch. Add brakes when a real failure shows a gap. Do not remove brakes to go faster.
-- Credit Matt Pocock's skills in the README as the source of the idea → spec → build model, the grill rounds, prototypes (variant switcher and logic demo), tracer-bullet tickets, and two-axis review. Alper rebuilds these ideas and does not copy his files.
+- Credit Matt Pocock's skills in the README as the source of the idea → spec → build model, the grill rounds, prototypes (variant switcher and logic demo), tracer-bullet tickets, two-axis review, and writing for agents. Alper rebuilds these ideas and does not copy his files.

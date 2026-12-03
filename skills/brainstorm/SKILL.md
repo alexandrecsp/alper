@@ -15,7 +15,7 @@ You run the grill in the main thread, because subagents cannot talk to the devel
 - With a spec ID that exists, continue its brainstorm: read `brainstorm.md` and resume at the open round.
 - Otherwise, agree a slug with the developer (`a-z`, `0-9`, `-`, 12 characters or fewer), then `alper spec-new <slug>`. It takes the next free number and writes `.local/specs/<id>/brainstorm.md`.
 
-`brainstorm.md` is the record. Write each round, each answer, and each fact into it as you go, so that `/alper:spec` can write the spec with no new questions, and a crash loses nothing.
+`brainstorm.md` is the record. Write each round, each answer, and each fact into it as you go, so that `/alper:spec` can write the spec with no new questions, and a crash loses nothing. The record must pass the Spec and brainstorm record checklist in `${CLAUDE_PLUGIN_ROOT}/skills/writing-for-agents/SKILL.md`.
 
 Read the hub's `GLOSSARY.md`, the cross-repo ADRs in `docs/adr/`, and each repo profile (`alper config`). Decide greenfield (no product code yet) or brownfield, and record it.
 

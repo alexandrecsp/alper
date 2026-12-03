@@ -20,7 +20,7 @@ When the spec's stage is `approved` and a milestone has started (`alper status <
 
 ## 2. Write the spec
 
-Write `spec.md` from `${CLAUDE_PLUGIN_ROOT}/templates/spec.md`. Use only what `brainstorm.md`, the glossary, the ADRs, and the prototype verdicts say. **Ask no new questions.** A gap you find here is a brainstorm gap: list it, and send the developer back to brainstorm.
+Every agent in the build reads `spec.md`. Read `${CLAUDE_PLUGIN_ROOT}/skills/writing-for-agents/SKILL.md` first, then write `spec.md` from `${CLAUDE_PLUGIN_ROOT}/templates/spec.md`. Use only what `brainstorm.md`, the glossary, the ADRs, and the prototype verdicts say. **Ask no new questions.** A gap you find here is a brainstorm gap: list it, and send the developer back to brainstorm.
 
 The spec holds:
 
@@ -42,7 +42,7 @@ Write `key`, `bases` (a map of repo to branch), and `title` into the frontmatter
 
 ## 4. Breakdown
 
-1. Start `architect` with `task: breakdown` (model from `alper model architect`). Its brief: `cli` (the CLI path from `alper paths`), `hub`, `spec`, `brainstorm`, `specFile`, `patterns`, `profiles`, `repos`.
+1. Start `architect` with `task: breakdown` (model from `alper model architect`). Its brief: `cli` (the CLI path from `alper paths`), `hub`, `spec`, `brainstorm`, `specFile`, `patterns`, `writing` (`${CLAUDE_PLUGIN_ROOT}/skills/writing-for-agents/SKILL.md`), `profiles`, `repos`.
 2. When it returns `QUESTIONS`, the spec is missing a decision. Ask the developer as a numbered round, write the answers into the spec (and `brainstorm.md`), and start `architect` again.
 3. Run `alper validate <spec>` and `alper graph <spec>`. When `validate` fails, send `architect` the errors as `feedback`.
 
