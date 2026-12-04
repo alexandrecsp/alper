@@ -347,7 +347,7 @@ describe("resume", () => {
     } finally { fx.cleanup(); }
   });
 
-  test("counters never reset; a blocked ticket stays blocked until the developer clears it", () => {
+  test("counters never reset; a stop stays until the developer clears its cause", () => {
     const { fx, id } = approved();
     try {
       ok(alper(fx.hub, "set-ticket", id, "M001", "T001", "status=blocked", "attempts=3", "stopReason=checks"));
@@ -355,14 +355,78 @@ describe("resume", () => {
       alper(fx.hub, "stop", id, "M001", "2", "T001 failed", "--ticket", "T001");
       let r = ok(alper(fx.hub, "resume", id)).json;
       assert.deepEqual(r.milestones[0].stillBlocked, ["T001"]);
+      assert.match(r.milestones[0].stopped.unblock, /alper unblock 001-saved-card T001 --reason/);
       assert.equal(ticket(fx, id, "M001", "T001").attempts, 3);
       assert.equal(milestone(fx, id, "M001").judgeRounds, 2);
       assert.equal(milestone(fx, id, "M001").acceptanceFixRounds, 1);
-      assert.equal(milestone(fx, id, "M001").stopReason, null, "the stop clears; the counters keep the brake armed");
-      // the developer resolves the cause and resets the counter
+      assert.equal(milestone(fx, id, "M001").stopReason.brake, 2, "resume does not end a stop");
+      // an older hub: the developer clears the ticket by hand; resume then ends the ticket's stop
       ok(alper(fx.hub, "set-ticket", id, "M001", "T001", "attempts=0", "stopReason=null"));
       r = ok(alper(fx.hub, "resume", id)).json;
       assert.equal(ticket(fx, id, "M001", "T001").status, "todo");
+      assert.equal(milestone(fx, id, "M001").stopReason, null);
+    } finally { fx.cleanup(); }
+  });
+});
+
+describe("unblock", () => {
+  test("brake 2: unblock resets attempts, ends the milestone stop, and records the reason", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "set-ticket", id, "M001", "T001", "status=blocked", "attempts=3", "stopReason=Brake 2 · checks failed 3/3"));
+      alper(fx.hub, "stop", id, "M001", "2", "T001 failed its checks 3 times", "--ticket", "T001");
+      assert.equal(alper(fx.hub, "unblock", id, "T001").code, 2, "a reason is required");
+      const r = ok(alper(fx.hub, "unblock", id, "T001", "--reason", "Fixed the flaky DB fixture")).json;
+      assert.deepEqual([r.brake, r.reset, r.clearedStop], [2, ["attempts"], true]);
+      const t = ticket(fx, id, "M001", "T001");
+      assert.deepEqual([t.status, t.attempts, t.stopReason], ["todo", 0, null]);
+      assert.equal(t.unblocks.length, 1);
+      assert.deepEqual([t.unblocks[0].brake, t.unblocks[0].was, t.unblocks[0].reason], [2, "Brake 2 · checks failed 3/3", "Fixed the flaky DB fixture"]);
+      assert.equal(milestone(fx, id, "M001").stopReason, null);
+      assert.match(ok(alper(fx.hub, "status", id)).out, /unblocked 1x · last: Fixed the flaky DB fixture/);
+      assert.equal(alper(fx.hub, "unblock", id, "T001", "--reason", "again").code, 1, "a ticket that is not blocked cannot be unblocked");
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+    } finally { fx.cleanup(); }
+  });
+
+  test("brakes 4 and 5: unblock refuses until spec.md changes; brake 4 keeps attempts", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "set-ticket", id, "M001", "T001", "attempts=1"));
+      ok(alper(fx.hub, "block", id, "M001", "T001", "4", "The spec does not say what happens to an expired card"));
+      alper(fx.hub, "stop", id, "M001", "4", "T001 needs a decision", "--ticket", "T001");
+      const refused = alper(fx.hub, "unblock", id, "M001", "--reason", "decided");
+      assert.equal(refused.code, 1);
+      assert.match(refused.err, /brake 4: spec.md has not changed since T001 stopped/);
+      const specFile = path.join(fx.hub, ".local", "specs", id, "spec.md");
+      fs.appendFileSync(specFile, "\n- An expired card is removed from the list.\n");
+      const r = ok(alper(fx.hub, "unblock", id, "M001", "--reason", "Spec: expired cards leave the list")).json;
+      assert.deepEqual([r.target, r.brake, r.reset], ["T001", 4, []], "a milestone stop that names a ticket unblocks that ticket");
+      const t = ticket(fx, id, "M001", "T001");
+      assert.deepEqual([t.status, t.attempts, t.stopSpec], ["todo", 1, undefined]);
+      // --force skips the spec check
+      ok(alper(fx.hub, "block", id, "M001", "T002", "5", "Checkout needs a cardId field"));
+      assert.equal(alper(fx.hub, "unblock", id, "T002", "--reason", "x").code, 1);
+      ok(alper(fx.hub, "unblock", id, "T002", "--reason", "The provider already has cardId", "--force"));
+    } finally { fx.cleanup(); }
+  });
+
+  test("brakes 3 and 6: unblock resets only the counter of the brake that fired", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "set-ms", id, "M001", "judgeRounds=2", "acceptanceFixRounds=1"));
+      assert.equal(alper(fx.hub, "round", id, "M001", "judge").code, 3);
+      assert.equal(alper(fx.hub, "unblock", id, "M002", "--reason", "x").code, 1, "a milestone that is not stopped");
+      let r = ok(alper(fx.hub, "unblock", id, "M001", "--reason", "Rejected F3: spec R4 allows lazy images")).json;
+      assert.deepEqual([r.brake, r.reset], [3, ["judgeRounds"]]);
+      let m = milestone(fx, id, "M001");
+      assert.deepEqual([m.judgeRounds, m.acceptanceFixRounds, m.stopReason], [0, 1, null]);
+      assert.equal(alper(fx.hub, "round", id, "M001", "acceptance").code, 3);
+      r = ok(alper(fx.hub, "unblock", id, "M001", "--reason", "Seeded the test DB the check needs")).json;
+      assert.deepEqual([r.brake, r.reset], [6, ["acceptanceFixRounds"]]);
+      m = milestone(fx, id, "M001");
+      assert.deepEqual([m.acceptanceFixRounds, m.unblocks.length], [0, 2]);
+      assert.match(ok(alper(fx.hub, "status", id)).out, /unblocked 2x/);
     } finally { fx.cleanup(); }
   });
 

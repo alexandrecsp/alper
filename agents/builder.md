@@ -35,7 +35,7 @@ You build **one ticket in one repo**, and you finish with **one commit**. Or you
 ## Mode `ticket`
 
 1. `cli start <spec> <milestone> <ticket>`.
-2. Read the ticket file, each pointer in its Context, the profile, and the code you will touch.
+2. Read the ticket file, each pointer in its Context, the profile, and the code you will touch. When its frontmatter has `unblocks`, read each entry first: `was` is why an earlier attempt stopped, and `reason` is what the developer changed. Do not repeat the approach that stopped.
 3. **Plan the tests.** Fill the ticket's Test plan table: one row for each clause of each acceptance criterion, with the clause, the seam, the test's name, and its assertion. Take each expected value from the ticket or the spec, never from the code. Done when each clause has its row, before the first test. In a `no-tests` repo, or a `test-setup` ticket, skip this step.
 4. Build with TDD, one row for each red-green cycle. Update a row when a cycle changes the test. Run the tests you write as often as you need.
 5. Check each acceptance criterion in the ticket file: change `- [ ]` to `- [x]` for each one that a test now proves.

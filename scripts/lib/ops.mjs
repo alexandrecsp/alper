@@ -1,6 +1,7 @@
 // State writes: ticket and milestone fields, brake counters, stops, review, follow-ups.
 // Each function names its writer in a comment. The CLI is the only caller.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { readDoc, updateDoc, writeDoc } from "./frontmatter.mjs";
@@ -10,6 +11,17 @@ import { PHASES, TICKET_STATUS, LIMITS, loadMilestone } from "./plan.mjs";
 export class OpError extends Error {}
 
 const need = (file, what) => { if (!fs.existsSync(file)) throw new OpError(`${what} not found: ${file}`); };
+
+// A short fingerprint of spec.md. A stop for brake 4 or 5 records it, so unblock can
+// see whether the developer changed the spec since. (.local/ is not in git.)
+export function specHash(hub, specId) {
+  const f = specPaths(hub, specId).spec;
+  return fs.existsSync(f) ? crypto.createHash("sha256").update(fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n")).digest("hex").slice(0, 12) : null;
+}
+
+// "Brake 4 · ..." -> 4
+export const brakeOf = text => { const m = String(text || "").match(/^Brake (\d+)/); return m ? Number(m[1]) : null; };
+const firstLine = s => String(s || "").split("\n")[0];
 
 // ---------------------------------------------------------------- tickets (builder; orchestrator on resume)
 
@@ -40,15 +52,21 @@ export function countAttempt(hub, specId, msId, tId, evidence) {
 
 // Brakes 4 and 5 (and any ticket-level stop): the builder blocks its ticket.
 export function blockTicket(hub, specId, msId, tId, brake, text) {
-  return setTicket(hub, specId, msId, tId, { status: "blocked", stopReason: `Brake ${brake} · ${text}` });
+  return setTicket(hub, specId, msId, tId, { status: "blocked", stopReason: `Brake ${brake} · ${text}`, stopSpec: specHash(hub, specId) });
 }
 
 // --------------------------------------------------------------- milestones (orchestrator)
 
+// A phase change also appends { phase, at } to `phases`. The cost reader uses these
+// times to split a build's cost by milestone and by phase.
 export function setMilestone(hub, specId, msId, patch) {
   const file = milestonePaths(hub, specId, msId).milestone;
   need(file, "milestone");
-  return updateDoc(file, patch);
+  return updateDoc(file, d => {
+    const next = { ...d, ...patch };
+    if (patch.phase && patch.phase !== d.phase) next.phases = [...(Array.isArray(d.phases) ? d.phases : []), { phase: patch.phase, at: new Date().toISOString() }];
+    return next;
+  });
 }
 
 export function setPhase(hub, specId, msId, phase) {
@@ -57,7 +75,7 @@ export function setPhase(hub, specId, msId, phase) {
   const from = PHASES.indexOf(ms.phase), to = PHASES.indexOf(phase);
   const back = ms.phase === "fixing" && ["reviewing", "judging"].includes(phase); // a new judge round
   if (to < from && !back) throw new OpError(`phase cannot go back from ${ms.phase} to ${phase}`);
-  if (ms.stopReason) throw new OpError(`${msId} is stopped (brake ${ms.stopReason.brake}). Run resume first.`);
+  if (ms.stopReason) throw new OpError(`${msId} is stopped (brake ${ms.stopReason.brake}). Resolve the cause, then run alper unblock.`);
   return setMilestone(hub, specId, msId, { phase });
 }
 
@@ -69,9 +87,64 @@ export function stopMilestone(hub, specId, msId, brake, text, ticket) {
   updateDoc(file, d => {
     if (d.stopReason) return d;
     first = true;
-    return { ...d, stopReason: { brake: Number(brake), ticket: ticket || null, text } };
+    return { ...d, stopReason: { brake: Number(brake), ticket: ticket || null, text, spec: specHash(hub, specId) } };
   });
   return { first };
+}
+
+// ------------------------------------------------------------- unblock (developer)
+// The developer resolves the cause of a stop, then runs unblock. It resets only the
+// counter of the brake that fired, and records the reason, so the next builder knows
+// what failed and what changed. Counters never reset in any other way.
+
+const SPEC_BRAKES = { 4: "decision", 5: "contract" };
+
+function refuseUnchangedSpec(hub, specId, brake, recorded, who, force) {
+  if (force || !SPEC_BRAKES[brake] || !recorded) return;
+  if (recorded === specHash(hub, specId)) {
+    throw new OpError(`brake ${brake}: spec.md has not changed since ${who} stopped. Add the missing ${SPEC_BRAKES[brake]} to the spec first, or pass --force.`);
+  }
+}
+
+const entry = (brake, was, reason) => ({ at: new Date().toISOString(), brake, was: firstLine(was), reason: firstLine(reason) });
+
+export function unblockTicket(hub, specId, msId, tId, { reason, force = false } = {}) {
+  if (!reason || !String(reason).trim()) throw new OpError("unblock needs --reason: what you changed to resolve the cause");
+  const ms = loadMilestone(hub, specId, msId);
+  const t = ms.tickets.find(x => x.id === tId);
+  if (!t) throw new OpError(`no ticket ${tId} in ${msId}`);
+  if (t.status !== "blocked") throw new OpError(`${tId} is ${t.status}, not blocked`);
+  const brake = brakeOf(t.stopReason) ?? (t.attempts >= LIMITS.attempts ? 2 : null);
+  refuseUnchangedSpec(hub, specId, brake, t.data.stopSpec, tId, force);
+  const reset = brake === 2 ? ["attempts"] : [];
+  updateDoc(t.file, d => {
+    const { stopSpec, ...rest } = d;
+    return { ...rest, status: "todo", stopReason: null, attempts: brake === 2 ? 0 : d.attempts, unblocks: [...(Array.isArray(d.unblocks) ? d.unblocks : []), entry(brake, t.stopReason, reason)] };
+  });
+  // The milestone stop that names this ticket ends with it.
+  const clearedStop = !!(ms.stopReason && ms.stopReason.ticket === tId);
+  if (clearedStop) setMilestone(hub, specId, msId, { stopReason: null });
+  return { target: tId, milestone: msId, brake, reset, status: "todo", clearedStop };
+}
+
+export function unblockMilestone(hub, specId, msId, { reason, force = false, budget = {} } = {}) {
+  if (!reason || !String(reason).trim()) throw new OpError("unblock needs --reason: what you changed to resolve the cause");
+  const ms = loadMilestone(hub, specId, msId);
+  if (!ms.stopReason) throw new OpError(`${msId} is not stopped`);
+  const { brake, ticket, text } = ms.stopReason;
+  const t = ticket && ms.tickets.find(x => x.id === ticket);
+  if (t && t.status === "blocked") return unblockTicket(hub, specId, msId, ticket, { reason, force });
+  refuseUnchangedSpec(hub, specId, brake, ms.stopReason.spec, msId, force);
+  const patch = { stopReason: null }, reset = [];
+  if (brake === 3) { patch.judgeRounds = 0; reset.push("judgeRounds"); }
+  if (brake === 6) { patch.acceptanceFixRounds = 0; reset.push("acceptanceFixRounds"); }
+  if (brake === 7 && (budget.usd || budget.minutes)) {
+    const cur = ms.data.budgetExtra || {};
+    patch.budgetExtra = { usd: (cur.usd || 0) + (budget.usd || 0), minutes: (cur.minutes || 0) + (budget.minutes || 0) };
+    reset.push("budgetExtra");
+  }
+  updateDoc(ms.file, d => ({ ...d, ...patch, unblocks: [...(Array.isArray(d.unblocks) ? d.unblocks : []), entry(brake, text, reason)] }));
+  return { target: msId, milestone: msId, brake, reset, budgetExtra: patch.budgetExtra };
 }
 
 // Brake 3: called when the judge returns findings to fix.

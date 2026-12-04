@@ -42,12 +42,12 @@ The **hub** is a git repo for one product. Run Alper from it.
 
 | Path | Versioned | Holds |
 |---|---|---|
-| `alper.yaml` | yes | The commit key rules (`keyPattern`, `keyFormat`), the milestone ceiling, model overrides, dashboard refresh |
+| `alper.yaml` | yes | The commit key rules (`keyPattern`, `keyFormat`), the milestone ceiling, model overrides, dashboard refresh, and optionally the provider, the budget, and prices |
 | `repos/<name>.yaml` | yes | One profile for each repo: remote, check commands, architecture, commit prefix, test mode, theme sources |
 | `GLOSSARY.md` | yes | The product's words |
 | `docs/adr/` | yes | Cross-repo ADRs |
 | `.local/repos.yaml` | no | The local path of each repo on this machine |
-| `.local/specs/<id>/` | no | The spec, brainstorm record, prototypes, sketch, theme, milestones, tickets, acceptance checks, reviews, follow-ups |
+| `.local/specs/<id>/` | no | The spec, brainstorm record, prototypes, sketch, theme, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
 | `.local/dashboard/` | no | The generated dashboard page |
 
 Examples of `alper.yaml` and a repo profile are in [templates/](templates/). A team member clones the hub and runs `/alper:setup` to add only their local paths.
@@ -69,8 +69,24 @@ The build runs without you after you approve the breakdown. These rules stop it:
 4. A ticket that needs a decision the spec does not contain stops the build.
 5. A cross-repo contract change that the spec does not contain stops the build.
 6. A failed acceptance check gets one fix round. A second failure stops the build.
+7. A milestone or a spec that costs more than its `budget:` in `alper.yaml` stops the build. This brake is off with no budget, or when the provider cannot measure cost.
 
-Counters live in the ticket and milestone files, so a resume never resets a brake. To resume: resolve the cause, clear `stopReason` (and reset the counter) in the file, and run `/alper:build` again. Resume stashes uncommitted work; it never discards it.
+Counters live in the ticket and milestone files, so a resume never resets a brake, and a stop stays until you clear it. To resume:
+
+1. Resolve the cause. For brakes 4 and 5, add the decision or the contract to the spec.
+2. Run `node scripts/alper.mjs unblock <spec> <T|M> --reason "<what you changed>"` (add `--budget +5` for brake 7).
+3. Run `/alper:build` again.
+
+Unblock resets only the counter of the brake that fired. It records your reason in the file, and the next builder reads it. For brakes 4 and 5 it refuses until `spec.md` changes. Resume stashes uncommitted work; it never discards it.
+
+## Cost
+
+`node scripts/alper.mjs cost <spec>` shows what a spec cost: planning and build, each milestone and phase, each model, and each agent. It reads the provider's own usage records. In Claude Code, these are the session logs in `~/.claude/projects/`. With a provider that cannot read its usage, it says so.
+
+- The prices are API list prices. On a subscription plan, the number is what the API would charge, not what you pay. Override a price with `prices:` in `alper.yaml`.
+- `alper estimate <spec>` gives a build estimate from the cost of each ticket in this hub's measured specs. `/alper:spec` shows it after approval.
+- Active time leaves out gaps longer than 5 minutes, so time away from the keyboard does not count.
+- The Claude Code log format has no documentation. One module reads it ([scripts/lib/providers/claude-code.mjs](scripts/lib/providers/claude-code.mjs)), and a test protects it.
 
 ## Agents
 
@@ -89,7 +105,7 @@ Override a model in `alper.yaml`: `models: { designer: opus, judge: opus }`.
 
 ## The CLI
 
-The skills call one script for every deterministic step: key and commit message rules, the milestone ceiling, the frontier, the ticket graph, the check gate, squash, resume, the model lookup, the state reader, the dashboard, and the prototype scripts (variant joiner, story trace, gap count).
+The skills call one script for every deterministic step: key and commit message rules, the milestone ceiling, the frontier, the ticket graph, the check gate, squash, resume, unblock, cost and the budget, the model lookup, the state reader, the dashboard, and the prototype scripts (variant joiner, story trace, gap count).
 
 ```
 node scripts/alper.mjs help
@@ -101,7 +117,7 @@ node scripts/alper.mjs help
 npm test
 ```
 
-The tests run without a model. They build a fixture product (a hub and two git repos) and run setup, spec, build, every brake, resume, status, and the dashboard against it.
+The tests run without a model. They build a fixture product (a hub and two git repos) and run setup, spec, build, every brake, resume, unblock, status, and the dashboard against it. The cost tests use fake session logs with known token counts.
 
 ## Credits
 

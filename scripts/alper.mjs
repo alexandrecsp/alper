@@ -17,6 +17,7 @@ import { readState, statusText } from "./lib/state.mjs";
 import { renderDashboard } from "./lib/dashboard.mjs";
 import { joinVariants, storyTrace, readStoryNumbers, gapCount } from "./lib/proto.mjs";
 import { detectRepo } from "./lib/detect.mjs";
+import * as K from "./lib/cost.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TEMPLATES = path.join(ROOT, "templates");
@@ -55,6 +56,25 @@ function redraw(hub) {
   try { renderDashboard(hub); } catch (e) { process.stderr.write(`dashboard not rendered: ${e.message}\n`); }
 }
 
+// Brake 7: when the milestone or the spec is over its budget, stop the milestone and
+// print the brake. Returns the exit code, or null when the build may go on. With no
+// budget, or a provider that cannot measure cost, the brake is off.
+function brake7(hub, id, ms) {
+  const s = K.budgetStatus(hub, id, ms);
+  if (!s.on || !s.over) return null;
+  O.stopMilestone(hub, id, ms, 7, s.reasons.join("; "));
+  redraw(hub);
+  out({ milestone: ms, brake: 7, reasons: s.reasons, used: s.used, limits: s.limits, ready: [], result: "BRAKE 7: over budget. Start no new ticket. Let the running builders finish, then stop." });
+  return 3;
+}
+
+const plusNumber = (v, what) => {
+  if (v === undefined) return 0;
+  const n = Number(String(v).replace(/^\+/, ""));
+  if (v === true || !Number.isFinite(n) || n <= 0) throw new Usage(`${what} takes a positive number, for example +5`);
+  return n;
+};
+
 function copyTemplate(name, dest, vars = {}) {
   let t = fs.readFileSync(path.join(TEMPLATES, name), "utf8");
   for (const [k, v] of Object.entries(vars)) t = t.split(`{{${k}}}`).join(v);
@@ -92,9 +112,13 @@ Build
   squash <spec> <M> <repo> --subject TEXT [--body TEXT] [--type T]
   finish-squash <spec> <M>
   resume <spec>
+  unblock <spec> <T|M> --reason TEXT [--force] [--budget +USD] [--minutes +N]
+  budget <spec> [M]                                brake 7 status (off with no budget or no cost data)
 
 Status
   status [spec] [--json]    dashboard
+  cost <spec> [--json]      what the spec cost, from the provider's usage records
+  estimate <spec>           the build cost of a spec, from this hub's measured specs
 
 Prototype
   join <out.html> <variant.html>... [--question TEXT]
@@ -264,7 +288,10 @@ const C = {
   frontier: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
-    out(P.frontier(P.loadSpec(hub, id), need(pos[1], "milestone ID")));
+    const ms = need(pos[1], "milestone ID");
+    const b = brake7(hub, id, ms);
+    if (b !== null) return b;
+    out(P.frontier(P.loadSpec(hub, id), ms));
   },
 
   branch: ({ pos, opt }) => {
@@ -275,9 +302,12 @@ const C = {
   phase: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
-    O.setPhase(hub, id, need(pos[1], "milestone ID"), need(pos[2], "phase"));
+    const ms = need(pos[1], "milestone ID");
+    const b = brake7(hub, id, ms);
+    if (b !== null) return b;
+    O.setPhase(hub, id, ms, need(pos[2], "phase"));
     redraw(hub);
-    out({ ok: true, milestone: pos[1], phase: pos[2] });
+    out({ ok: true, milestone: ms, phase: pos[2] });
   },
 
   start: ({ pos, opt }) => {
@@ -412,6 +442,51 @@ const C = {
     const r = G.resume(hub, H.resolveSpecId(hub, pos[0]));
     redraw(hub);
     out(r);
+  },
+
+  unblock: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const target = need(pos[1], "ticket or milestone ID");
+    const reason = need(opt.reason, "--reason");
+    const budget = { usd: plusNumber(opt.budget, "--budget"), minutes: plusNumber(opt.minutes, "--minutes") };
+    const spec = P.loadSpec(hub, id);
+    let r;
+    if (P.MS_ID_RE.test(target)) {
+      const ms = spec.milestones.find(m => m.id === target);
+      if (!ms) throw new Usage(`no milestone ${target}`);
+      if (ms.stopReason?.brake === 7) {
+        const s = K.budgetStatus(hub, id, target, { extra: budget });
+        if (s.on && s.over) { throw new O.OpError(`still over budget: ${s.reasons.join("; ")}. Raise it with --budget +USD or --minutes +N, or raise budget in alper.yaml.`); }
+      }
+      r = O.unblockMilestone(hub, id, target, { reason, force: !!opt.force, budget });
+    } else if (P.T_ID_RE.test(target)) {
+      const ms = spec.milestones.find(m => m.tickets.some(t => t.id === target));
+      if (!ms) throw new Usage(`no ticket ${target}`);
+      r = O.unblockTicket(hub, id, ms.id, target, { reason, force: !!opt.force });
+    } else throw new Usage("unblock takes a ticket ID (T001) or a milestone ID (M001)");
+    redraw(hub);
+    out({ ok: true, ...r, next: `/alper:build ${id}` });
+  },
+
+  budget: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const ms = pos[1] || (P.loadSpec(hub, id).milestones.find(m => m.phase !== "done") || {}).id;
+    if (!ms) { out({ on: false, reason: "every milestone is done" }); return 0; }
+    out({ milestone: ms, ...K.budgetStatus(hub, id, ms) });
+  },
+
+  cost: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const c = K.measure(hub, H.resolveSpecId(hub, pos[0]));
+    redraw(hub);
+    out(opt.json ? c : K.costText(c));
+  },
+
+  estimate: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    out(K.estimate(hub, H.resolveSpecId(hub, pos[0])));
   },
 
   status: ({ pos, opt }) => {

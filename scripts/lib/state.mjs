@@ -9,6 +9,18 @@ import { loadSpec, LIMITS, PHASES, msRepos } from "./plan.mjs";
 import { readReview, readFollowUps } from "./ops.mjs";
 import { sections, readDoc } from "./frontmatter.mjs";
 import { commitExists, commitMessage, commitChurn, isRepo } from "./git.mjs";
+import { readCostFile } from "./cost.mjs";
+
+const asList = v => (Array.isArray(v) ? v : []);
+
+// The cost that alper cost last measured, in short. null when it never ran.
+function shortCost(c) {
+  if (!c || !c.canMeasure) return null;
+  return {
+    usd: c.total.usd, planningUsd: c.planning.usd, buildUsd: c.build.usd, activeMinutes: c.total.activeMinutes, measuredAt: c.measuredAt, provider: c.provider,
+    milestones: Object.fromEntries(Object.entries(c.milestones || {}).map(([k, m]) => [k, { usd: m.total.usd, activeMinutes: m.total.activeMinutes }])),
+  };
+}
 
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -96,6 +108,7 @@ export function readState(hub, { git = true } = {}) {
       branch: `sdd/${id}/spec`,
       file: path.relative(hub, sp.spec).replace(/\\/g, "/"),
       followUps: readFollowUps(sp.followUps),
+      cost: shortCost(readCostFile(hub, id)),
       doc: s.exists
         ? sections(s.body)
           .map(x => ({ id: "s-" + slug(x.title || "intro"), title: x.title, md: x.title ? x.text : x.text.replace(/^# .*\n?/, "").trim() }))
@@ -114,6 +127,7 @@ export function readState(hub, { git = true } = {}) {
         // The paths that each squash commit touched, with their changed lines, by repo. The live view in the dashboard draws them.
         squashChurn: Object.fromEntries(Object.entries(m.squash || {}).map(([r, sha]) => [r, sha && canGit(r) ? commitChurn(repoDir(r), sha) : {}])),
         stopReason: m.stopReason,
+        unblocks: asList(m.data.unblocks),
         branch: `sdd/${id}/${m.id}`,
         repos: msRepos(m),
         file: path.relative(hub, m.file).replace(/\\/g, "/"),
@@ -139,6 +153,7 @@ export function readState(hub, { git = true } = {}) {
             churn,
             stash: t.stash,
             stopReason: t.stopReason,
+            unblocks: asList(t.data.unblocks),
             blockedBy: t.blockedBy,
             seam: t.seam,
             criteria: t.criteria,
@@ -199,11 +214,13 @@ export function statusText(state, specId) {
       L.push(`  STOP · brake ${m.stopReason.brake} · ${m.id}${m.stopReason.ticket ? ` · ${m.stopReason.ticket}${t ? ` (${t.repo})` : ""}` : ""}: ${String(m.stopReason.text).split("\n")[0]}`);
     }
     L.push(`  tickets ${c.done}/${c.tickets} done · milestones squashed ${c.squashed}/${c.milestones} · stops ${c.stops} · unverified ${c.unverified} · follow-ups ${c.followUps}`);
+    if (s.cost) L.push(`  cost $${s.cost.usd.toFixed(2)} (planning $${s.cost.planningUsd.toFixed(2)} · build $${s.cost.buildUsd.toFixed(2)}) · measured ${s.cost.measuredAt.slice(0, 16).replace("T", " ")} · run alper cost ${s.id} to measure again`);
     for (const m of s.milestones) {
       const g = m.stopReason ? "[!]" : m.phase === "done" ? "[x]" : m.phase === "pending" ? "[ ]" : "[~]";
       L.push("", `  ${m.id} ${g} ${m.phase}${m.stopReason ? " (stopped)" : ""} · ${m.title}`);
       const sq = Object.entries(m.squash).map(([r, x]) => `${r} ${String(x).slice(0, 7)}`).join(" ");
-      L.push(`       judge rounds ${m.judgeRounds}/${state.hub.limits.judgeRounds} · acceptance fix ${m.acceptanceFixRounds}/${state.hub.limits.acceptanceFixRounds} · verified ${m.verified || "—"} · squash ${sq || "—"}`);
+      const mc = s.cost && s.cost.milestones[m.id];
+      L.push(`       judge rounds ${m.judgeRounds}/${state.hub.limits.judgeRounds} · acceptance fix ${m.acceptanceFixRounds}/${state.hub.limits.acceptanceFixRounds} · verified ${m.verified || "—"} · squash ${sq || "—"}${mc ? ` · cost $${mc.usd.toFixed(2)}` : ""}${m.unblocks.length ? ` · unblocked ${m.unblocks.length}x` : ""}`);
       L.push(`       acceptance: ${m.acceptance.summary}`);
       for (const t of m.tickets) {
         const sha = t.commit ? String(t.commit).slice(0, 7) + (t.commitOk === false ? " (missing in repo)" : "") : "";
@@ -211,6 +228,7 @@ export function statusText(state, specId) {
         L.push(`       ${GLYPH[t.status] || "[?]"} ${t.id} ${t.repo.padEnd(8)} ${t.status.padEnd(11)} ${t.attempts}/${state.hub.limits.attempts}  ${t.title}${by}${sha ? "  " + sha : ""}`);
         if (t.stopReason) L.push(...String(t.stopReason).split("\n").slice(0, 4).map(x => `             ${x}`));
         if (t.stash) L.push(`             stash: ${t.stash}`);
+        if (t.unblocks.length) L.push(`             unblocked ${t.unblocks.length}x · last: ${t.unblocks[t.unblocks.length - 1].reason}`);
       }
       const open = m.review.filter(f => !f.verdict).length;
       if (m.review.length) L.push(`       review: ${m.review.length} findings · fix ${m.review.filter(f => f.verdict === "fix").length} · defer ${m.review.filter(f => f.verdict === "defer").length} · reject ${m.review.filter(f => f.verdict === "reject").length}${open ? ` · no verdict ${open}` : ""}`);

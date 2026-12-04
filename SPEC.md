@@ -389,8 +389,9 @@ All state lives in files in the hub's `.local/` folder, and in git. There is no 
 
 | File | Fields | Written by |
 |---|---|---|
-| Ticket file | `status`, `attempts` (failed check runs, for brake 2), `commit` (SHA), `stash` (name, if resume stashed work), `stopReason` | That ticket's `builder` only. The orchestrator writes `stash` and the status reset during resume, when no builder runs. |
-| Milestone file | `phase`, `judgeRounds` (for brake 3), `acceptanceFixRounds` (for brake 6), `verified` (`yes` or `unverified`), `squash` (SHA for each repo), `stopReason` (brake number and text) | Orchestrator only |
+| Ticket file | `status`, `attempts` (failed check runs, for brake 2), `commit` (SHA), `stash` (name, if resume stashed work), `stopReason`, `stopSpec` (a fingerprint of `spec.md` at a brake 4 or 5 stop), `unblocks` (date, brake, old reason, developer's reason) | That ticket's `builder` only. The orchestrator writes `stash` and the status reset during resume, when no builder runs. The developer writes `unblocks` and the reset, through `alper unblock`. |
+| Milestone file | `phase`, `phases` (each phase change and its time, for cost), `judgeRounds` (for brake 3), `acceptanceFixRounds` (for brake 6), `verified` (`yes` or `unverified`), `squash` (SHA for each repo), `stopReason` (brake number, text, spec fingerprint), `budgetExtra` and `unblocks` (through `alper unblock`) | Orchestrator only, except `alper unblock` (developer) |
+| `cost.json` | The spec's last measured cost | `alper cost`, `alper budget` |
 | Review file (`review.md`) | Each finding: ID, axis, text, verdict (`fix`, `defer`, `reject`), reason, fix commit (SHA, for `fix` verdicts) | Orchestrator only, from the reviewer and judge reports |
 | Acceptance folder | The acceptance check that `tester` writes | `tester` only |
 | `follow-ups.md` | Deferred findings | Orchestrator only |
@@ -402,7 +403,7 @@ Milestone `phase` values, in order: `pending`, `building`, `accepting`, `reviewi
 
 **Write rule:** each file has one writer. Parallel agents never write the same file. Subagents return results to the orchestrator, and the orchestrator writes the shared files.
 
-**Counters never reset on resume.** Only the developer can reset a counter, by editing the file, after they resolve the cause of a stop.
+**Counters never reset on resume, and a stop stays until the developer clears it.** After they resolve the cause, the developer runs `alper unblock <spec> <T|M> --reason "<what changed>"`. It resets only the counter of the brake that fired (`attempts` for 2, `judgeRounds` for 3, `acceptanceFixRounds` for 6; for 7, `--budget` or `--minutes` raises that milestone's budget), and appends the reason to `unblocks`. The next builder reads `unblocks`. For brakes 4 and 5 it refuses while `spec.md` has its fingerprint from the stop (`--force` skips this check). Status shows how many times each ticket and milestone was unblocked.
 
 ### Branches
 
@@ -451,6 +452,9 @@ gitGraph
 4. A ticket that needs a decision the spec does not contain stops the build.
 5. A cross-repo contract change that the spec does not contain stops the build.
 6. A failed acceptance check gets one fix round: `builder` gets the failure evidence, then `tester` runs the check again. A second failure stops the build. The review never starts on a milestone that fails its acceptance check.
+7. A milestone or a spec that costs more than its budget (`budget:` in `alper.yaml`: `milestone.usd`, `milestone.activeMinutes`, `spec.usd`) stops the build. `alper frontier` and `alper phase` check it, so the check does not depend on the orchestrator. Running builders finish, so the cost can pass the budget by the work that already runs. The brake is off with no budget, and off when the provider cannot measure cost (see Cost).
+
+**Cost.** The provider is the AI tool that runs Alper (`provider:` in `alper.yaml`, else Claude Code when the CLI runs inside it). A provider adapter in `scripts/lib/providers/` reads the provider's own usage records. Only the Claude Code adapter exists: it reads the session logs, splits them by Alper command (planning: brainstorm, prototype, spec; build), and splits the build by milestone and phase with the phase times the CLI records. `alper cost <spec>` writes the result to `cost.json` in the spec folder; status shows it. `alper estimate <spec>` multiplies the ticket count by the build cost of each ticket in the hub's other measured specs. Raw tokens are not a budget unit: cache reads are most of the tokens and cost little.
 
 **When a brake fires during parallel work:**
 
@@ -518,7 +522,7 @@ stateDiagram-v2
     todo --> in_progress: builder starts
     in_progress --> done: checks pass, commit, SHA recorded
     in_progress --> blocked: brake
-    blocked --> todo: developer resolves, resume
+    blocked --> todo: developer resolves, alper unblock
     in_progress --> todo: resume finds uncommitted work (stashed)
     done --> todo: resume finds SHA missing in repo
     done --> [*]
@@ -678,7 +682,7 @@ The status colors pass the color-blind separation and contrast checks on the sur
 
 ## Out of Scope
 
-- AI tools other than Claude Code.
+- AI tools other than Claude Code. The provider adapter (see Cost) is the seam for later: on another provider, cost is not available and brake 7 is off.
 - Pushing, PRs, and merging into base branches.
 - GitHub Issues, Linear, or any ticket tracker other than markdown files in the hub. Keep an adapter seam for later.
 - Specs shared through the hub (specs stay in `.local/` in v1).

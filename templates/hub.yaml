@@ -12,3 +12,17 @@ models: {}
 #  judge: opus
 dashboard:
   refresh: 10
+# The AI tool that runs Alper. Empty: Claude Code when the CLI runs inside it.
+# Only a provider that can read its own usage can measure cost (alper cost).
+# provider: claude-code
+# Brake 7: stop a build that costs more than this. Each field is optional.
+# No budget, or a provider that cannot measure cost: brake 7 is off.
+# budget:
+#   milestone:
+#     usd: 10
+#     activeMinutes: 60
+#   spec:
+#     usd: 50
+# $ for each 1M tokens, to override or add a model. Defaults: API list prices.
+# prices:
+#   claude-opus-5-5: { input: 4, output: 20, cacheRead: 0.2 }

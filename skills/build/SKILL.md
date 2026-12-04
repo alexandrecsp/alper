@@ -32,6 +32,7 @@ Each brake stops the build. The CLI records it on the milestone (`stopReason`), 
 | 4 | A ticket needs a decision the spec does not contain. | `builder` blocks its ticket. |
 | 5 | A ticket needs a cross-repo contract change the spec does not contain. | `builder` blocks its ticket. |
 | 6 | The acceptance check fails after its one fix round. | `alper round <spec> <M> acceptance` exits 3. |
+| 7 | The milestone or the spec costs more than its budget (`budget:` in `alper.yaml`). | `alper frontier` or `alper phase` exits 3 and prints `BRAKE 7`. Off with no budget, or when the provider cannot measure cost. |
 
 **When a brake fires during parallel work:** start no new ticket. Let the builders that already run finish: each one commits, or hits its own brake. Then record the stop with `alper stop <spec> <M> <brake> "<reason>" --ticket <T>`, and go to **Stop**.
 
@@ -39,8 +40,9 @@ Each brake stops the build. The CLI records it on the milestone (`stopReason`), 
 
 1. `alper paths <spec>`: keep the CLI path, the hub path, and the spec paths for the briefs.
 2. `alper status <spec>`. The spec's stage must be `approved`. Otherwise stop, and send the developer to `/alper:spec`.
-3. `alper resume <spec>`. It makes the files match git: a `done` ticket with a missing commit goes back to `todo`, uncommitted work goes to a stash (never discarded), a cleared stop is removed, and counters keep their values. Report its changes in one short list.
-4. When `resume` reports `stillBlocked` tickets, the cause is not resolved. Go to **Stop**, and tell the developer what to clear.
+3. `alper resume <spec>`. It makes the files match git: a `done` ticket with a missing commit goes back to `todo`, uncommitted work goes to a stash (never discarded), and counters keep their values. A stop stays until the developer runs `alper unblock`. Report its changes in one short list.
+4. When `resume` reports `stillBlocked` tickets or a `stopped` milestone, the cause is not resolved. Go to **Stop**.
+5. `alper budget <spec>`. When it prints `warning: true`, tell the developer its `reason` in one line (a budget is set, but this provider cannot measure cost, so brake 7 is off). Then go on.
 
 ## 1. Run the next milestone
 
@@ -61,6 +63,7 @@ Take the first milestone whose phase is not `done`. Run its phase, then the next
    - `blocked`: a brake fired (2, 4, or 5). Start no new ticket. Wait for the running builders. Then `alper stop <spec> <M> <brake> "<ticket>: <reason>" --ticket <ticket>`, and go to **Stop**.
 4. When the frontier says `complete`, wait for `tester` if it still runs. Then `alper phase <spec> <M> accepting`.
 5. When the frontier says `stuck` with no brake, stop with brake 4 and the reason "the ticket graph cannot progress".
+6. When `alper frontier` or `alper phase` exits 3 with `BRAKE 7`, the CLI has recorded the stop. Start no new ticket. Wait for the running builders, then go to **Stop**.
 
 ### `accepting`
 
@@ -102,7 +105,7 @@ The review never starts on a milestone that fails its acceptance check.
 
 ## Next call
 
-Report the milestone in one line: its ID, its squash commit in each repo, and the number of findings fixed and deferred. Then end with this line, the next milestone filled in:
+Run `alper cost <spec> --json`. Report the milestone in one line: its ID, its squash commit in each repo, the number of findings fixed and deferred, and its cost (`milestones.<M>.total.usd`) when `canMeasure` is true. Then end with this line, the next milestone filled in:
 
 `Run /clear, then /alper:build <spec> to build <M>.`
 
@@ -115,6 +118,7 @@ When every milestone is `done`, report:
 - For each repo: the spec branch, its base, and its commits (`git -C <path> log --oneline <base>..sdd/<spec>/spec`).
 - The milestones marked `unverified`, and why.
 - The follow-ups (`follow-ups.md`).
+- The cost: run `alper cost <spec>`, and show its output in a code block. When the provider cannot measure, say so in one line.
 - For each contract that the spec changes (Implementation Decisions): the order to merge and deploy the repos, the provider's spec branch first, then each consumer's. Name the follow-up that removes the old shape, when the spec left it out.
 - The next steps for the developer: review each spec branch, push it, and open the PRs. Alper does none of these.
 
@@ -122,9 +126,10 @@ When every milestone is `done`, report:
 
 Show `alper status <spec>`. Say which brake fired, where, and why, in one line. Tell the developer how to resume:
 
-1. Resolve the cause (for brakes 4 and 5: add the decision or contract to the spec).
-2. For a ticket stop: clear `stopReason` in the ticket file, and reset `attempts` when the brake was 2.
-3. For brake 3 or 6: reset `judgeRounds` or `acceptanceFixRounds` in `milestone.md` only after the cause is resolved.
-4. Run `/alper:build <spec>` again. It resumes from the phase where it stopped.
+1. Resolve the cause. For brakes 4 and 5: add the decision or contract to the spec. For brake 7: decide if the milestone may cost more.
+2. Run the unblock command, with the ticket for a ticket stop (the `T` in the STOP line) or else the milestone:
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" unblock <spec> <T or M> --reason "<what you changed>"`
+   For brake 7, add `--budget +<USD>` or `--minutes +<N>`. Unblock resets only the counter of the brake that fired, and records the reason for the next builder. For brakes 4 and 5, it refuses until `spec.md` changes (`--force` skips this check).
+3. Run `/clear`, then `/alper:build <spec>`. It resumes from the phase where it stopped.
 
-Counters never reset by themselves. Only the developer resets them.
+Never edit `stopReason` or a counter yourself, and never run unblock yourself. Counters never reset by themselves. Only the developer resets them.

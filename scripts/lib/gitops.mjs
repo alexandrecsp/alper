@@ -205,10 +205,7 @@ export function resume(hub, specId) {
   for (const m of spec.milestones) {
     if (m.phase === "done") continue;
     const r = { id: m.id, phase: m.phase, changes: [], next: RESUME_ACTION[m.phase] };
-    if (m.stopReason) {
-      setMilestone(hub, specId, m.id, { stopReason: null });
-      r.changes.push(`cleared stop (brake ${m.stopReason.brake}: ${String(m.stopReason.text).split("\n")[0]})`);
-    }
+    const blocked = new Set();
     for (const t of m.tickets) {
       const dir = dirOf(t.repo);
       if (t.status === "done") {
@@ -228,9 +225,23 @@ export function resume(hub, specId) {
           setTicket(hub, specId, m.id, t.id, { status: "todo" });
           r.changes.push(`${t.id}: blocked, cause cleared -> todo`);
         } else {
-          r.changes.push(`${t.id}: still blocked (${t.attempts}/${LIMITS.attempts} attempts${t.stopReason ? "; stopReason is set" : ""}). Clear stopReason and reset attempts after you resolve the cause.`);
+          r.changes.push(`${t.id}: still blocked (${t.attempts}/${LIMITS.attempts} attempts${t.stopReason ? "; stopReason is set" : ""}). Resolve the cause, then run: alper unblock ${specId} ${t.id} --reason "<what you changed>"`);
           r.stillBlocked = (r.stillBlocked || []).concat(t.id);
+          blocked.add(t.id);
         }
+      }
+    }
+    if (m.stopReason) {
+      // A stop ends only by unblock. The one exception: a ticket stop whose ticket the
+      // developer already cleared (by unblock, or by hand in an older hub).
+      const tId = m.stopReason.ticket && m.tickets.some(x => x.id === m.stopReason.ticket) ? m.stopReason.ticket : null;
+      const what = `brake ${m.stopReason.brake}: ${String(m.stopReason.text).split("\n")[0]}`;
+      if (tId && !blocked.has(tId)) {
+        setMilestone(hub, specId, m.id, { stopReason: null });
+        r.changes.push(`cleared stop (${what}); ${tId} is no longer blocked`);
+      } else {
+        r.stopped = { ...m.stopReason, unblock: `alper unblock ${specId} ${tId || m.id} --reason "<what you changed>"` };
+        r.changes.push(`still stopped (${what}). Resolve the cause, then run: ${r.stopped.unblock}`);
       }
     }
     if (m.phase !== "pending") {
