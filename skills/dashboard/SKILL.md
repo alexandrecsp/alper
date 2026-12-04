@@ -1,15 +1,18 @@
 ---
 name: dashboard
-description: Alper dashboard. Renders the hub's pipeline as a local, offline HTML page (specs, milestones, tickets, ticket graph, review, stops) that reloads itself while a build runs. Use when the developer runs /alper:dashboard or wants to watch an Alper build.
+description: Alper dashboard. Renders the hub's pipeline as a local, offline HTML page (specs, milestones, tickets, ticket graph, review, stops, and a live view of the build) that updates itself while a build runs. Use when the developer runs /alper:dashboard or wants to watch an Alper build.
 ---
 
 # Dashboard
 
-1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" dashboard`. It reads the same state as `/alper:status`, writes `.local/dashboard/index.html`, and copies the plugin's own mermaid file next to it.
-2. Give the developer the absolute path of the page, and tell them to open it in a browser. Open it yourself only when they ask.
+1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" dashboard`. It reads the same state as `/alper:status`, writes `.local/dashboard/index.html` from the template of the installed plugin and `state.js` (the same data, for the open page), and copies the plugin's own mermaid file next to it. It prints JSON: `file`, `version` (the dashboard version it wrote), `was` (the version of the page it replaced, or `null` when there was no page), and `changed`.
+2. Check the version. If `changed` is true and `was` is not `null`, tell the developer: "Dashboard updated from v`was` to v`version`. Reload the browser tab." If `changed` is false, say nothing about the version.
+3. Give the developer the absolute path in `file`, and tell them to open it in a browser. Open it yourself only when they ask.
 
 The page:
 
 - Works offline and stays on this machine. It is never published or shared.
-- Reloads every 10 seconds (the hub's `dashboard.refresh`). The **Live** button pauses and resumes it. The selection lives in the URL hash, and each panel keeps its scroll position across reloads.
+- Reads `state.js` again every 10 seconds (the hub's `dashboard.refresh`) and redraws in place, with no reload. The **Live** button pauses and resumes it. The selection lives in the URL hash, and the main panel keeps its scroll position.
+- Shows a live view in the right sidebar: the selected spec as a turning ball of nodes (milestones, repos, branches, tickets, touched files, findings, follow-ups), with an event log below it. Small events glow in place. A stop, a blocked ticket, or a finished milestone turns the ball to bring its node to the front, one at a time. Click a node or a log line to go to it.
+- Shows its own version (the `alper-dashboard-version` meta tag in `scripts/dashboard/template.html`) at the bottom of the left sidebar. This version is apart from the plugin version. Bump it when the page changes.
 - Is read-only. It never writes to the hub. The build redraws it after each state write.

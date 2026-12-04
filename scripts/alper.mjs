@@ -423,7 +423,7 @@ const C = {
 
   dashboard: ({ opt }) => {
     const r = renderDashboard(hubOf(opt));
-    out(r.file);
+    out({ file: r.file, version: r.version, was: r.was, changed: r.was !== r.version });
   },
 
   join: ({ pos, opt }) => {

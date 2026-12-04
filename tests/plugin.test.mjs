@@ -5,9 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { parseDoc } from "../scripts/lib/frontmatter.mjs";
 import { COMMANDS as CLI_COMMANDS } from "../scripts/alper.mjs";
+import { dashboardVersion } from "../scripts/lib/dashboard.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
@@ -71,4 +73,24 @@ test("skill links to plugin files resolve", () => {
     }
   }
   assert.deepEqual(bad, []);
+});
+
+// The dashboard template carries its own version. A change to the template without
+// a version bump fails here. The record holds the version and a hash of the template
+// with the version tag taken out, so the version tag alone cannot satisfy the test.
+test("dashboard: a template change comes with a version bump", () => {
+  const RECORD = "tests/dashboard-version.json";
+  const tpl = read("scripts/dashboard/template.html").replace(/\r\n/g, "\n");
+  const version = dashboardVersion(tpl);
+  assert.match(version || "", /^\d+\.\d+\.\d+$/, "the template has an alper-dashboard-version meta tag");
+  const sha256 = crypto.createHash("sha256").update(tpl.replace(/<meta name="alper-dashboard-version"[^>]*>/, "")).digest("hex");
+  const rec = JSON.parse(read(RECORD));
+  const update = `Then set ${RECORD} to ${JSON.stringify({ version, sha256 })}`;
+  if (version === rec.version) {
+    assert.equal(sha256, rec.sha256, `The dashboard template changed, but its version is still ${version}. Bump alper-dashboard-version in scripts/dashboard/template.html, then update ${RECORD}.`);
+  } else {
+    const [a, b] = [version, rec.version].map(v => v.split(".").map(Number));
+    assert.ok(a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2]))), `The dashboard version went from ${rec.version} to ${version}. It must go up.`);
+    assert.fail(`The dashboard version is now ${version}. ${update}`);
+  }
 });

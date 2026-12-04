@@ -7,6 +7,7 @@ import { modelFor } from "../scripts/lib/model.mjs";
 import { checkSlug } from "../scripts/lib/hub.mjs";
 import { renderMarkdown } from "../scripts/lib/markdown.mjs";
 import { normalizeProfile } from "../scripts/lib/hub.mjs";
+import { parseFinding, findingParts } from "../scripts/lib/dashboard.mjs";
 
 // ------------------------------------------------------------------ yaml
 
@@ -145,4 +146,47 @@ test("markdown: escapes HTML, renders tables, tasks, mermaid", () => {
   assert.match(h, /<pre class="mermaid" data-code="flowchart LR\n a--&gt;b">/);
   assert.match(h, /<ol class="plain"><li>one<\/li><li>two<\/li><\/ol>/);
   assert.ok(!renderMarkdown("[x](javascript:alert(1))").includes("javascript:"));
+});
+
+test("finding: a deferred standards finding splits into label, body, evidence, source, and reason", () => {
+  const t = "possible Duplicated Code: the list `{ id, name }` is copied in two use-cases (evidence: mono:apps/api/a.ts:15,18; mono:apps/api/b.ts:18-24) (M001 · F4: True smell, but the pick is a Prisma select.)";
+  const f = parseFinding(t);
+  assert.deepEqual(f, {
+    label: "Duplicated Code", note: null, possible: true, body: "the list `{ id, name }` is copied in two use-cases", spec: null,
+    evidence: ["mono:apps/api/a.ts:15,18", "mono:apps/api/b.ts:18-24"], source: "M001 · F4", reason: "True smell, but the pick is a Prisma select.",
+  });
+  const { finding: h, reason, source } = findingParts(t);
+  assert.equal(source, "M001 · F4");
+  assert.equal(reason, "True smell, but the pick is a Prisma select.");
+  assert.match(h, /<b>Duplicated Code<\/b><span class="fd-tag">possible<\/span><\/div>/);
+  assert.match(h, /<code>\{ id, name \}<\/code>/);
+  assert.match(h, /<li><code>mono:apps\/<wbr>api\/<wbr>a\.ts:15,18<\/code><\/li>/);
+});
+
+test("finding: a spec finding keeps its spec reference; evidence splits on ', ' and ' and ' before a repo, with notes", () => {
+  const f = parseFinding("wrong: Saved card list shows expired cards (spec: story 3; evidence: web:src/a.tsx:42 (the 'x ?? y' line) and web:src/b.tsx:7, api:c.ts:1)");
+  assert.equal(f.label, "wrong"); assert.equal(f.possible, false);
+  assert.equal(f.spec, "story 3"); assert.equal(f.source, null);
+  assert.deepEqual(f.evidence, ["web:src/a.tsx:42 (the 'x ?? y' line)", "web:src/b.tsx:7", "api:c.ts:1"]);
+  const n = parseFinding("possible Speculative Generality (pick 'none' for web image loader (v2)): the prop is unused (evidence: web:a.tsx:15)");
+  assert.deepEqual([n.label, n.note, n.body], ["Speculative Generality", "pick 'none' for web image loader (v2)", "the prop is unused"]);
+  assert.equal(parseFinding("Tests (spec: behavior through a seam): the tests assert Prisma calls").note, "spec: behavior through a seam");
+  assert.match(findingParts("wrong: x (evidence: web:src/a.tsx:42 (the line))").finding, /<li><code>web:src\/<wbr>a\.tsx:42<\/code> <span class="muted">\(the line\)<\/span><\/li>/);
+});
+
+test("finding: a review row passes its own reason; the note sits on its own line", () => {
+  const p = findingParts("Tests (spec: behavior through a seam): copied twice (evidence: web:a.tsx:1)", "Real duplicate in this slice, see `a.tsx`.");
+  assert.equal(p.source, null);
+  assert.equal(p.reason, "Real duplicate in this slice, see <code>a.tsx</code>.");
+  assert.match(p.finding, /<div class="fd-h"><b>Tests<\/b><\/div><div class="fd-q">spec: behavior through a seam<\/div><div class="fd-b">copied twice<\/div>/);
+  assert.equal(findingParts("wrong: x (evidence: a:b.ts:1)", "").reason, "");
+});
+
+test("finding: text with no known shape renders as inline markdown, and HTML stays escaped", () => {
+  const f = parseFinding("A plain note with `code` and (parens) but no evidence");
+  assert.equal(f.label, null); assert.deepEqual(f.evidence, []); assert.equal(f.body, "A plain note with `code` and (parens) but no evidence");
+  const p = findingParts("possible Smell: <script>alert(1)</script> (evidence: r:<b>.ts:1) (M002 · F1: <i>no</i>)");
+  const h = p.finding + p.reason;
+  assert.ok(!/<script>|<b>\.ts|<i>no/.test(h), h);
+  assert.match(h, /&lt;script&gt;/);
 });

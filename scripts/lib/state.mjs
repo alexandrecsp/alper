@@ -8,7 +8,7 @@ import { readConfig, readProfiles, readLocalRepos, listSpecIds, hubPaths, specPa
 import { loadSpec, LIMITS, PHASES, msRepos } from "./plan.mjs";
 import { readReview, readFollowUps } from "./ops.mjs";
 import { sections, readDoc } from "./frontmatter.mjs";
-import { commitExists, commitMessage, isRepo } from "./git.mjs";
+import { commitExists, commitMessage, commitChurn, isRepo } from "./git.mjs";
 
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -111,6 +111,8 @@ export function readState(hub, { git = true } = {}) {
         acceptanceFixRounds: m.acceptanceFixRounds,
         verified: m.verified,
         squash: m.squash || {},
+        // The paths that each squash commit touched, with their changed lines, by repo. The live view in the dashboard draws them.
+        squashChurn: Object.fromEntries(Object.entries(m.squash || {}).map(([r, sha]) => [r, sha && canGit(r) ? commitChurn(repoDir(r), sha) : {}])),
         stopReason: m.stopReason,
         branch: `sdd/${id}/${m.id}`,
         repos: msRepos(m),
@@ -122,6 +124,7 @@ export function readState(hub, { git = true } = {}) {
           // After a squash, ticket commits live only on deleted branches. git may prune them; that is fine.
           let ok = t.commit && canGit(t.repo) ? commitExists(repoDir(t.repo), t.commit) : null;
           if (ok === false && m.phase === "done") ok = null;
+          const churn = ok ? commitChurn(repoDir(t.repo), t.commit) : {};
           return {
             id: t.id,
             repo: t.repo,
@@ -132,6 +135,8 @@ export function readState(hub, { git = true } = {}) {
             commit: t.commit,
             commitOk: ok,
             commitMessage: ok ? commitMessage(repoDir(t.repo), t.commit) : null,
+            files: Object.keys(churn),
+            churn,
             stash: t.stash,
             stopReason: t.stopReason,
             blockedBy: t.blockedBy,

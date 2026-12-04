@@ -588,7 +588,7 @@ The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It use
 
 - One script, the **state reader**, reads the hub's `.local/` files and git. It has two outputs: text for `/alper:status`, and HTML for the dashboard. The two outputs always show the same data.
 - The dashboard is a read-only view. It never stores state and never writes to the hub.
-- The renderer writes a static page to `.local/dashboard/index.html`. It renders the markdown of the spec, milestone, and ticket files to HTML, and embeds all data in the page. No server.
+- The renderer writes a static page to `.local/dashboard/index.html`. It renders the markdown of the spec, milestone, and ticket files to HTML, and embeds all data in the page. It also writes the same data to `.local/dashboard/state.js`, for an open page. No server.
 - The plugin ships its own copy of mermaid. The renderer copies it to `.local/dashboard/`, so the page works offline. No CDN.
 - The orchestrator runs the renderer after each state write.
 - `/alper:dashboard` runs the renderer and gives the path of the page.
@@ -596,7 +596,7 @@ The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It use
 
 **Behavior**
 
-- The page reloads every 10 seconds. A "Live" button pauses and resumes the reload.
+- Every 10 seconds, the page loads `state.js` again as a script (a `file://` page can load a script but cannot fetch a file). If the data changed, the page redraws in place, with no reload, so the live view keeps running. If `state.js` names a new dashboard version, the page reloads. A "Live" button pauses and resumes the refresh.
 - The URL hash holds the view and the selection, for example `#001-saved-card/M002/T006/~ticket`. They stay after a reload.
 - The page scrolls inside its panels, so the browser does not keep the scroll position on reload. The page saves the scroll position of each panel before a reload and restores it after. A change of view starts at the top.
 - Rendered mermaid diagrams are cached in the browser session, so a reload does not draw them again or change the page height.
@@ -605,7 +605,7 @@ The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It use
 
 - **Left:** the list of specs, each with its state (stopped, running, done), and the repos with their local paths.
 - **Center**, with a view bar: Overview, Spec, Milestone. A path (`spec / milestone / ticket`) leads back up.
-- **Right:** a detail panel for the selected ticket or milestone. In the spec view, it is an index of the page.
+- **Right:** the live view (see below), with the event log at the bottom. A click on a ticket opens the ticket view in the center. The spec view starts with an index of its sections.
 
 | View | Content |
 |---|---|
@@ -618,8 +618,27 @@ The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It use
 
 - The renderer draws it as inline SVG, not mermaid.
 - One lane for each repo. Columns by dependency depth: a ticket with no blockers is in column 0.
-- Click a ticket to select it. The page dims the tickets that are not connected to it. Hover a ticket to highlight its edges.
+- Click a ticket to open its ticket view. Hover a ticket to highlight its edges. A ticket selected by a stop is outlined, and the tickets not connected to it are dim.
 - A Graph/Table switch shows the same data as a table.
+
+**Live view**
+
+- The right sidebar shows the selected spec as a ball of nodes that turns slowly. The spec is the core. Milestones and repos are hubs on the shell. Branches, acceptance checks, tickets, findings, and follow-ups sit near their milestone. Files sit near the work that touched them, so a file that two milestones touched sits between them. A milestone with many files spreads them wider.
+- Edges: spec to milestones and repos, milestone to its tickets, ticket to its repo (until it has files), ticket dependencies, ticket to the files its commit touched, a squash commit's files to the milestone, a finding to the files in its evidence, a follow-up to its finding.
+- The ball grows with the build: a new node grows out of its parent. A done ticket goes dim and sinks just below the shell (to about 0.85 of the radius), so the middle of the ball stays clear for the spec core. A removed node fades out.
+- The page compares the new state with the last state that the browser tab saw, and writes each change as an event in the log.
+- A small event (ticket started or done, files touched, phase change, finding, verdict, follow-up, branch, acceptance) glows at its node and sends pulses along its edges. The ball does not turn.
+- A big event (a stop, a blocked ticket, a finished milestone) waits in a queue. The ball turns its node to the front, one event at a time, then stays still for 1.6 seconds.
+- Tempo: the ball turns faster when more events happen, and slows down when it is quiet. A stopped spec turns slowest.
+- The fill of a milestone or ticket shows its state, so the state reads with no color: hollow = not started, a dot in a ring = running, full = done or stopped.
+- A file has a spike out from the ball. Its length shows the lines that the commits changed in the file (log scale). The state reader gets the lines from `git show --numstat`.
+- Links are faint, so the nodes stand out.
+- The stop path: while a milestone is stopped or a ticket is blocked, the links from the spec to that milestone, to its stopped and blocked tickets, and to their files are gold. The rest of the ball goes dim.
+- The hover label stays inside the ball's box. It goes left of the cursor when it does not fit on the right.
+- Labels of milestones, repos, and the spec do not cover each other: a label that would cover a nearer label is not drawn.
+- The selection is linked to the ball. A milestone picked in the URL hash (a tab, the path, a table row) or an open ticket turns to the front, and the ball highlights it with what hangs from it: for a milestone, its tickets, branch, acceptance check, findings, and their files; for a ticket, its milestone, files, repo, and dependencies. The rest goes dim. With no milestone in the hash, the page picked one by itself, and the ball highlights nothing. A refresh does not turn the ball again. A click on empty space in the ball clears the highlight.
+- Drag the ball to turn it. Hover a node for its name. Click a node to open its view. Click a log line to turn the ball to its node.
+- With "reduce motion" set in the system, the ball does not turn by itself and moves to a node with no animation.
 
 **Style**
 

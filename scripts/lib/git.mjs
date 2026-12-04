@@ -20,6 +20,18 @@ export const commitMessage = (cwd, sha) => {
   const r = git(cwd, ["log", "-1", "--format=%B", sha], { allowFail: true });
   return r.ok ? r.out : null;
 };
+// The paths that one commit touched, each with its changed lines (added + deleted).
+// A binary file counts as 1 line. An empty object when git cannot read the commit.
+export const commitChurn = (cwd, sha) => {
+  const r = git(cwd, ["show", "--numstat", "--format=", "--no-renames", sha], { allowFail: true });
+  const out = {};
+  if (!r.ok) return out;
+  for (const line of r.out.split("\n")) {
+    const m = line.match(/^(\d+|-)\t(\d+|-)\t(.+)$/);
+    if (m) out[m[3]] = m[1] === "-" ? 1 : Number(m[1]) + Number(m[2]);
+  }
+  return out;
+};
 
 // The default branch: origin/HEAD if known, else the first of main/master/develop that exists, else HEAD.
 export function defaultBranch(cwd) {

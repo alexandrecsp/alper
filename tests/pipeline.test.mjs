@@ -402,17 +402,26 @@ describe("status and dashboard", () => {
       fs.writeFileSync(path.join(fx.hub, ".local", "specs", id, "milestones", "M001", "acceptance", "check.md"), "---\nkind: script\ncommand: node acceptance/run.mjs\n---\n\n## What it proves\n\nA card saves.\n");
       fs.writeFileSync(path.join(fx.hub, ".local", "specs", id, "milestones", "M001", "acceptance", "run.mjs"), "console.log('</script><b>x</b>')\n");
 
-      const file = ok(alper(fx.hub, "dashboard")).out;
+      const first = JSON.parse(ok(alper(fx.hub, "dashboard")).out);
+      const file = first.file;
+      assert.match(first.version, /^\d+\.\d+\.\d+$/);
+      assert.equal(first.changed, first.was !== first.version);
+      const again = JSON.parse(ok(alper(fx.hub, "dashboard")).out);
+      assert.deepEqual([again.was, again.changed], [first.version, false], "a second render finds the page on the current version");
       assert.ok(file.endsWith(path.join(".local", "dashboard", "index.html")));
       assert.ok(fs.existsSync(path.join(path.dirname(file), "mermaid.min.js")), "offline mermaid copy");
       const html = fs.readFileSync(file, "utf8");
+      assert.ok(html.includes(`v${first.version}</div>`) && !html.includes("__ALPER_"), "the sidebar shows the dashboard version");
+      fs.writeFileSync(file, html.replace(/(name="alper-dashboard-version" content=")[^"]+/, (_, a) => a + "0.0.1"));
+      const old = JSON.parse(ok(alper(fx.hub, "dashboard")).out);
+      assert.deepEqual([old.was, old.version, old.changed], ["0.0.1", first.version, true], "an old page is replaced and reported");
       assert.ok(!/cdn\.|https?:\/\/[^"'\s]*\.js/.test(html.replace(/https?:\/\/(www\.)?w3\.org[^"'\s]*/g, "")), "no CDN");
       assert.ok(!html.includes("console.log('</script>"), "embedded text cannot close the script");
 
       const embedded = extractState(html);
       const live = readState(fx.hub);
       const text = statusText(live);
-      const strip = s => JSON.parse(JSON.stringify(s, (k, v) => (k === "html" || k === "updated" ? undefined : v)));
+      const strip = s => JSON.parse(JSON.stringify(s, (k, v) => (/html$/i.test(k) || k === "updated" ? undefined : v)));
       assert.deepEqual(strip(embedded), strip(live));
       for (const spec of embedded.specs) {
         const c = counts(spec);
@@ -427,6 +436,12 @@ describe("status and dashboard", () => {
       const t1 = embedded.specs[0].milestones[0].tickets[0];
       assert.equal(t1.commitOk, true);
       assert.equal(t1.commitMessage, "FUNC-1234: Payment API stores a card token");
+      assert.deepEqual(t1.files, ["T001.txt"], "the live view gets the paths that a ticket commit touched");
+      assert.deepEqual(t1.churn, { "T001.txt": 1 }, "and the changed lines of each path");
+      assert.deepEqual(embedded.specs[0].milestones[0].tickets[1].files, [], "a ticket with no commit touched no files");
+      const stateJs = fs.readFileSync(path.join(path.dirname(file), "state.js"), "utf8");
+      assert.ok(stateJs.startsWith("window.__alperNext && window.__alperNext({") && stateJs.trimEnd().endsWith(`, "${first.version}");`), "the page reads new state from state.js, with no reload");
+      assert.ok(!stateJs.includes("console.log('</script>"), "state.js uses the same safe JSON");
       assert.ok(embedded.specs[0].doc.some(s => s.title === "User Stories" && /<ol class="plain">/.test(s.html)));
       assert.ok(embedded.specs[0].doc.some(s => /<pre class="mermaid"/.test(s.html)), "spec diagrams render as mermaid");
     } finally { fx.cleanup(); }
