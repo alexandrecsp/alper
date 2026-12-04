@@ -49,10 +49,10 @@ The CLI builds the message. Never build it by hand:
 
 ## The commands
 
-- Ticket or fix commit (runs the check gate first): `alper commit --spec <spec> --repo <repo> --subject "<subject>" [--body "<bullets>"] [--type <type>] [--ticket <M>/<T>]`
+- Ticket or fix commit (runs the gate first: the secret scan, then the checks): `alper commit --spec <spec> --repo <repo> --subject "<subject>" [--body "<bullets>"] [--type <type>] [--ticket <M>/<T>]`
 - Preview a message: `alper commit-msg --spec <spec> --repo <repo> --subject "<subject>" [--body "<bullets>"]`
 - Squash commit: `alper squash <spec> <M> <repo> --subject "<subject>" [--body "<bullets>"]`
-- Hub commit (config, profiles, glossary, ADRs): `alper hub-commit --subject "<subject>" [--body "<bullets>"] [--key <key> | --spec <spec>]`. The same rules apply, and the hub's key rules too. The hub has no prefix.
+- Hub commit (config, profiles, glossary, ADRs): `alper hub-commit --subject "<subject>" [--body "<bullets>"] [--key <key> | --spec <spec>]`. The same rules apply, and the hub's key rules too. The hub has no prefix. A secret in a staged file stops the commit and unstages that file.
 
 ## Squash commits
 

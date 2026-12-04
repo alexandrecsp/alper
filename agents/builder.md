@@ -42,8 +42,8 @@ You build **one ticket in one repo**, and you finish with **one commit**. Or you
 6. Stage your changes: `git add -A` in `repoPath`. Do not stage unrelated files.
 7. Write the commit subject with the `commit` skill, and commit through the gate:
    `cli commit --spec <spec> --repo <repo> --ticket <milestone>/<ticket> --subject "<subject>" [--body "<bullets>"] [--type <type>]`
-   The CLI refuses a ticket whose Test plan has no rows, or a row with no test or assertion. Fill it, and run this step again. A refusal does not count an attempt. Then the CLI runs the repo's checks (brake 1). It commits only when they pass, and then it marks the ticket done.
-8. When the gate fails, read the evidence, fix the cause, and run step 7 again. Each failed gate counts one attempt. On the third failed attempt, the CLI blocks the ticket and prints `BRAKE 2`. Then stop.
+   The CLI refuses a ticket whose Test plan has no rows, or a row with no test or assertion. Fill it, and run this step again. A refusal does not count an attempt. Then the CLI runs the gate (brake 1): a secret scan of the staged lines, then the repo's checks. It commits only when both pass, and then it marks the ticket done.
+8. When the gate fails, read the evidence, fix the cause, and run step 7 again. For `stage: secrets`, read the value from the env var or config file that the repo already uses, and unstage the secret file. When the hit is test data that is not a real secret, change the value to a placeholder such as `test-key`. Each failed gate counts one attempt. On the third failed attempt, the CLI blocks the ticket and prints `BRAKE 2`. Then stop.
 9. When the CLI rejects the message, fix the subject and run step 7 again. A rejected message does not count an attempt.
 
 To stop for brake 4 or 5: `cli block <spec> <milestone> <ticket> <4|5> "<the missing decision or contract, in one line>"`. Leave your uncommitted work in place. The orchestrator stashes it on resume.

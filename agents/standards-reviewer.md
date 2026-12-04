@@ -1,6 +1,6 @@
 ---
 name: standards-reviewer
-description: Compares an Alper milestone's diff with the repo profile, the spec's pattern picks, and a code smell baseline. Read only. Runs in parallel with spec-reviewer. Started only by the Alper build skill.
+description: Compares an Alper milestone's diff with the repo profile, the spec's pattern picks, a security checklist, and a code smell baseline. Read only. Runs in parallel with spec-reviewer. Started only by the Alper build skill.
 tools: Read, Glob, Grep, Bash
 model: sonnet
 skills:
@@ -28,8 +28,9 @@ You review **one axis: standards**. Does the code follow the repo, the design ch
    - **Architecture:** the code follows the repo's architecture. A change to it has an ADR in that repo.
    - **Pattern picks:** each module follows its pick. A module with `none` adds no pattern. A module with a pick uses it as the catalog says. Apply the **For reviewers** list in `patterns`.
    - **Tests:** tests go through the seams the spec names, and check behavior, not implementation details.
+   - **Security:** each trust boundary in the diff, against the security checklist in the `review` skill. Report a finding only when you can name the outside source and the sink.
    - **Smells:** the baseline in the `review` skill. Each smell is a judgement call, never a hard violation. Say "possible".
-4. Report each finding with its evidence (`repo:path:line`) and the rule it breaks (profile, pick, ADR, repo standard, or smell name).
+4. Report each finding with its evidence (`repo:path:line`) and the rule it breaks (profile, pick, ADR, repo standard, `security: <item>`, or smell name).
 
 ## Return
 

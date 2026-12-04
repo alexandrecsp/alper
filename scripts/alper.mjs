@@ -19,6 +19,8 @@ import { joinVariants } from "./lib/proto.mjs";
 import { detectRepo } from "./lib/detect.mjs";
 import * as K from "./lib/cost.mjs";
 import { reviewConfig, setConfig, ConfigError } from "./lib/hubconfig.mjs";
+import { scanTracked, describeFindings } from "./lib/secrets.mjs";
+import { pruneCandidates, pruneSpec, publicCandidates, PruneError, DEFAULT_IDLE_DAYS } from "./lib/prune.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TEMPLATES = path.join(ROOT, "templates");
@@ -93,7 +95,7 @@ Hub and repos
   repo-path <name> <local-path>                   record a local path in .local/repos.yaml
   detect <path>                                   facts a script can find in a repo
   paths [spec]   config   model <agent>
-  config-review                                   options alper.yaml lacks, a budget (measures each spec), repo check changes
+  config-review [--no-budget]                     options alper.yaml lacks, a budget (measures each spec), repo check changes
   config-set <key=value>...                       set alper.yaml keys (budget.milestone.usd=10); null removes a key
 
 Spec and breakdown
@@ -123,6 +125,11 @@ Status
   status [spec] [--json]    dashboard
   cost <spec> [--json]      what the spec cost, from the provider's usage records
   estimate <spec>           the build cost of a spec, from this hub's measured specs
+
+Hub sanitization
+  hub-scan                                         secret scan of the files the hub already tracks (exit 1 on a hit)
+  prune [--days N]                                 list specs that look done or abandoned (default: no write for ${DEFAULT_IDLE_DAYS} days)
+  prune <spec>... [--force]                        archive each to .local/archive/; delete only its branches already in the base
 
 Prototype
   join <out.html> <variant.html>... [--question TEXT]
@@ -199,7 +206,7 @@ const C = {
 
   config: ({ opt }) => { const hub = hubOf(opt); out({ hub, config: H.readConfig(hub), profiles: H.readProfiles(hub), local: H.readLocalRepos(hub) }); },
 
-  "config-review": ({ opt }) => out(reviewConfig(hubOf(opt))),
+  "config-review": ({ opt }) => out(reviewConfig(hubOf(opt), { budget: !opt["no-budget"] })),
 
   "config-set": ({ pos, opt }) => {
     if (!pos.length) throw new Usage("config-set takes key=value pairs");
@@ -385,7 +392,7 @@ const C = {
     const spec = H.resolveSpecId(hub, need(opt.spec, "--spec"));
     const r = G.commit(hub, { spec, repo: need(opt.repo, "--repo"), subject: need(opt.subject, "--subject"), body: opt.body === true ? "" : opt.body, type: opt.type, ticket: opt.ticket, skipChecks: !!opt["skip-checks"] });
     redraw(hub);
-    if (r.brake) { out({ ...r, result: `BRAKE ${r.brake}: ${opt.ticket} failed its checks ${r.attempts}/${r.limit} times. Return blocked.` }); return 3; }
+    if (r.brake) { out({ ...r, result: `BRAKE ${r.brake}: ${opt.ticket} failed the gate (checks or secret scan) ${r.attempts}/${r.limit} times. Return blocked.` }); return 3; }
     out(r);
     return r.ok ? 0 : 1;
   },
@@ -515,6 +522,31 @@ const C = {
   dashboard: ({ opt }) => {
     const r = renderDashboard(hubOf(opt));
     out({ file: r.file, version: r.version, was: r.was, changed: r.was !== r.version });
+  },
+
+  "hub-scan": ({ opt }) => {
+    const hub = hubOf(opt);
+    const r = scanTracked(hub, H.readConfig(hub));
+    out({ ...r, report: describeFindings(r.findings), ...(r.repo ? {} : { note: "the hub is not a git repo; nothing is committed, so nothing to scan" }) });
+    return r.findings.length ? 1 : 0;
+  },
+
+  prune: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    if (!pos.length) {
+      const days = opt.days === undefined ? DEFAULT_IDLE_DAYS : Number(opt.days);
+      if (!Number.isInteger(days) || days < 0) throw new Usage("--days takes a whole number of days");
+      out(publicCandidates(pruneCandidates(hub, { days })));
+      return 0;
+    }
+    const done = [], errors = [];
+    for (const ref of pos) {
+      try { done.push(pruneSpec(hub, H.resolveSpecId(hub, ref), { force: !!opt.force })); }
+      catch (e) { if (e instanceof PruneError || e instanceof H.HubError) errors.push(`${ref}: ${e.message}`); else throw e; }
+    }
+    redraw(hub);
+    out({ archived: done, errors });
+    return errors.length ? 1 : 0;
   },
 
   join: ({ pos, opt }) => {

@@ -32,6 +32,7 @@ From a clone of this repo:
 /alper:build 001-saved-card  # build the next milestone without you
 /alper:status                # where is it?
 /alper:dashboard             # watch it in a local page
+/alper:hub-sanitization      # secrets in the hub, old specs, stale config
 ```
 
 `/alper:prototype` settles one UI or logic question at any time, for one spec. UI variants go on the app's real page, on a `prototype/` branch that never merges. A logic question becomes a state demo in the hub.
@@ -42,13 +43,14 @@ The **hub** is a git repo for one product. Run Alper from it.
 
 | Path | Versioned | Holds |
 |---|---|---|
-| `alper.yaml` | yes | The commit key rules (`keyPattern`, `keyFormat`), the milestone ceiling, model overrides, dashboard refresh, and optionally the provider, the budget, and prices |
+| `alper.yaml` | yes | The commit key rules (`keyPattern`, `keyFormat`), the milestone ceiling, model overrides, dashboard refresh, and optionally the provider, the budget, prices, and `secrets.allow` |
 | `repos/<name>.yaml` | yes | One profile for each repo: remote, check commands, architecture, commit prefix, test mode |
 | `GLOSSARY.md` | yes | The product's words |
 | `docs/adr/` | yes | Cross-repo ADRs |
 | `.local/repos.yaml` | no | The local path of each repo on this machine |
 | `.local/specs/<id>/` | no | The spec, brainstorm record, prototype records, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
 | `.local/dashboard/` | no | The generated dashboard page |
+| `.local/archive/<id>/` | no | Specs that `/alper:hub-sanitization` archived |
 
 Examples of `alper.yaml` and a repo profile are in [templates/](templates/). A team member clones the hub and runs `/alper:setup` to add only their local paths. Run `/alper:setup` on a hub that exists, and pick "Review the hub", to see the options your `alper.yaml` lacks, set a budget (setup measures each spec and suggests one; with no measured spec, it suggests $10 for each milestone and $50 for each spec), add a repo, or fix a check command whose script is gone.
 
@@ -63,8 +65,8 @@ Examples of `alper.yaml` and a repo profile are in [templates/](templates/). A t
 
 The build runs without you after you approve the breakdown. These rules stop it:
 
-1. A ticket cannot commit until its checks pass.
-2. A ticket that fails its checks 3 times stops the build.
+1. A ticket cannot commit until its gate passes: a secret scan of the staged lines, then its checks.
+2. A ticket that fails its gate 3 times stops the build.
 3. The judge and fix loop runs 2 rounds or fewer.
 4. A ticket that needs a decision the spec does not contain stops the build.
 5. A cross-repo contract change that the spec does not contain stops the build.
@@ -78,6 +80,15 @@ Counters live in the ticket and milestone files, so a resume never resets a brak
 3. Run `/alper:build` again.
 
 Unblock resets only the counter of the brake that fired. It records your reason in the file, and the next builder reads it. For brakes 4 and 5 it refuses until `spec.md` changes. Resume stashes uncommitted work; it never discards it.
+
+## Secrets and old specs
+
+- `alper commit` and `alper hub-commit` refuse a staged key, token, private key, or `.env` file. The output masks the value. For a false positive, such as test data, add the path to `alper.yaml`: `node scripts/alper.mjs config-set "secrets.allow=[test/fixtures/**]"`. Only you edit this list; the builder never writes in the hub.
+- The standards review checks each trust boundary in the milestone diff against a security checklist (validation, injection, output encoding, access control, secrets, sensitive data, unsafe defaults).
+- `/alper:hub-sanitization` checks the hub in one pass:
+  - **Secrets** in the files the hub already committed (`alper hub-scan`). A committed secret is leaked: rotate it at its provider, then remove it.
+  - **Specs** that are done and merged, or idle for 30 days (`--days N`). You pick which to archive. Archive moves the spec to `.local/archive/` and deletes only the branches whose work is already in the base. Unmerged branches, prototype branches, and stashes stay, and it tells you why.
+  - **Stale config**: repos with no local path, check commands whose script is gone, and options `alper.yaml` lacks. It sends you to `/alper:setup` review mode to fix them.
 
 ## Cost
 
@@ -97,7 +108,7 @@ Unblock resets only the counter of the brake that fired. It records your reason 
 | `builder` | Builds one ticket in one repo with TDD. Applies fixes. | sonnet |
 | `tester` | Writes the milestone acceptance check from the spec, and runs it | sonnet |
 | `spec-reviewer` | Diff against the spec: missing, extra, wrong behavior | sonnet |
-| `standards-reviewer` | Diff against the repo profile, pattern picks, and a smell baseline | sonnet |
+| `standards-reviewer` | Diff against the repo profile, pattern picks, a security checklist, and a smell baseline | sonnet |
 | `judge` | Gives each finding a verdict: fix, defer, or reject | opus |
 | `designer` | Writes one piece of a prototype: a UI variant, the switcher, or a state demo | sonnet |
 
@@ -105,7 +116,7 @@ Override a model in `alper.yaml`: `models: { designer: opus, judge: opus }`.
 
 ## The CLI
 
-The skills call one script for every deterministic step: key and commit message rules, the milestone ceiling, the frontier, the ticket graph, the check gate, squash, resume, unblock, cost and the budget, the model lookup, the state reader, the dashboard, and the variant joiner for prototypes.
+The skills call one script for every deterministic step: key and commit message rules, the milestone ceiling, the frontier, the ticket graph, the check gate and the secret scan, squash, resume, unblock, prune, cost and the budget, the model lookup, the state reader, the dashboard, and the variant joiner for prototypes.
 
 ```
 node scripts/alper.mjs help

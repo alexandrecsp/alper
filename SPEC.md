@@ -19,6 +19,7 @@ Alper is inspired by Matt Pocock's skills (grill, prototype, to-spec, to-tickets
 | **Acceptance check** | The check that proves a milestone works across repos. `tester` writes it from the spec and runs it. |
 | **Commit key** | A tracker ID that the organization requires in commit messages (for example `FUNC-1234`, `INC1243548`). The hub defines its pattern. Each spec has one key value. |
 | **Pattern pick** | The design pattern or architecture choice for one module, or "none". |
+| **Trust boundary** | A place where code takes data from outside the process: a request, a form, a file, a queue message, an env var, a third-party response. The security checklist checks each one in a milestone diff. |
 | **Prototype** | Throwaway code that answers one design question that talk left open. A UI prototype is a set of variants on the app's real page, on a prototype branch. A logic prototype is a state demo: a standalone HTML file in the hub. |
 | **Variant** | One structure for the screen in a UI prototype. The variants differ in layout, hierarchy, and primary action, and a switcher flips between them. |
 | **Prototype branch** | `prototype/<spec ID>-<name>` in a product repo. It holds a UI prototype's variants as evidence for the verdict, and never merges. |
@@ -148,7 +149,8 @@ flowchart TB
 38. As a developer, I want the acceptance check to run after the last ticket of a milestone and before the review, so that the review starts from working code.
 38a. As a developer, I want a failed acceptance check to get one fix round and then stop the build if it fails again, so that a broken milestone never reaches review or squash.
 39. As a developer, I want a spec review and a standards review to run in parallel on the milestone diff, so that one axis does not hide the other.
-40. As a developer, I want the standards review to check the code against the repo profile, the pattern picks, and a code smell baseline, so that design choices are enforced.
+40. As a developer, I want the standards review to check the code against the repo profile, the pattern picks, a security checklist, and a code smell baseline, so that design choices are enforced and each trust boundary is checked.
+40a. As a developer, I want `alper commit` and `alper hub-commit` to refuse a staged key, token, private key, or env file, so that a secret never reaches a commit. I want a list of allowed paths in `alper.yaml` that only I edit, so that test data does not stop the build and an agent cannot allow its own leak.
 41. As a developer, I want a judge to give each finding one verdict (fix, defer, or reject), so that only findings that matter cost build time.
 42. As a developer, I want deferred findings written to the spec's follow-ups file, and the judge never creating new tickets or milestones, so that the build cannot grow by itself.
 43. As a developer, I want rejected findings recorded with a one-line reason, so that I can audit the judge.
@@ -183,6 +185,14 @@ flowchart TB
 63. As a developer, I want `/alper:status` and the dashboard to show the same data, so that the two never disagree.
 64. As a developer, I want the dashboard to work offline and stay on my machine, so that spec content never leaves it.
 
+### Hub sanitization
+
+64a. As a developer, I want `/alper:hub-sanitization` to check the hub in one pass for secrets in committed files, specs that are done or abandoned, and stale config, so that I clean the hub with one command.
+64b. As a developer, I want a secret found in a committed hub file reported with the advice to rotate it, so that I do not think that deleting the line is enough.
+65. As a developer, I want the skill to list the specs that are done and merged, or idle for a number of days, and let me pick which to archive, so that old specs leave status and the dashboard without a hand clean-up.
+66. As a developer, I want prune to delete only the branches whose work is in the base branch, and to keep unmerged branches, prototype branches, and stashes, so that a clean-up never deletes work.
+67. As a developer, I want archived specs to keep their IDs, so that a new spec never reuses the number of an old one.
+
 ## Implementation Decisions
 
 ### Platform and scope
@@ -196,7 +206,7 @@ flowchart TB
 
 - The hub is a git repo for one product.
 - **Versioned:** the hub config, one repo profile for each repo, the product glossary, and cross-repo ADRs.
-- **Ignored (`.local/`):** specs, milestones, tickets, acceptance checks, follow-ups, and the local path of each repo.
+- **Ignored (`.local/`):** specs, milestones, tickets, acceptance checks, follow-ups, archived specs, and the local path of each repo.
 - The hub config and the repo profiles are YAML.
 - The hub config holds the commit key rules for all repos:
   - `keyPattern`: a regex, for example `^FUNC-\d+$` or `^INC\d{7}$`. Empty means no key.
@@ -213,6 +223,7 @@ flowchart TB
   - `specs/001-saved-card/milestones/M001/review.md` (findings and judge verdicts)
   - `specs/001-saved-card/milestones/M001/tickets/T001.md`
   - `dashboard/index.html` and `dashboard/mermaid.min.js` (generated, see Dashboard)
+  - `archive/001-saved-card/` (a spec that prune archived; see Prune)
 
 ### Repo profile
 
@@ -378,8 +389,8 @@ gitGraph
 
 **Brakes.** Each brake stops the build and writes its number and reason to `stopReason` (see State):
 
-1. A ticket cannot commit until its checks pass.
-2. A ticket that fails its checks 3 times stops the build.
+1. A ticket cannot commit until its gate passes: a secret scan of the staged lines, then its checks.
+2. A ticket that fails its gate 3 times stops the build.
 3. The judge and fix loop runs 2 rounds or fewer.
 4. A ticket that needs a decision the spec does not contain stops the build.
 5. A cross-repo contract change that the spec does not contain stops the build.
@@ -426,7 +437,7 @@ sequenceDiagram
     end
     par Two review axes
         O->>SR: Milestone diff + spec
-        O->>ST: Milestone diff + repo profile + pattern picks + smell baseline
+        O->>ST: Milestone diff + repo profile + pattern picks + security checklist + smell baseline
     end
     SR-->>O: Spec findings
     ST-->>O: Standards findings
@@ -507,7 +518,7 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 | `builder` | Builds one ticket in one repo with TDD, runs checks, commits. Also applies judge fixes. | Yes | Strong general |
 | `tester` | Writes the milestone acceptance check from the spec, and runs it at milestone end. Never edits product code. | Only acceptance checks in the hub | Strong general |
 | `spec-reviewer` | Compares the milestone diff with the spec: missing, extra, and wrong behavior | No | Strong general |
-| `standards-reviewer` | Compares the milestone diff with the repo profile, pattern picks, and smell baseline | No | Strong general |
+| `standards-reviewer` | Compares the milestone diff with the repo profile, pattern picks, security checklist, and smell baseline | No | Strong general |
 | `judge` | Gives each finding a verdict: fix, defer, or reject | No | Strongest |
 | `designer` | Writes one piece of a prototype from a brief: a UI variant, the variant switcher, or a state demo. Returns the files it wrote. Never talks to the developer. | Only prototype code: on a prototype branch, or in the hub | Strong general |
 
@@ -516,7 +527,27 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 - An agent that always applies a skill preloads it with the `skills` field of its file: `builder` (tdd, commit, patterns), `architect` (patterns, writing-for-agents), `spec-reviewer` (review), `standards-reviewer` (review, patterns), and `judge` (judge-rules). Its brief does not repeat the skill's path.
 - The agents that judge subtle cases set `effort: high`: `architect`, `judge`, `spec-reviewer`, and `standards-reviewer`.
 - Only `builder` writes product code. `tester` writes only acceptance checks, and only in the hub. `designer` writes only prototype code, on a prototype branch or in the hub; that code never merges. `explorer` writes nothing.
+- `standards-reviewer` checks each trust boundary in the diff against the security checklist in the `review` skill: validation, injection, output encoding, access control, secrets, sensitive data, and unsafe defaults. A security finding names the outside source and the sink. The checklist is part of the standards axis, not a third axis, so the review stays at two agents. The judge leans to `fix` for a security finding with evidence.
 - `standards-reviewer` uses this smell baseline (Fowler, _Refactoring_, ch. 3). A documented repo standard always overrides it, and each smell is a judgement call, never a hard violation: Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man, Refused Bequest.
+
+### Secret scan
+
+- `alper commit` and `alper hub-commit` scan the staged change before they commit. The scan reads only the added lines, and the names of added files.
+- The rules aim at few false positives: private keys, the token shapes of AWS, GitHub, GitLab, Slack, Stripe, Google, Anthropic, OpenAI, and npm, a password in a URL to a host that is not local, a secret-named assignment with a random value, and env and key files (`.env`, `*.pem`, `id_rsa`). A template such as `.env.example` passes.
+- In `alper commit`, the scan is part of the gate (brake 1). A hit counts one attempt, so a false positive ends in brake 2, not in a loop. In `alper hub-commit`, a hit unstages the file and commits nothing.
+- `secrets.allow` in `alper.yaml` lists path globs that the scan skips. `builder` never writes in the hub, so only the developer can allow a path.
+- The output masks each value: the first four characters and the length.
+- The scan has no dependencies. It is not a full secret scanner; a team that needs one adds it to the repo's own hooks.
+
+### Hub sanitization (`hub-sanitization` skill)
+
+- The skill runs three checks and shows one report: `alper hub-scan` (the secret scan of every file the hub tracks at HEAD, not its history), `alper prune` (specs to archive), and `alper config-review --no-budget` (stale repos and missing options, with no cost measure).
+- It changes only one thing by itself: it archives the specs that the developer picks. For a secret, it tells the developer to rotate it first. For stale config, it sends the developer to `/alper:setup` review mode, which owns the config.
+- `alper prune` lists the candidates: a done spec whose spec branches are in the base in each repo, and any other spec with no write in its folder for `--days` days (default 30). `cost.json` does not count as a write.
+- A branch is in the base when the local or `origin` base holds its commits, or when a merge of it into the base changes nothing (a squash merge on the remote).
+- `alper prune <spec>...` archives each spec: it moves the folder to `.local/archive/`, and deletes the spec's `sdd/<spec>/*` branches that are in the base and not checked out. It keeps unmerged branches, `prototype/<spec>-*` branches (they never merge), and `alper/<spec>/` stashes, and reports each with the reason.
+- It refuses a running spec with a write in the last day, unless `--force`: a build may be live.
+- Archived IDs stay taken. The CLI never decides alone: the `hub-sanitization` skill shows the candidates and the developer picks.
 
 ### Dashboard
 
@@ -601,13 +632,13 @@ The status colors pass the color-blind separation and contrast checks on the sur
 
 ### Skills
 
-- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`.
+- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`, `/alper:hub-sanitization`.
 - **Internal:** `commit`, `tdd`, `patterns`, `review`, `judge-rules`, `writing-for-agents`.
 
 ## Testing Decisions
 
 - A good test checks external behavior through a module's interface, not its implementation details.
-- Alper's deterministic logic must be testable without a model: commit key validation, commit message format, the milestone ceiling, ticket graph generation, frontier calculation, resume reconciliation, and the state reader.
+- Alper's deterministic logic must be testable without a model: commit key validation, commit message format, the milestone ceiling, ticket graph generation, frontier calculation, resume reconciliation, the state reader, the secret scan, and prune.
 - The variant joiner must also be testable without a model. Its test fixtures follow the contracts in [agents/designer.md](agents/designer.md).
 - The model script needs a test: with an entry in `models`, it returns that model. Without an entry, or with no `models` map, it returns nothing.
 - The state reader needs tests on the fixture product: the status text and the data embedded in the dashboard must match for the same hub state.

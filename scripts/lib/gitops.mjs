@@ -8,6 +8,7 @@ import { loadSpec, loadMilestone, msRepos, LIMITS } from "./plan.mjs";
 import { formatMessage } from "./commit.mjs";
 import { setTicket, countAttempt, setMilestone } from "./ops.mjs";
 import { updateDoc } from "./frontmatter.mjs";
+import { scanStaged, describeFindings } from "./secrets.mjs";
 
 export class GitOpError extends Error {}
 
@@ -108,6 +109,18 @@ export function commit(hub, { spec: specId, repo, subject, body, type, ticket, s
     if (currentBranch(dir) !== want) throw new GitOpError(`${repo} is on ${currentBranch(dir)}, not ${want}`);
   }
 
+  // The secret scan is part of the gate: a hit counts one attempt, so a false positive
+  // ends in brake 2, and the developer allows the path with secrets.allow in alper.yaml.
+  const leaks = scanStaged(dir, config);
+  if (leaks.length) {
+    const evidence = `secret scan found ${leaks.length}:\n${describeFindings(leaks).join("\n")}\nMove each value out of the code (an env var the repo reads), and unstage the file. A false positive: the developer adds the path to secrets.allow in alper.yaml.`;
+    if (t) {
+      const a = countAttempt(hub, specId, msId, t.id, evidence);
+      return { ok: false, stage: "secrets", findings: leaks, brake: a.brake ? 2 : null, attempts: a.attempts, limit: LIMITS.attempts, evidence };
+    }
+    return { ok: false, stage: "secrets", findings: leaks, evidence };
+  }
+
   if (skipChecks) {
     const nonDoc = staged.filter(f => !/\.md$/i.test(f));
     if (nonDoc.length) return { ok: false, stage: "checks", errors: [`checks can be skipped only for markdown-only commits; staged: ${nonDoc.join(", ")}`] };
@@ -155,6 +168,11 @@ export function hubCommit(hub, { subject, body, key, specId, paths = [] }) {
   if (local.length) {
     git(hub, ["reset", "--quiet", "--", ...local], { allowFail: true });
     return { ok: false, stage: "stage", errors: [`.local/ is never versioned (staged: ${local.join(", ")}); add .local/ to the hub's .gitignore`] };
+  }
+  const leaks = scanStaged(hub, config);
+  if (leaks.length) {
+    git(hub, ["reset", "--quiet", "--", ...new Set(leaks.map(f => f.file))], { allowFail: true });
+    return { ok: false, stage: "secrets", findings: leaks, errors: [`secret scan found ${leaks.length}; nothing was committed and those files are unstaged`, ...describeFindings(leaks), "Remove each value, or add a false positive's path to secrets.allow in alper.yaml"] };
   }
   const before = git(hub, ["rev-parse", "--verify", "--quiet", "HEAD"], { allowFail: true }).out;
   const res = git(hub, ["commit", "--quiet", "-F", "-"], { input: fm.message + "\n", allowFail: true });

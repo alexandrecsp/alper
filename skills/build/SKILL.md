@@ -26,8 +26,8 @@ Each brake stops the build. The CLI records it on the milestone (`stopReason`), 
 
 | # | Brake | Who detects it |
 |---|---|---|
-| 1 | A ticket cannot commit until its checks pass. | `alper commit` (the gate). Not a stop by itself. |
-| 2 | A ticket fails its checks 3 times. | `alper commit` blocks the ticket and prints `BRAKE 2`. |
+| 1 | A ticket cannot commit until its gate passes: the secret scan and the checks. | `alper commit` (the gate). Not a stop by itself. |
+| 2 | A ticket fails its gate 3 times. | `alper commit` blocks the ticket and prints `BRAKE 2`. A false secret hit: the developer adds the path to `secrets.allow` in `alper.yaml`, then runs `alper unblock`. |
 | 3 | The judge still returns `fix` after 2 rounds. | `alper round <spec> <M> judge` exits 3. |
 | 4 | A ticket needs a decision the spec does not contain. | `builder` blocks its ticket. |
 | 5 | A ticket needs a cross-repo contract change the spec does not contain. | `builder` blocks its ticket. |

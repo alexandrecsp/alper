@@ -58,7 +58,7 @@ describe("setup", () => {
       assert.match(r.budgetNote, /provider "devin" cannot measure cost; brake 7 stays off/);
       ok(alper(fx.hub, "config-set", "provider=null"));
       r = ok(alper(fx.hub, "config-review")).json;
-      assert.deepEqual(r.missing.map(m => m.key), ["provider", "budget", "prices"]);
+      assert.deepEqual(r.missing.map(m => m.key), ["provider", "budget", "prices", "secrets"]);
       // Claude Code with session logs for the hub, but no measured spec yet: the default
       ok(alper(fx.hub, "config-set", "provider=claude-code"));
       const projects = path.join(fx.root, "claude-projects");

@@ -21,7 +21,7 @@ Each finding gets exactly one verdict and a one-line reason. Only findings that 
 1. **Check the evidence first.** Open the cited line in the diff. False evidence: `reject`.
 2. **The spec wins.** A behavior that a story or decision asks for is never "extra": `reject`.
 3. **No new work.** The judge never creates tickets, milestones, or stories. A finding that needs them is `defer`, even when it is important. The developer decides later.
-4. **Smells lean to `defer`.** A smell is `fix` only when it makes this milestone's behavior wrong or its tests weak.
+4. **Smells lean to `defer`. Security leans to `fix`.** A smell is `fix` only when it makes this milestone's behavior wrong or its tests weak. A `security:` finding is `fix` when its evidence shows the path from the outside source to the sink, in this milestone's diff.
 5. **Round 2 is narrower.** In the second round, judge only new findings on the fix diff. A finding that repeats a round 1 `defer` or `reject` gets the same verdict.
 6. **One line.** The reason fits one line and names the rule: "Story 3 excludes expired cards", "Outside this slice", "Spec story 8 asks for nicknames".
 

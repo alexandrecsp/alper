@@ -14,6 +14,7 @@ export const LOCAL_DIR = ".local";
 export const LOCAL_REPOS_FILE = ".local/repos.yaml";
 export const SPECS_DIR = ".local/specs";
 export const DASHBOARD_DIR = ".local/dashboard";
+export const ARCHIVE_DIR = ".local/archive";
 
 export const DEFAULTS = {
   product: "",
@@ -156,10 +157,17 @@ export function listSpecIds(hub) {
   return fs.readdirSync(dir).filter(d => SPEC_ID_RE.test(d) && fs.statSync(path.join(dir, d)).isDirectory()).sort();
 }
 
+// Archived specs keep their numbers, so a new spec never reuses an archived ID.
+export function listArchivedIds(hub) {
+  const dir = path.join(hub, ARCHIVE_DIR);
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter(d => SPEC_ID_RE.test(d)).sort();
+}
+
 export function nextSpecId(hub, slug) {
   const errors = checkSlug(slug);
   if (errors.length) throw new HubError(errors.join("; "));
-  const nums = listSpecIds(hub).map(id => Number(id.slice(0, 3)));
+  const nums = [...listSpecIds(hub), ...listArchivedIds(hub)].map(id => Number(id.slice(0, 3)));
   const n = nums.length ? Math.max(...nums) + 1 : 1;
   if (n > 999) throw new HubError("no free spec number left (999 used)");
   return String(n).padStart(3, "0") + "-" + slug;
