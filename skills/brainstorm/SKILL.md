@@ -63,4 +63,4 @@ Set `whatConfirmed: true` and `phase: how` in `brainstorm.md`.
 
 ## Done
 
-Done when "What" is confirmed, every "How" question has an answer, Open questions in `brainstorm.md` is empty, and the glossary and ADRs are written. Offer to commit the hub's versioned changes (glossary, ADRs). Tell the developer the next step: `/alper:spec <id>`.
+Done when "What" is confirmed, every "How" question has an answer, Open questions in `brainstorm.md` is empty, and the glossary and ADRs are written. Offer to commit the hub's versioned changes (glossary, ADRs) with `alper hub-commit --subject "<subject>" --body "<bullets>" [--key <key>]` (the `commit` skill). The spec's key comes later, in `/alper:spec`: when the hub has a `keyPattern`, ask for the key of this commit, and check it with `alper key-check <value>`. Tell the developer the next step: `/alper:spec <id>`.

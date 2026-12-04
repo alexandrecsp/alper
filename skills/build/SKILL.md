@@ -100,7 +100,7 @@ The review never starts on a milestone that fails its acceptance check.
 
 ### `squashing`
 
-1. For each touched repo, write one squash subject that describes **the repo after the milestone** (the `commit` skill), then `alper squash <spec> <M> <repo> --subject "<subject>" [--type <type>]`. It skips a repo whose squash is recorded, and records a squash that landed before a crash.
+1. For each touched repo, write one short squash subject (60 characters or fewer) that describes **the repo after the milestone**, and a bullet list of its main changes (the `commit` skill). Then `alper squash <spec> <M> <repo> --subject "<subject>" --body "<bullets>" [--type <type>]`. It skips a repo whose squash is recorded, and records a squash that landed before a crash.
 2. `alper finish-squash <spec> <M>`. It deletes the milestone branches and sets the phase to `done`.
 
 ## Next call

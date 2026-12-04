@@ -10,8 +10,11 @@ export const BANNED_FIRST_WORDS = [
 ];
 const DEVELOPER_SUBJECTS = ["i", "we", "my", "our", "this commit", "this pr", "this change"];
 const TRAILER_RE = /^(co-authored-by|signed-off-by|reviewed-by|acked-by|change-id|refs?|closes|fixes|resolves|see-also|generated-by)\s*:/i;
-export const MAX_SUBJECT = 100;
-export const MAX_BODY_LINES = 3;
+// The subject is short and plain; the details go in the body, as a bullet list.
+// 60 characters leave room for a key ("FUNC-1234: ") within git's usual 72.
+export const MAX_SUBJECT = 60;
+export const MAX_BULLETS = 6;
+export const MAX_BULLET = 100;
 
 const reEscape = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -31,7 +34,7 @@ export function checkSubject(subject) {
   const s = (subject || "").trim();
   if (!s) return ["the subject is empty"];
   if (s.includes("\n")) errors.push("the subject must be one line");
-  if (s.length > MAX_SUBJECT) errors.push(`the subject has ${s.length} characters; the limit is ${MAX_SUBJECT}`);
+  if (s.length > MAX_SUBJECT) errors.push(`the subject has ${s.length} characters; the limit is ${MAX_SUBJECT}. Keep the main change in the subject, and move the details to the body as bullets`);
   const first = s.split(/\s+/)[0].toLowerCase().replace(/[^a-z-]/g, "");
   if (BANNED_FIRST_WORDS.includes(first)) {
     errors.push(`the subject starts with "${s.split(/\s+/)[0]}", a task verb. State the new state of the software, with a part of the software as the subject (for example "Payment API rejects amounts above the credit limit")`);
@@ -48,8 +51,12 @@ export function checkBody(body) {
   const errors = [];
   if (!body) return errors;
   const lines = body.split("\n").map(l => l.trimEnd()).filter(l => l.trim());
-  if (lines.length > MAX_BODY_LINES) errors.push(`the body has ${lines.length} lines; the limit is ${MAX_BODY_LINES}`);
   if (lines.some(l => TRAILER_RE.test(l))) errors.push("the message has a trailer; Alper commits have no trailers");
+  const notBullet = lines.filter(l => !/^- \S/.test(l));
+  if (notBullet.length) errors.push(`the body is a bullet list: start each line with "- " (not: "${notBullet[0]}")`);
+  if (lines.length > MAX_BULLETS) errors.push(`the body has ${lines.length} bullets; the limit is ${MAX_BULLETS}`);
+  const long = lines.find(l => l.length > MAX_BULLET);
+  if (long) errors.push(`a bullet has ${long.length} characters; the limit is ${MAX_BULLET}: "${long.slice(0, 40)}..."`);
   return errors;
 }
 

@@ -225,6 +225,43 @@ describe("build", () => {
 describe("brakes", () => {
   const stopped = (fx, id) => statusText(readState(fx.hub), id);
 
+  test("hub commits follow the hub's key rules and the message rules, and never take .local/", () => {
+    const { fx, id } = approved();
+    try {
+      const hc = (...a) => alper(fx.hub, "hub-commit", ...a);
+      assert.match(hc("--subject", "Hub records the card terms").err, /not a git repo/);
+      git(fx.hub, "init", "--quiet", "--initial-branch=main");
+      git(fx.hub, "config", "user.email", "fixture@example.com");
+      git(fx.hub, "config", "user.name", "Fixture");
+      git(fx.hub, "config", "commit.gpgsign", "false");
+      const noKey = hc("--subject", "Hub records the card terms");
+      assert.equal(noKey.code, 1);
+      assert.match(noKey.json.errors[0], /keyPattern is \^FUNC-\\d\+\$: pass --key/);
+      assert.match(hc("--subject", "Hub records the card terms", "--key", "BAD-1").json.errors[0], /does not match/);
+      assert.match(hc("--subject", "Hub records the card terms, the ADR folder, the profiles, and the glossary", "--key", "FUNC-1").json.errors[0], /the limit is 60/);
+      const r = ok(hc("--subject", "Hub records the card terms", "--body", "- Card token and saved card are in the glossary", "--spec", id)).json;
+      assert.equal(r.message, "FUNC-1234: Hub records the card terms\n\n- Card token and saved card are in the glossary");
+      assert.equal(git(fx.hub, "log", "-1", "--format=%s"), "FUNC-1234: Hub records the card terms");
+      assert.ok(r.files.includes("alper.yaml") && !r.files.some(f => f.startsWith(".local/")), ".local/ stays out");
+      fs.appendFileSync(path.join(fx.hub, "GLOSSARY.md"), "\n- **Wallet**: out of scope.\n");
+      fs.writeFileSync(path.join(fx.hub, "notes.txt"), "not this one");
+      const only = ok(hc("--subject", "Glossary marks wallets out of scope", "--key", "FUNC-2", "GLOSSARY.md")).json;
+      assert.deepEqual(only.files, ["GLOSSARY.md"], "with paths, only those paths");
+      assert.match(hc("--subject", "Glossary marks wallets out of scope", "--key", "FUNC-2", "GLOSSARY.md").json.errors[0], /nothing to commit/);
+    } finally { fx.cleanup(); }
+  });
+
+  test("a hub with no keyPattern commits with no key", () => {
+    const fx = makeProduct({ keyPattern: "" });
+    try {
+      git(fx.hub, "init", "--quiet", "--initial-branch=main");
+      git(fx.hub, "config", "user.email", "fixture@example.com");
+      git(fx.hub, "config", "user.name", "Fixture");
+      git(fx.hub, "config", "commit.gpgsign", "false");
+      assert.equal(ok(alper(fx.hub, "hub-commit", "--subject", "Hub has the acme profiles")).json.message, "Hub has the acme profiles");
+    } finally { fx.cleanup(); }
+  });
+
   test("a ticket without a full test plan cannot commit, and no attempt is counted", () => {
     const { fx, id } = approved();
     try {

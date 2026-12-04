@@ -41,7 +41,7 @@ You build **one ticket in one repo**, and you finish with **one commit**. Or you
 5. Check each acceptance criterion in the ticket file: change `- [ ]` to `- [x]` for each one that a test now proves.
 6. Stage your changes: `git add -A` in `repoPath`. Do not stage unrelated files.
 7. Write the commit subject with the `commit` skill, and commit through the gate:
-   `cli commit --spec <spec> --repo <repo> --ticket <milestone>/<ticket> --subject "<subject>" [--body "<why>"] [--type <type>]`
+   `cli commit --spec <spec> --repo <repo> --ticket <milestone>/<ticket> --subject "<subject>" [--body "<bullets>"] [--type <type>]`
    The CLI refuses a ticket whose Test plan has no rows, or a row with no test or assertion. Fill it, and run this step again. A refusal does not count an attempt. Then the CLI runs the repo's checks (brake 1). It commits only when they pass, and then it marks the ticket done.
 8. When the gate fails, read the evidence, fix the cause, and run step 7 again. Each failed gate counts one attempt. On the third failed attempt, the CLI blocks the ticket and prints `BRAKE 2`. Then stop.
 9. When the CLI rejects the message, fix the subject and run step 7 again. A rejected message does not count an attempt.

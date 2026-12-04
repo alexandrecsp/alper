@@ -133,6 +133,37 @@ export function commit(hub, { spec: specId, repo, subject, body, type, ticket, s
   return { ok: true, sha, message: fm.message };
 }
 
+// ------------------------------------------------------------- hub commit
+
+// Commit the hub's versioned files (config, profiles, glossary, ADRs) with the same
+// message rules as a repo commit: the hub's key rules, the short subject, the bullet body.
+// The key comes from --key, or from the spec's key with --spec. The hub has no prefix.
+export function hubCommit(hub, { subject, body, key, specId, paths = [] }) {
+  const config = readConfig(hub);
+  if (!isRepo(hub)) throw new GitOpError(`the hub at ${hub} is not a git repo; run git init there first`);
+  let k = key || null;
+  if (!k && specId) k = loadSpec(hub, specId).key;
+  if (config.keyPattern && !k) {
+    return { ok: false, stage: "key", errors: [`the hub's keyPattern is ${config.keyPattern}: pass --key <key>, or --spec <spec> for a spec that has a key`] };
+  }
+  const fm = formatMessage({ config, profile: null, key: config.keyPattern ? k : null, subject, body });
+  if (!fm.ok) return { ok: false, stage: "message", errors: fm.errors };
+  git(hub, ["add", "-A", "--", ...(paths.length ? paths : ["."])]);
+  const staged = stagedFiles(hub);
+  if (!staged.length) return { ok: false, stage: "stage", errors: ["nothing to commit in the hub"] };
+  const local = staged.filter(f => f === ".local" || f.startsWith(".local/") || f.includes("/.local/"));
+  if (local.length) {
+    git(hub, ["reset", "--quiet", "--", ...local], { allowFail: true });
+    return { ok: false, stage: "stage", errors: [`.local/ is never versioned (staged: ${local.join(", ")}); add .local/ to the hub's .gitignore`] };
+  }
+  const before = git(hub, ["rev-parse", "--verify", "--quiet", "HEAD"], { allowFail: true }).out;
+  const res = git(hub, ["commit", "--quiet", "-F", "-"], { input: fm.message + "\n", allowFail: true });
+  if (!res.ok || git(hub, ["rev-parse", "HEAD"], { allowFail: true }).out === before) {
+    return { ok: false, stage: "commit", errors: [res.err || res.out || "git made no commit"] };
+  }
+  return { ok: true, sha: head(hub), message: fm.message, files: staged };
+}
+
 // ----------------------------------------------------------------- squash
 
 // Squash one repo's milestone branch into the spec branch. Safe to run again.

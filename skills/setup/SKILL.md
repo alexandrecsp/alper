@@ -47,7 +47,11 @@ A greenfield repo (empty, or not created yet) gets a profile with the architectu
 
 ## 4. Commit the hub
 
-Show the files. Ask to commit them in the hub repo. Never push.
+Show the files. Ask to commit them in the hub repo. When the hub has a `keyPattern`, also ask for the key of this commit, and check it with `alper key-check <value>`. Write the subject and the bullets with the `commit` skill, then:
+
+`alper hub-commit --subject "<subject>" --body "<bullets>" [--key <key>]`
+
+It stages the hub's versioned files, never `.local/`, and applies the hub's key rules. Never push.
 
 ## 5. Local paths (every machine)
 

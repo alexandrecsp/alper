@@ -88,9 +88,12 @@ test("commit subject: a state sentence, not a task", () => {
   for (const bad of ["Add validation to payment endpoint", "Fix login bug", "Refactor user service", "Address review findings", "update deps", "Handles errors", "We now reject amounts", "feat: Payment API works", ""]) {
     assert.ok(checkSubject(bad).length, `should reject: ${bad}`);
   }
-  for (const good of ["Payment API rejects amounts above the customer's credit limit", "Login form shows an error when the password is wrong", "User lookup goes through one repository interface, not three SQL queries"]) {
+  for (const good of ["Payment API rejects amounts above the credit limit", "Login form shows an error when the password is wrong", "User lookup goes through one repository"]) {
     assert.deepEqual(checkSubject(good), [], good);
   }
+  const long = checkSubject("Vista list and Itens da Vista list return imageStr null without reading the image column");
+  assert.match(long[0], /the subject has 88 characters; the limit is 60\. .* the body as bullets/);
+  assert.deepEqual(checkSubject("x".repeat(60)), []);
 });
 
 test("commit message: key format, prefix, body, trailers", () => {
@@ -102,10 +105,14 @@ test("commit message: key format, prefix, body, trailers", () => {
   assert.equal(formatMessage({ config: cfg, profile: cc, key: "FUNC-1", subject: s }).ok, false, "type required");
   assert.equal(formatMessage({ config: cfg, profile: cc, key: "FUNC-1", subject: s, type: "nope" }).ok, false);
   assert.equal(formatMessage({ config: cfg, profile: plain, key: "BAD", subject: s }).ok, false);
-  assert.equal(formatMessage({ config: cfg, profile: plain, key: "FUNC-1", subject: s, body: "a\nb\nc\nd" }).ok, false, "body over 3 lines");
-  assert.equal(formatMessage({ config: cfg, profile: plain, key: "FUNC-1", subject: s, body: "Co-Authored-By: x" }).ok, false, "trailer");
-  const ok = formatMessage({ config: cfg, profile: plain, key: "FUNC-1", subject: s, body: "The limit comes from the account." });
-  assert.equal(ok.message, `FUNC-1: ${s}\n\nThe limit comes from the account.`);
+  const body = b => formatMessage({ config: cfg, profile: plain, key: "FUNC-1", subject: s, body: b });
+  assert.match(body("The limit comes from the account.").errors[0], /the body is a bullet list/);
+  assert.match(body(Array.from({ length: 7 }, (_, i) => `- item ${i}`).join("\n")).errors[0], /7 bullets; the limit is 6/);
+  assert.match(body("- " + "x".repeat(99)).errors[0], /a bullet has 101 characters; the limit is 100/);
+  assert.equal(body("Co-Authored-By: x").ok, false, "trailer");
+  const ok = body("- The limit comes from the account\n- A 422 names the limit");
+  assert.equal(ok.message, `FUNC-1: ${s}\n\n- The limit comes from the account\n- A 422 names the limit`);
+  assert.equal(checkMessage(ok.message, { config: cfg, profile: plain, key: "FUNC-1" }).ok, true);
 });
 
 test("commit message check: full messages", () => {

@@ -550,14 +550,16 @@ stateDiagram-v2
 - The subject is a present-tense sentence that states the new state of the software. Its grammatical subject is a part of the software, never the developer.
 - A subject that starts with "Add", "Fix", "Update", "Refactor", "Change", or "Handle" is wrong.
 - The final message is `keyFormat` applied to the key and the subject, plus the repo's required prefix if the profile has one. No trailers.
-- The body is optional: why, and constraints, in 3 lines or fewer.
-- Ticket commits, fix commits, and squash commits all follow these rules. A squash commit describes the repo after the milestone.
+- The subject is short and plain: 60 characters or fewer, so the first line with a key stays within git's usual 72. It names the main change only.
+- The body is optional: a bullet list of the details (what else changed, why, constraints), 6 bullets or fewer, 100 characters or fewer each.
+- Ticket commits, fix commits, squash commits, and hub commits all follow these rules. A squash commit describes the repo after the milestone.
+- Hub commits (config, profiles, glossary, ADRs) go through `alper hub-commit`, with the hub's key rules: the key comes from `--key`, or from a spec's key with `--spec`. The hub has no prefix, and `.local/` is never committed.
 
 | Bad | Good |
 |---|---|
-| Add validation to payment endpoint | Payment API rejects amounts above the customer's credit limit |
-| Fix login bug | Login form shows an error when the password is wrong |
-| Refactor user service | User lookup goes through one repository interface, not three SQL queries |
+| Add validation to payment endpoint | Payment API rejects amounts above the credit limit |
+| Fix login bug | Login form shows an error for a wrong password |
+| Refactor user service | User lookup goes through one repository |
 | Address review findings | Payment API returns 422, not 500, for amounts above the limit |
 
 Example with key and format `{key}: {subject}`: `FUNC-1234: Payment API rejects amounts above the credit limit`

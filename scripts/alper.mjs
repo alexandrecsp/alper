@@ -107,6 +107,7 @@ Build
   checks <repo>
   commit --spec S --repo R --subject TEXT [--body TEXT] [--type T] [--ticket M/T] [--skip-checks]
   commit-msg --spec S --repo R --subject TEXT [--body TEXT] [--type T]
+  hub-commit --subject TEXT [--body TEXT] [--key K | --spec S] [path...]   commit the hub's versioned files
   commit-check --spec S --repo R [--message TEXT | stdin]
   review <spec> <M> add <spec|standards> <text> | add-json <file> | verdict <F> <fix|defer|reject> <reason> | fixed <F> <sha> | list
   squash <spec> <M> <repo> --subject TEXT [--body TEXT] [--type T]
@@ -378,6 +379,14 @@ const C = {
     const r = G.commit(hub, { spec, repo: need(opt.repo, "--repo"), subject: need(opt.subject, "--subject"), body: opt.body === true ? "" : opt.body, type: opt.type, ticket: opt.ticket, skipChecks: !!opt["skip-checks"] });
     redraw(hub);
     if (r.brake) { out({ ...r, result: `BRAKE ${r.brake}: ${opt.ticket} failed its checks ${r.attempts}/${r.limit} times. Return blocked.` }); return 3; }
+    out(r);
+    return r.ok ? 0 : 1;
+  },
+
+  "hub-commit": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const specId = typeof opt.spec === "string" ? H.resolveSpecId(hub, opt.spec) : null;
+    const r = G.hubCommit(hub, { subject: need(opt.subject, "--subject"), body: opt.body === true ? "" : opt.body, key: typeof opt.key === "string" ? opt.key : null, specId, paths: pos });
     out(r);
     return r.ok ? 0 : 1;
   },
