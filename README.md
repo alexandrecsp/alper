@@ -2,7 +2,7 @@
 
 Alper is a Claude Code plugin that works as a software workshop. It takes a product from idea to spec to built code, across many repos, through one pipeline:
 
-1. **Brainstorm** (interactive): a grill in rounds. "What" first, then "How". Prototypes answer the questions that talk cannot settle. In a new product, a clickable sketch shows the product before code exists.
+1. **Brainstorm** (interactive): a grill in rounds. "What" first, then "How". A prototype answers a question that talk left open, when you pick it.
 2. **Spec** (interactive): Alper writes the spec, cuts it into milestones (tracer bullets across repos), and cuts each milestone into single-repo tickets. You approve the breakdown.
 3. **Build** (autonomous): Alper builds each milestone with TDD, checks each one with an acceptance check, reviews it on two axes, judges the findings, and squashes it into a spec branch in each repo. It stops on any brake. It never pushes. Each call builds one milestone, so each milestone starts in a fresh context: run `/clear`, then `/alper:build` again. `--all` builds every milestone in one call.
 
@@ -34,7 +34,7 @@ From a clone of this repo:
 /alper:dashboard             # watch it in a local page
 ```
 
-`/alper:prototype` settles one UI or logic question at any time, for one spec.
+`/alper:prototype` settles one UI or logic question at any time, for one spec. UI variants go on the app's real page, on a `prototype/` branch that never merges. A logic question becomes a state demo in the hub.
 
 ## The hub
 
@@ -43,11 +43,11 @@ The **hub** is a git repo for one product. Run Alper from it.
 | Path | Versioned | Holds |
 |---|---|---|
 | `alper.yaml` | yes | The commit key rules (`keyPattern`, `keyFormat`), the milestone ceiling, model overrides, dashboard refresh, and optionally the provider, the budget, and prices |
-| `repos/<name>.yaml` | yes | One profile for each repo: remote, check commands, architecture, commit prefix, test mode, theme sources |
+| `repos/<name>.yaml` | yes | One profile for each repo: remote, check commands, architecture, commit prefix, test mode |
 | `GLOSSARY.md` | yes | The product's words |
 | `docs/adr/` | yes | Cross-repo ADRs |
 | `.local/repos.yaml` | no | The local path of each repo on this machine |
-| `.local/specs/<id>/` | no | The spec, brainstorm record, prototypes, sketch, theme, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
+| `.local/specs/<id>/` | no | The spec, brainstorm record, prototype records, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
 | `.local/dashboard/` | no | The generated dashboard page |
 
 Examples of `alper.yaml` and a repo profile are in [templates/](templates/). A team member clones the hub and runs `/alper:setup` to add only their local paths. Run `/alper:setup` on a hub that exists, and pick "Review the hub", to see the options your `alper.yaml` lacks, set a budget (setup measures each spec and suggests one; with no measured spec, it suggests $10 for each milestone and $50 for each spec), add a repo, or fix a check command whose script is gone.
@@ -92,20 +92,20 @@ Unblock resets only the counter of the brake that fired. It records your reason 
 
 | Agent | Job | Default model |
 |---|---|---|
-| `explorer` | Finds facts in repos. Extracts a UI theme into the hub. | haiku |
+| `explorer` | Finds facts in repos, and the page that hosts a UI prototype | haiku |
 | `architect` | Drafts "How" options, pattern picks, and the breakdown | opus |
 | `builder` | Builds one ticket in one repo with TDD. Applies fixes. | sonnet |
 | `tester` | Writes the milestone acceptance check from the spec, and runs it | sonnet |
 | `spec-reviewer` | Diff against the spec: missing, extra, wrong behavior | sonnet |
 | `standards-reviewer` | Diff against the repo profile, pattern picks, and a smell baseline | sonnet |
 | `judge` | Gives each finding a verdict: fix, defer, or reject | opus |
-| `designer` | Draws one prototype file (wireframe, hi-fi page, sketch, state demo) | sonnet |
+| `designer` | Writes one piece of a prototype: a UI variant, the switcher, or a state demo | sonnet |
 
 Override a model in `alper.yaml`: `models: { designer: opus, judge: opus }`.
 
 ## The CLI
 
-The skills call one script for every deterministic step: key and commit message rules, the milestone ceiling, the frontier, the ticket graph, the check gate, squash, resume, unblock, cost and the budget, the model lookup, the state reader, the dashboard, and the prototype scripts (variant joiner, story trace, gap count).
+The skills call one script for every deterministic step: key and commit message rules, the milestone ceiling, the frontier, the ticket graph, the check gate, squash, resume, unblock, cost and the budget, the model lookup, the state reader, the dashboard, and the variant joiner for prototypes.
 
 ```
 node scripts/alper.mjs help

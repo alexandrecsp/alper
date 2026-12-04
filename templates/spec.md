@@ -46,6 +46,6 @@ flowchart LR
 
 ## Further Notes
 
-## Prototypes and sketch
+## Prototypes
 
-<!-- Links to the final sketch and to each prototype verdict.md, relative to this file. -->
+<!-- A link to each prototype verdict.md, relative to this file, and its verdict in one line. -->

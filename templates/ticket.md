@@ -21,4 +21,4 @@
 
 ## Context
 
-<!-- Pointers, not copies: spec sections, ADRs, the prototype's final artifact for a screen, the provider ticket for a contract. -->
+<!-- Pointers, not copies: spec sections, ADRs, the prototype's verdict.md for a screen or a state model, the provider ticket for a contract. -->

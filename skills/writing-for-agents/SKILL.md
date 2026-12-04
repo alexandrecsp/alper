@@ -15,7 +15,7 @@ The rules below apply to every document. [The checklists](#checklists) at the en
 A **pointer** names a file and says **when** to read it: "Read `api/test/http/refunds.spec.ts` before you write the first test." A copy of the file's content goes stale, and it costs context in every run, also in the runs that do not need it.
 
 - The wording of the pointer decides whether the agent reads the file. "See also X" is weak. "Read X before step 3" is strong.
-- Name the condition when only some cases need the file: "When the ticket builds a screen, read the prototype's final file."
+- Name the condition when only some cases need the file: "When the ticket builds a screen, read the prototype's winning variant."
 - Copy only what the agent cannot find by looking: a reason, a decision, an unwritten rule. A command in `package.json`, a value in the repo profile, or a path in the hub layout is already in the environment. Point to it.
 
 ## 2. Steps first, reference after
@@ -23,7 +23,7 @@ A **pointer** names a file and says **when** to read it: "Read `api/test/http/re
 A document holds **steps** (what to do, in order) and **reference** (rules and facts to look up). Put the steps where the agent sees them first.
 
 - Reference that every case needs stays in the file, under its own heading, after the steps.
-- Reference that only some cases need goes into a separate file, behind a pointer with its condition. The prototype skill does this: one file for each branch (UI, logic, sketch).
+- Reference that only some cases need goes into a separate file, behind a pointer with its condition. The prototype skill does this: one file for each branch (UI, logic).
 - Keep a concept's rule, its exceptions, and its example under one heading. A rule split over three places gets applied in one of them.
 
 ## 3. Each step ends on a check
@@ -59,7 +59,7 @@ Read each sentence and ask: does the agent act differently with it? When the ans
 - [ ] **What to build** names one behavior in one repo, and what is out of the ticket's reach.
 - [ ] **Test seam** names the interface the tests go through, and one prior-art file.
 - [ ] Each **acceptance criterion** is observable through the seam: an input and the expected result.
-- [ ] **Context** holds pointers with conditions: spec sections, ADRs, the provider ticket of a contract, the prototype's final file for a screen.
+- [ ] **Context** holds pointers with conditions: spec sections, ADRs, the provider ticket of a contract, the prototype's `verdict.md` for a screen.
 - [ ] Each **acceptance criterion** splits into clauses that builder can each give one Test plan row. The Test plan table stays empty: builder fills it.
 - [ ] A ticket on a changed contract names its step (expand, migrate, or contract) and points to the pinned shape in the spec.
 - [ ] The ticket, its pointers, and the code it touches fit one fresh context window.

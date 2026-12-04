@@ -59,7 +59,7 @@ Cut the spec into milestones, and each milestone into tickets. Write the files w
 - Each ticket states one behavior, in the glossary's words, with a test seam and observable acceptance criteria.
 - Blocking edges: the provider ticket (the repo that exposes a contract) blocks the consumer ticket. Edges may cross repos and may point to earlier milestones, never to later ones.
 - A changed contract follows `contractChange`: an expand ticket in the provider, a migrate ticket for each consumer that `consumers` marks breaks or unknown, and the contract step as a ticket or a follow-up.
-- A ticket that builds a screen points, in its Context, to that screen's final prototype artifact.
+- A ticket that builds a screen or a prototyped state model points, in its Context, to that prototype's `verdict.md`.
 - A repo with no test command and test mode `default` gets a ticket with `--kind test-setup` in the first milestone that touches it. The other tickets of that repo in that milestone are blocked by it.
 
 Steps:

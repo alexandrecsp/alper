@@ -40,13 +40,12 @@ Then the budget for brake 7, which stops a build that costs too much. Run `alper
 Ask for the repos of the product: a name (`a-z`, `0-9`, `-`) and the remote URL for each. Then for each repo:
 
 1. Find its local clone: search the hub's parent folder for a folder whose `git remote get-url origin` matches. Ask only when you do not find it.
-2. `alper repo-add <name> --remote <url> --path <local path>`. It detects the stack, the check commands, the default branch, commitlint, and theme hints, and writes `repos/<name>.yaml`.
+2. `alper repo-add <name> --remote <url> --path <local path>`. It detects the stack, the check commands, the default branch, and commitlint, and writes `repos/<name>.yaml`.
 3. Start `explorer` with `task: architecture` for each brownfield repo, in parallel. Get its model with `alper model explorer`, and pass it in the call when the script prints one.
 4. Show the profile, with the explorer facts, and ask one round of numbered questions:
    - The check commands: types, lint, tests. Each one must run in the repo. Run `alper checks <name>` to prove it.
    - The architecture, in one to three lines.
    - The commit prefix. With commitlint, recommend `{type}: ` and confirm the type list.
-   - For a UI repo: the theme sources (tokens, theme config, component library).
    - **No test runner:** say so plainly. Recommend the default (a test setup ticket in the first milestone that touches the repo). The other option is `testMode: no-tests`: its tickets skip TDD, and its milestones are `unverified`.
 5. Write the answers into `repos/<name>.yaml`. The format is in `${CLAUDE_PLUGIN_ROOT}/templates/profile.yaml`.
 

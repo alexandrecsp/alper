@@ -48,7 +48,7 @@ The record of every round. `/alper:spec` writes the spec from this file and asks
 
 ## Prototypes
 
-<!-- name | question | verdict | final artifact -->
+<!-- name | question | verdict | link to verdict.md -->
 
 ## Open questions
 

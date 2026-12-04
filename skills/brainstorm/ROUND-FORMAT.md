@@ -11,7 +11,7 @@ Every round that Alper asks the developer uses this layout: the brainstorm round
 5. **Recommendation.** Close each question with `✅ **<letter>** - <the answer, then its reason in one line>`. Without letters, write `✅ <the answer> - <its reason>`. Word the question so that `ok` accepts the recommendation.
 6. **Tags.** Put a tag after a question's title when it applies:
    - `(What)` on a question in a "How" round that reopens a "What" decision.
-   - `(Prototype)` when you recommend that a prototype settles the question.
+   - `(Prototype)` on a question that came back unsettled, when one option is "build a prototype". That option is never the recommendation, so `ok` never starts a prototype.
 7. **Last line.** End the round with the answer line from the template.
 
 Write each sentence in plain words. An instruction has 20 words or fewer. A description has 25 words or fewer. Use the glossary's word for each thing. Check each sentence before you send the round.

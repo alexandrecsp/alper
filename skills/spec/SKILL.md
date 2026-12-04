@@ -30,7 +30,7 @@ The spec holds:
   - Required: one **repo map** (`flowchart`): the repos, what each one does in this spec, and the calls between them.
   - Required: one **sequence diagram** for each flow that crosses repos.
   - Optional: a **state diagram** for each entity with a lifecycle (it follows the logic prototype, if any), and an **ER diagram** for schema changes.
-- **Prototypes and sketch:** links to the final sketch files and to each `verdict.md`, relative to `spec.md`.
+- **Prototypes:** a link to each `verdict.md`, relative to `spec.md`, with its verdict in one line.
 
 ## 3. Bases and key
 

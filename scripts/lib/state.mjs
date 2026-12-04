@@ -62,18 +62,14 @@ function readAcceptance(dir) {
 
 function protoLinks(sp) {
   const links = [];
-  if (fs.existsSync(sp.sketch)) {
-    const rounds = fs.readdirSync(sp.sketch).map(f => f.match(/^r(\d+)-(screens|domain)\.html$/)).filter(Boolean);
-    const last = Math.max(0, ...rounds.map(m => Number(m[1])));
-    for (const m of rounds.filter(m => Number(m[1]) === last)) links.push({ kind: `sketch ${m[2]}`, label: `sketch r${last} ${m[2]}`, file: path.join(sp.sketch, m[0]) });
-  }
   if (fs.existsSync(sp.prototypes)) {
     for (const name of fs.readdirSync(sp.prototypes).sort()) {
       const v = path.join(sp.prototypes, name, "verdict.md");
       if (!fs.existsSync(v)) continue;
       const { data, body } = readDoc(v);
       const verdict = (sections(body).find(s => s.title.toLowerCase() === "verdict") || {}).text || "";
-      links.push({ kind: "prototype", label: name, question: data.question || "", verdict: verdict.split("\n")[0], phase: data.phase || "", file: data.final ? path.join(sp.prototypes, name, data.final) : v, verdictFile: v });
+      const file = data.where !== "repo" && data.final ? path.join(sp.prototypes, name, String(data.final)) : null;
+      links.push({ kind: `prototype · ${data.branch || "ui"}`, label: name, question: data.question || "", verdict: verdict.split("\n")[0], branch: data.where === "repo" ? `${data.repo || ""} ${data.protoBranch || ""}`.trim() : "", file: file && fs.existsSync(file) ? file : v, verdictFile: v });
     }
   }
   return links;

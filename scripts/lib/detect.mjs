@@ -15,7 +15,7 @@ function packageManager(dir) {
 }
 
 export function detectRepo(dir) {
-  const out = { path: dir, git: isRepo(dir), remote: null, defaultBranch: null, stack: [], checks: { types: null, lint: null, tests: null }, testRunner: null, commitlint: false, commitPrefix: null, themeHints: [], notes: [] };
+  const out = { path: dir, git: isRepo(dir), remote: null, defaultBranch: null, stack: [], checks: { types: null, lint: null, tests: null }, testRunner: null, commitlint: false, commitPrefix: null, notes: [] };
   if (!fs.existsSync(dir)) { out.notes.push("path does not exist"); return out; }
   if (out.git) {
     out.remote = git(dir, ["remote", "get-url", "origin"], { allowFail: true }).out || null;
@@ -42,8 +42,6 @@ export function detectRepo(dir) {
       out.commitPrefix = "{type}: ";
       out.notes.push("commitlint found: a Conventional Commits prefix is likely required; confirm the type list");
     }
-    for (const f of ["tailwind.config.js", "tailwind.config.ts", "tailwind.config.cjs", "src/theme.ts", "src/theme.js", "src/styles/tokens.css", "src/styles/variables.css", "theme.config.ts"]) if (exists(dir, f)) out.themeHints.push(f);
-    for (const d of ["src/components/ui", "src/components", "components"]) if (exists(dir, d)) { out.themeHints.push(d + "/"); break; }
   }
   if (exists(dir, "pyproject.toml") || exists(dir, "setup.py") || exists(dir, "requirements.txt")) {
     out.stack.push("python");

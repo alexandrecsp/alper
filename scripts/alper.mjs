@@ -15,7 +15,7 @@ import * as O from "./lib/ops.mjs";
 import * as G from "./lib/gitops.mjs";
 import { readState, statusText } from "./lib/state.mjs";
 import { renderDashboard } from "./lib/dashboard.mjs";
-import { joinVariants, storyTrace, readStoryNumbers, gapCount } from "./lib/proto.mjs";
+import { joinVariants } from "./lib/proto.mjs";
 import { detectRepo } from "./lib/detect.mjs";
 import * as K from "./lib/cost.mjs";
 import { reviewConfig, setConfig, ConfigError } from "./lib/hubconfig.mjs";
@@ -126,8 +126,6 @@ Status
 
 Prototype
   join <out.html> <variant.html>... [--question TEXT]
-  trace <screens.html> <stories.md> [--no-ui 3,4]
-  gaps <gaps.md> <round>
 `;
 
 const C = {
@@ -173,7 +171,6 @@ const C = {
         architecture: "",
         commitPrefix: det?.commitPrefix || "",
         adrDir: "docs/adr",
-        theme: det && det.themeHints.length ? { sources: det.themeHints } : null,
       };
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `# Repo profile: ${name}. Versioned. Confirm each detected value.\n` + stringifyYaml(prof));
@@ -525,20 +522,6 @@ const C = {
     const files = pos.slice(1);
     fs.writeFileSync(dest, joinVariants(files, { question: typeof opt.question === "string" ? opt.question : undefined }));
     out({ file: path.resolve(dest), variants: files.length });
-  },
-
-  trace: ({ pos, opt }) => {
-    const html = fs.readFileSync(need(pos[0], "screens file"), "utf8");
-    const stories = readStoryNumbers(fs.readFileSync(need(pos[1], "stories file"), "utf8"));
-    const r = storyTrace(html, stories, { noUi: typeof opt["no-ui"] === "string" ? opt["no-ui"].split(",") : [] });
-    out(r);
-    return r.screensWithoutStory.length || r.unknownStories.length || r.storiesWithoutScreen.length ? 1 : 0;
-  },
-
-  gaps: ({ pos }) => {
-    const r = gapCount(fs.readFileSync(need(pos[0], "gaps.md"), "utf8"), need(pos[1], "round"));
-    out(r);
-    return r.stop ? 1 : 0;
   },
 };
 

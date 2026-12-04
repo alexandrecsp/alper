@@ -31,11 +31,7 @@ export function specPaths(hub, specId) {
     spec: path.join(dir, "spec.md"),
     brainstorm: path.join(dir, "brainstorm.md"),
     followUps: path.join(dir, "follow-ups.md"),
-    sketch: path.join(dir, "sketch"),
-    gaps: path.join(dir, "sketch", "gaps.md"),
-    sketchData: path.join(dir, "sketch", "data.md"),
     prototypes: path.join(dir, "prototypes"),
-    theme: path.join(dir, "theme"),
     milestones: path.join(dir, "milestones"),
   };
 }

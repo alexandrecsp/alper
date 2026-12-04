@@ -14,6 +14,3 @@ commitPrefix: ""
 commitTypes: [feat, fix, refactor, test, docs, chore, build, ci, perf, style]
 # Repo-only ADRs go here, on the spec branch.
 adrDir: docs/adr
-# UI repos only: where the theme lives. Hi-fi prototypes use it.
-theme:
-  sources: [src/styles/tokens.css, tailwind.config.ts, src/components/ui/]

@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: Alper brainstorm. An interactive grill in rounds of questions grouped by category, each with options and a recommended answer, "What" first (with a clickable sketch in a greenfield product), then a confirmed summary, then "How" (pattern picks, contracts, test seams, ADRs). Prototypes answer questions that talk cannot settle. Use when the developer runs /alper:brainstorm or wants to plan a new feature or product change with Alper.
+description: Alper brainstorm. An interactive grill in rounds of questions grouped by category, each with options and a recommended answer, "What" first, then a confirmed summary, then "How" (pattern picks, contracts, test seams, ADRs). A prototype answers a question only when talk left it open and the developer picks it. Use when the developer runs /alper:brainstorm or wants to plan a new feature or product change with Alper.
 argument-hint: "<slug or spec ID>"
 ---
 
@@ -32,16 +32,15 @@ Each round:
 
 **What, then How.** A "What" decision leaves the implementation open: two different builds could both satisfy it. A "How" decision picks between builds. During "What", **park** each "How" question: write it under Parked for How in `brainstorm.md`, and keep it out of the round. During "How", a gap in "What" goes into the next round with the `(What)` tag. Hold back the "How" questions that depend on it until it is answered.
 
-A question that talk cannot settle (how a screen looks, how a flow feels, whether a state model holds) becomes a **prototype question**. Run the `prototype` skill in question mode, and record its one-line verdict as the answer.
+**Prototypes.** Ask every question in words first. A question becomes a **prototype question** only when it came back unsettled: the developer saw the options and cannot pick, and the answer depends on how a screen looks or how a state model behaves in use. Then ask it again with a prototype as one option, by ROUND-FORMAT.md's `(Prototype)` tag. Run the `prototype` skill only when the developer picks that option, and record its one-line verdict as the answer.
 
 ## 3. "What"
 
 Settle the product, not the code: the goal, the users, their main jobs, the user stories, the rules, the empty and error states, the data the product needs, and what is out of scope.
 
 - First round: the goal, the users, and the main jobs.
-- **Greenfield:** after the first round, run the `prototype` skill in **sketch mode** between rounds. The sketch's gaps become the next round's questions.
 
-When the "What" frontier is empty, write the **What summary** in `brainstorm.md`: goal, users, numbered user stories ("As a <actor>, I want <feature>, so that <benefit>."), rules, out of scope, and, last, the Parked for How list. Show it and wait for the developer to confirm it. A change goes back into the rounds. In greenfield, the confirmation freezes the sketch. The parked questions go into the first "How" frontier.
+When the "What" frontier is empty, write the **What summary** in `brainstorm.md`: goal, users, numbered user stories ("As a <actor>, I want <feature>, so that <benefit>."), rules, out of scope, and, last, the Parked for How list. Show it and wait for the developer to confirm it. A change goes back into the rounds. The parked questions go into the first "How" frontier.
 
 Set `whatConfirmed: true` and `phase: how` in `brainstorm.md`.
 

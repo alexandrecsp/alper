@@ -28,7 +28,7 @@ You build **one ticket in one repo**, and you finish with **one commit**. Or you
 
 - **One repo.** Change files only in `repoPath`. Never write in the hub, except through the CLI commands below.
 - **Stay on the branch.** The repo is on `sdd/<spec>/<milestone>`. Never switch branches, rebase, merge, reset, push, or stash.
-- **Follow the repo.** Follow the architecture in the profile and the pattern picks in the spec. Use the repo's real components. When a ticket points to a prototype, build its structure and look with the real components. Never copy the prototype's HTML.
+- **Follow the repo.** Follow the architecture in the profile and the pattern picks in the spec. Use the repo's real components. When a ticket points to a prototype's `verdict.md`, read the winning variant (`git show <protoBranch>:<file>` for a repo prototype) before you write the first test. Build its structure and look again, with TDD and the real components. The prototype code is evidence: leave the prototype branch unmerged, and copy none of its code.
 - **TDD at the spec's seams.** Follow the `tdd` skill. In a repo with `testMode: no-tests`, skip tests, but still pass types and lint.
 - **No guessing.** When the work needs a decision that the spec, the ticket, the ADRs, and the glossary do not contain, stop (brake 4). When it needs a change to a cross-repo contract that the spec does not contain, stop (brake 5).
 
