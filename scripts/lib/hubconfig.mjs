@@ -1,0 +1,153 @@
+// Review and change the hub's alper.yaml. Setup's review mode uses these, so a hub made
+// by an older Alper learns about new options, and nobody edits alper.yaml by hand.
+
+import fs from "node:fs";
+import path from "node:path";
+import { parseYaml, stringifyYaml, parseScalar } from "./yaml.mjs";
+import { CONFIG_FILE, readConfig, readProfiles, readLocalRepos, listSpecIds } from "./hub.mjs";
+import { loadSpec } from "./plan.mjs";
+import { measure } from "./cost.mjs";
+import { getProvider } from "./providers/index.mjs";
+import { detectRepo } from "./detect.mjs";
+
+export class ConfigError extends Error {}
+
+// Every option of alper.yaml, with what it does. The first six are always written by hub-init.
+export const OPTIONS = {
+  product: "The product name",
+  keyPattern: "The commit key, a regex; empty means no key",
+  keyFormat: "Where the key goes: {key} and {subject}",
+  ceiling: "The most tickets in one milestone",
+  models: "A model for each agent, to override its default",
+  dashboard: "Dashboard settings (refresh, in seconds)",
+  provider: "The AI tool that runs Alper; empty means Claude Code when the CLI runs inside it",
+  budget: "Brake 7: milestone.usd, milestone.activeMinutes, spec.usd; off when not set",
+  prices: "$ for each 1M tokens, to override or add a model",
+};
+
+const TEXT_OPTIONS = ["product", "keyPattern", "keyFormat", "provider"];
+
+const readRaw = hub => {
+  const file = path.join(hub, CONFIG_FILE);
+  return fs.existsSync(file) ? parseYaml(fs.readFileSync(file, "utf8")) || {} : {};
+};
+
+// The package script that a check command runs ("npm run lint:check" -> "lint:check", "pnpm test" -> "test").
+const scriptOf = cmd => {
+  const m = String(cmd || "").match(/^(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?([\w:.-]+)\b/);
+  return m && !["install", "exec", "dlx", "x"].includes(m[1]) ? m[1] : null;
+};
+
+const packageScripts = dir => {
+  try { return JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).scripts || {}; } catch { return null; }
+};
+
+const up = (n, step = 1) => Math.ceil(n / step) * step;
+
+// With no measured spec yet. About twice the average milestone and spec of the first real
+// product that Alper built; a starting point, not a measure of this product.
+export const DEFAULT_BUDGET = { milestone: { usd: 10 }, spec: { usd: 50 } };
+
+// A budget for brake 7. It measures each spec first, so setup needs no manual step.
+// From measured specs: twice the largest milestone, and 1.5 times the largest spec (a spec
+// built before Alper recorded phase times gives its average milestone). No measured spec:
+// DEFAULT_BUDGET. A provider that cannot measure: no suggestion, since brake 7 is off.
+export function suggestBudget(hub, { env } = {}) {
+  const provider = getProvider(readConfig(hub), env);
+  if (!provider.canMeasure) return { suggestion: null, reason: `${provider.reason}; brake 7 stays off, so a budget does nothing` };
+  let ms = 0, spec = 0, from = 0, basis = "largest milestone";
+  for (const id of listSpecIds(hub)) {
+    const c = measure(hub, id, { env });
+    if (!c || !c.canMeasure || !c.total?.usd) continue;
+    from++;
+    spec = Math.max(spec, c.total.usd);
+    const per = Object.values(c.milestones || {}).map(m => m.total.usd);
+    if (per.length) ms = Math.max(ms, ...per);
+    else {
+      const n = loadSpec(hub, id).milestones.length;
+      if (n && c.build?.usd) { ms = Math.max(ms, c.build.usd / n); basis = "average milestone (no phase times)"; }
+    }
+  }
+  if (!from) return { suggestion: { ...DEFAULT_BUDGET, from: 0, basis: "default: no measured spec in this hub yet" } };
+  return { suggestion: { milestone: { usd: up(ms * 2) }, spec: { usd: up(spec * 1.5, 5) }, from, basis } };
+}
+
+// What the hub has, what it lacks, and what changed in its repos since setup.
+export function reviewConfig(hub, opts = {}) {
+  const raw = readRaw(hub);
+  const budget = suggestBudget(hub, opts);
+  const local = readLocalRepos(hub);
+  const repos = Object.values(readProfiles(hub)).map(p => {
+    const dir = local[p.name] ? path.resolve(hub, local[p.name]) : null;
+    if (!dir || !fs.existsSync(dir)) return { name: p.name, path: dir, checked: false, note: "no local path on this machine" };
+    const det = detectRepo(dir).checks;
+    const scripts = packageScripts(dir);
+    const changed = [];
+    for (const k of ["types", "lint", "tests"]) {
+      // A check the profile lacks, which the repo now has.
+      if (!p.checks[k] && det[k]) changed.push({ check: k, kind: "new", profile: null, detected: det[k] });
+      // A check whose package script is gone. A different command that still runs is the developer's choice.
+      const s = scriptOf(p.checks[k]);
+      if (s && scripts && !(s in scripts)) changed.push({ check: k, kind: "gone", profile: p.checks[k], detected: det[k] || null });
+    }
+    return { name: p.name, path: dir, checked: true, changed };
+  });
+  return {
+    config: readConfig(hub),
+    missing: Object.keys(OPTIONS).filter(k => !(k in raw)).map(k => ({ key: k, what: OPTIONS[k] })),
+    suggestedBudget: budget.suggestion,
+    ...(budget.reason ? { budgetNote: budget.reason } : {}),
+    repos,
+  };
+}
+
+// Set keys in alper.yaml: "ceiling=6", "budget.milestone.usd=10". A value of null removes the key.
+// The comment lines at the top of the file stay; other comments do not survive a write.
+export function setConfig(hub, pairs) {
+  const file = path.join(hub, CONFIG_FILE);
+  if (!fs.existsSync(file)) throw new ConfigError(`no ${CONFIG_FILE} in ${hub}; run hub-init first`);
+  const text = fs.readFileSync(file, "utf8");
+  const header = text.split(/\r?\n/).filter((l, i, a) => a.slice(0, i + 1).every(x => /^\s*#/.test(x))).join("\n");
+  const raw = parseYaml(text) || {};
+  const changed = [];
+  for (const pair of pairs) {
+    const i = pair.indexOf("=");
+    if (i < 1) throw new ConfigError(`expected key=value, got "${pair}"`);
+    const keys = pair.slice(0, i).split(".");
+    const text = pair.slice(i + 1);
+    // Text options take the value as written: "{key}: {subject}" is text, not a YAML map.
+    const value = TEXT_OPTIONS.includes(keys[0]) && text !== "null" ? text : parseScalar(text);
+    if (!OPTIONS[keys[0]]) throw new ConfigError(`"${keys[0]}" is not an alper.yaml option: ${Object.keys(OPTIONS).join(", ")}`);
+    check(keys, value);
+    let node = raw;
+    for (const k of keys.slice(0, -1)) node = (node[k] && typeof node[k] === "object") ? node[k] : (node[k] = {});
+    const last = keys[keys.length - 1];
+    if (value === null) delete node[last]; else node[last] = value;
+    changed.push({ key: keys.join("."), value });
+  }
+  prune(raw);
+  fs.writeFileSync(file, (header ? header + "\n" : "") + stringifyYaml(raw));
+  return { file, changed, config: readConfig(hub) };
+}
+
+function check(keys, value) {
+  const key = keys.join(".");
+  if (key === "keyPattern" && value) { try { new RegExp(String(value)); } catch (e) { throw new ConfigError(`keyPattern is not a valid regex: ${e.message}`); } }
+  if (key === "keyFormat" && value && !(String(value).includes("{key}") && String(value).includes("{subject}"))) throw new ConfigError("keyFormat must hold {key} and {subject}");
+  if (key === "ceiling" && !(Number.isInteger(value) && value > 0)) throw new ConfigError("ceiling must be a whole number above 0");
+  if (keys[0] === "budget") {
+    const ok = ["budget.milestone.usd", "budget.milestone.activeMinutes", "budget.spec.usd", "budget", "budget.milestone", "budget.spec"];
+    if (!ok.includes(key)) throw new ConfigError(`budget takes ${ok.slice(0, 3).join(", ")}`);
+    if (keys.length === 3 && value !== null && !(typeof value === "number" && value > 0)) throw new ConfigError(`${key} must be a number above 0`);
+  }
+}
+
+// Drop maps that a removal left empty, so "budget.spec.usd=null" leaves no empty "spec:".
+function prune(o) {
+  for (const [k, v] of Object.entries(o)) {
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      prune(v);
+      if (!Object.keys(v).length && k !== "models") delete o[k];
+    }
+  }
+}

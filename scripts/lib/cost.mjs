@@ -166,9 +166,12 @@ export function readCostFile(hub, specId) {
 }
 
 // Measure, and keep the result in the spec folder for status, the dashboard, and estimates.
+// With no records for the spec, the last result stays: Claude Code deletes old session logs,
+// so cost.json is the lasting history.
 export function measure(hub, specId, opts) {
   const c = specCost(hub, specId, opts);
-  if (c.canMeasure) fs.writeFileSync(costFile(hub, specId), JSON.stringify(c, null, 2) + "\n");
+  if (c.canMeasure && c.sessions > 0) fs.writeFileSync(costFile(hub, specId), JSON.stringify(c, null, 2) + "\n");
+  else if (c.canMeasure && readCostFile(hub, specId)) return { ...readCostFile(hub, specId), kept: "no records now; this is the last measured cost" };
   return c;
 }
 

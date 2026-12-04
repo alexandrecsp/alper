@@ -9,6 +9,7 @@ import { readState, statusText, counts } from "../scripts/lib/state.mjs";
 import { extractState } from "../scripts/lib/dashboard.mjs";
 import { loadSpec, frontier } from "../scripts/lib/plan.mjs";
 import { readDoc } from "../scripts/lib/frontmatter.mjs";
+import { encodeProject } from "../scripts/lib/providers/claude-code.mjs";
 
 const ticketFile = (fx, id, m, t) => path.join(fx.hub, ".local", "specs", id, "milestones", m, "tickets", `${t}.md`);
 const msFile = (fx, id, m) => path.join(fx.hub, ".local", "specs", id, "milestones", m, "milestone.md");
@@ -43,6 +44,72 @@ describe("setup", () => {
       const before = fs.readFileSync(path.join(fx.hub, "alper.yaml"), "utf8");
       ok(alper(fx.hub, "hub-init"));
       assert.equal(fs.readFileSync(path.join(fx.hub, "alper.yaml"), "utf8"), before);
+    } finally { fx.cleanup(); }
+  });
+
+  test("config-review lists new options, suggests a budget, and finds changed checks", () => {
+    const fx = makeProduct();
+    const saved = process.env.ALPER_CLAUDE_PROJECTS;
+    try {
+      // a provider that cannot measure: no budget suggestion, and the reason
+      ok(alper(fx.hub, "config-set", "provider=devin"));
+      let r = ok(alper(fx.hub, "config-review")).json;
+      assert.equal(r.suggestedBudget, null);
+      assert.match(r.budgetNote, /provider "devin" cannot measure cost; brake 7 stays off/);
+      ok(alper(fx.hub, "config-set", "provider=null"));
+      r = ok(alper(fx.hub, "config-review")).json;
+      assert.deepEqual(r.missing.map(m => m.key), ["provider", "budget", "prices"]);
+      // Claude Code with session logs for the hub, but no measured spec yet: the default
+      ok(alper(fx.hub, "config-set", "provider=claude-code"));
+      const projects = path.join(fx.root, "claude-projects");
+      fs.mkdirSync(path.join(projects, encodeProject(fx.hub)), { recursive: true });
+      process.env.ALPER_CLAUDE_PROJECTS = projects;
+      r = ok(alper(fx.hub, "config-review")).json;
+      assert.deepEqual(r.suggestedBudget, { milestone: { usd: 10 }, spec: { usd: 50 }, from: 0, basis: "default: no measured spec in this hub yet" });
+      assert.deepEqual(r.repos.map(x => x.changed), [[], []], "a different command that still runs is the developer's choice");
+      // api gains a lint script; web's profile runs a script that is gone
+      fs.writeFileSync(path.join(fx.api, "package.json"), JSON.stringify({ name: "api", scripts: { test: "node check.js", lint: "node check.js" } }));
+      fs.writeFileSync(path.join(fx.hub, "repos", "web.yaml"), fs.readFileSync(path.join(fx.hub, "repos", "web.yaml"), "utf8").replace("tests: node check.js", "tests: npm run unit"));
+      r = ok(alper(fx.hub, "config-review")).json;
+      assert.deepEqual(r.repos.find(x => x.name === "api").changed, [{ check: "lint", kind: "new", profile: null, detected: "npm run lint" }]);
+      assert.deepEqual(r.repos.find(x => x.name === "web").changed, [{ check: "tests", kind: "gone", profile: "npm run unit", detected: "npm test" }]);
+      // a spec measured before phase times, whose logs are gone now: cost.json stays, and gives the average milestone
+      const id = makeSpec(fx);
+      const costFile = path.join(fx.hub, ".local", "specs", id, "cost.json");
+      const old = JSON.stringify({ canMeasure: true, total: { usd: 21 }, build: { usd: 15 }, milestones: {} });
+      fs.writeFileSync(costFile, old);
+      r = ok(alper(fx.hub, "config-review")).json;
+      assert.deepEqual(r.suggestedBudget, { milestone: { usd: 15 }, spec: { usd: 35 }, from: 1, basis: "average milestone (no phase times)" });
+      assert.equal(fs.readFileSync(costFile, "utf8"), old, "no records now: the last measured cost stays");
+      // with phase times: twice the largest milestone
+      fs.writeFileSync(costFile, JSON.stringify({ canMeasure: true, total: { usd: 21 }, build: { usd: 15 }, milestones: { M001: { total: { usd: 6.2 } }, M002: { total: { usd: 4 } } } }));
+      assert.deepEqual(ok(alper(fx.hub, "config-review")).json.suggestedBudget.milestone, { usd: 13 });
+    } finally {
+      if (saved === undefined) delete process.env.ALPER_CLAUDE_PROJECTS; else process.env.ALPER_CLAUDE_PROJECTS = saved;
+      fx.cleanup();
+    }
+  });
+
+  test("config-set writes alper.yaml keys, checks values, and keeps the header", () => {
+    const fx = makeProduct();
+    try {
+      const file = path.join(fx.hub, "alper.yaml");
+      const r = ok(alper(fx.hub, "config-set", "ceiling=5", "budget.milestone.usd=10", "budget.spec.usd=50")).json;
+      assert.equal(r.config.ceiling, 5);
+      assert.deepEqual(r.config.budget, { milestone: { usd: 10 }, spec: { usd: 50 } });
+      assert.match(fs.readFileSync(file, "utf8"), /^# Alper hub config\./);
+      assert.equal(ok(alper(fx.hub, "config")).json.config.keyPattern, "^FUNC-\\d+$", "other keys stay");
+      ok(alper(fx.hub, "config-set", "budget.spec.usd=null"));
+      assert.deepEqual(ok(alper(fx.hub, "config")).json.config.budget, { milestone: { usd: 10 } }, "null removes a key, and no empty map stays");
+      for (const [bad, why] of [["foo=1", /not an alper.yaml option/], ["ceiling=abc", /whole number/], ["keyPattern=([", /not a valid regex/], ["keyFormat={subject}", /must hold/], ["budget.milestone.usd=-3", /above 0/], ["budget.tokens=9", /budget takes/]]) {
+        const e = alper(fx.hub, "config-set", bad);
+        assert.equal(e.code, 2, bad);
+        assert.match(e.err, why, bad);
+      }
+      assert.equal(ok(alper(fx.hub, "config")).json.config.ceiling, 5, "a refused value changes nothing");
+      ok(alper(fx.hub, "config-set", "keyFormat=[{key}] {subject}", "keyPattern=^INC\\d{7}$"));
+      const cfg = ok(alper(fx.hub, "config")).json.config;
+      assert.deepEqual([cfg.keyFormat, cfg.keyPattern], ["[{key}] {subject}", "^INC\\d{7}$"], "text options stay text");
     } finally { fx.cleanup(); }
   });
 

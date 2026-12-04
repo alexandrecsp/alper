@@ -63,7 +63,8 @@ Then ask one question with three options:
 1. `alper stage <spec> approved`. It validates the breakdown again, and refuses a bad one.
 2. `alper branch <spec>`: it creates the spec branch `sdd/<spec>/spec` from the base in each touched repo.
 3. For each repo-only ADR in `brainstorm.md`: check out the spec branch in that repo (`git -C <path> checkout sdd/<spec>/spec`), write the ADR file in the repo's `adrDir`, stage it, and commit it with `alper commit --spec <spec> --repo <repo> --skip-checks --subject "<state sentence, for example: Payment API keeps card tokens behind a processor port>"`. `--skip-checks` works only for markdown-only commits.
-4. `alper estimate <spec>`. When it has `usd`, tell the developer in one line: the build cost estimate (`usd.low` to `usd.high`, median `usd.median`), from how many measured specs, and that planning is not included. When it has no history, say nothing.
+4. `alper cost <spec> --json`. It records the planning cost so far in `cost.json`, before the provider deletes old session logs. When `canMeasure` is true, tell the developer the planning cost (`planning.usd`) in one line.
+5. `alper estimate <spec>`. When it has `usd`, tell the developer in one line: the build cost estimate (`usd.low` to `usd.high`, median `usd.median`), from how many measured specs, and that planning is not included. When it has no history, say nothing.
 
 ## Done
 

@@ -18,6 +18,7 @@ import { renderDashboard } from "./lib/dashboard.mjs";
 import { joinVariants, storyTrace, readStoryNumbers, gapCount } from "./lib/proto.mjs";
 import { detectRepo } from "./lib/detect.mjs";
 import * as K from "./lib/cost.mjs";
+import { reviewConfig, setConfig, ConfigError } from "./lib/hubconfig.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TEMPLATES = path.join(ROOT, "templates");
@@ -92,6 +93,8 @@ Hub and repos
   repo-path <name> <local-path>                   record a local path in .local/repos.yaml
   detect <path>                                   facts a script can find in a repo
   paths [spec]   config   model <agent>
+  config-review                                   options alper.yaml lacks, a budget (measures each spec), repo check changes
+  config-set <key=value>...                       set alper.yaml keys (budget.milestone.usd=10); null removes a key
 
 Spec and breakdown
   spec-id <slug>        next free spec ID          spec-new <slug>   create the spec folder
@@ -198,6 +201,13 @@ const C = {
   },
 
   config: ({ opt }) => { const hub = hubOf(opt); out({ hub, config: H.readConfig(hub), profiles: H.readProfiles(hub), local: H.readLocalRepos(hub) }); },
+
+  "config-review": ({ opt }) => out(reviewConfig(hubOf(opt))),
+
+  "config-set": ({ pos, opt }) => {
+    if (!pos.length) throw new Usage("config-set takes key=value pairs");
+    try { out(setConfig(hubOf(opt), pos)); } catch (e) { if (e instanceof ConfigError) throw new Usage(e.message); throw e; }
+  },
 
   model: ({ pos, opt }) => { const m = modelFor(H.readConfig(hubOf(opt)), need(pos[0], "agent name")); if (m) out(m); },
 
