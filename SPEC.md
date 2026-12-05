@@ -199,6 +199,12 @@ flowchart TB
 67b. As a developer, I want each handoff to keep verified facts apart from assumptions, and the next session to check the assumptions first, so that a belief does not become a false premise.
 67c. As a developer, I want `/alper:status` to list pending handoffs until a session consumes them, so that a side task is not lost.
 
+### Pull request
+
+67k. As a developer, I want `/alper:pr` to write the body of a PR from any branch to any other branch, with or without a hub, so that every PR I open has the same shape.
+67l. As a reviewer, I want the body to show the change as a visual, the evidence as a before and an after, and the merge danger as a door and a blast radius, so that I know where to spend my review before I open the diff.
+67m. As a developer, I want the body in a file first, and the push and `gh` only after my yes, so that nothing leaves my machine without my choice.
+
 ## Implementation Decisions
 
 ### Platform and scope
@@ -230,6 +236,7 @@ flowchart TB
   - `specs/001-saved-card/milestones/M001/tickets/T001.md`
   - `dashboard/index.html` and `dashboard/mermaid.min.js` (generated, see Dashboard)
   - `archive/001-saved-card/` (a spec that prune archived; see Prune)
+  - `prs/<repo>--<branch>.md` (a PR body that `/alper:pr` wrote; deleted once the PR is open; see Pull request)
   - `specs/001-saved-card/handoffs/<date>-<slug>.md` (a handoff about this spec) and `handoffs/<date>-<slug>.md` (a handoff about other work, with `from` naming its origin spec; see Handoff)
 
 ### Repo profile
@@ -564,6 +571,14 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 - Writing a handoff changes no build state. The build asks nothing, so it never offers a pickup; the brainstorm offers a pending handoff of its spec.
 - The handoff points to specs, tickets, commits, and diffs. It never copies them.
 
+### Pull request (`pr` skill)
+
+- The body has three sections, in order: **Summary** (the smallest visual that shows the change: pseudocode, a call tree, a component tree, a file tree, Mermaid, or a shaped diff), **Evidence** (a before and an after, or "No evidence" with the reason), and **Merge Danger** (`**Door:** one-way|two-way` with its reason, and `**Blast Radius:**` with the consumers that can break). The shape comes from Matt Pocock's `pr` skill; its menu of visuals comes from Dex Horthy's `show-me`.
+- Evidence stays, because the agent that wrote the change also grades its door. Without a before and an after, the reviewer reads only a claim. When unsure, the skill writes one-way: a wrong one-way costs less than a wrong two-way. A spec decision or an ADR that names a change one-way wins over the skill's list.
+- Any head, any base, in any git repo. A hub is optional. With a hub, `alper pr context` puts the body in `.local/prs/`, and points to the spec (when the head is `sdd/<spec>/...`), the repo profile, the glossary, and the ADRs. Without a hub, the body goes to the repo root as `.alper-pr-<branch>.md`, and the CLI adds that pattern to `.git/info/exclude`, which is local and never versioned.
+- `alper pr check` refuses a missing section, the wrong order, a door that is not one-way or two-way, an empty blast radius, and a secret (the same rules as the commit scan). A PR body is public on GitHub, so the scan runs before `gh`.
+- The skill writes only the file until the developer answers one question: open, open as a draft, update the open PR, or keep only the file. One yes covers the push of the head and `gh pr create`. It never force-pushes; a remote that is ahead or diverged stops it. When `gh` exits 0, the file is deleted. The build still never pushes or opens a PR: only the developer starts `/alper:pr`.
+
 ### Dashboard
 
 The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It uses fake data.
@@ -647,7 +662,7 @@ The status colors pass the color-blind separation and contrast checks on the sur
 
 ### Skills
 
-- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`, `/alper:hub-sanitization`, `/alper:handoff`.
+- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`, `/alper:hub-sanitization`, `/alper:handoff`, `/alper:pr`.
 - **Internal:** `commit`, `tdd`, `patterns`, `review`, `judge-rules`, `writing-for-agents`.
 
 ## Testing Decisions
