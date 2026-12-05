@@ -21,6 +21,7 @@ import * as K from "./lib/cost.mjs";
 import { reviewConfig, setConfig, setProfile, ConfigError } from "./lib/hubconfig.mjs";
 import { scanTracked, describeFindings } from "./lib/secrets.mjs";
 import * as HO from "./lib/handoff.mjs";
+import * as PR from "./lib/pr.mjs";
 import { pruneCandidates, pruneSpec, publicCandidates, PruneError, DEFAULT_IDLE_DAYS } from "./lib/prune.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -137,6 +138,10 @@ Handoff
   handoff write <slug> [--spec S] [--from S] [--phase P] [--focus TEXT]   body on stdin; refuses a missing section or a secret
   handoff list [--spec S] [--all]                  pending handoffs, newest first (--all adds the consumed ones)
   handoff show <name>   handoff consume <name>
+
+Pull request (a hub is optional)
+  pr context <head> [--repo NAME|PATH]             where the body goes, and the spec, profile, glossary, and ADRs to read
+  pr check <file>                                  the sections, a door, a blast radius, and no secret (exit 1 on a problem)
 
 Prototype
   join <out.html> <variant.html>... [--question TEXT]
@@ -591,6 +596,24 @@ const C = {
     } catch (e) {
       if (!(e instanceof HO.HandoffError)) throw e;
       out({ error: e.message, ...(e.findings ? { findings: e.findings } : {}) });
+      return 1;
+    }
+  },
+
+  pr: ({ pos, opt }) => {
+    const sub = need(pos[0], "pr context|check");
+    let hub = null;
+    try { hub = hubOf(opt); } catch (e) { if (!(e instanceof H.HubError)) throw e; }
+    try {
+      if (sub === "context") out(PR.prContext({ hub, repo: typeof opt.repo === "string" ? opt.repo : null, head: need(pos[1], "head branch") }));
+      else if (sub === "check") {
+        const r = PR.checkFile(need(pos[1], "body file"), { hub });
+        out(r);
+        return r.ok ? 0 : 1;
+      } else throw new Usage(`unknown pr command "${sub}"; use context or check`);
+    } catch (e) {
+      if (!(e instanceof PR.PrError)) throw e;
+      out({ error: e.message });
       return 1;
     }
   },
