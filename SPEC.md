@@ -193,6 +193,12 @@ flowchart TB
 66. As a developer, I want prune to delete only the branches whose work is in the base branch, and to keep unmerged branches, prototype branches, and stashes, so that a clean-up never deletes work.
 67. As a developer, I want archived specs to keep their IDs, so that a new spec never reuses the number of an old one.
 
+### Handoff
+
+67a. As a developer, I want `/alper:handoff` to write a side task that came up in the middle of a phase (for example a plugin fix found during a build) into one file in the hub's `.local/`, so that a fresh session picks it up later and this session goes on.
+67b. As a developer, I want each handoff to keep verified facts apart from assumptions, and the next session to check the assumptions first, so that a belief does not become a false premise.
+67c. As a developer, I want `/alper:status` to list pending handoffs until a session consumes them, so that a side task is not lost.
+
 ## Implementation Decisions
 
 ### Platform and scope
@@ -224,6 +230,7 @@ flowchart TB
   - `specs/001-saved-card/milestones/M001/tickets/T001.md`
   - `dashboard/index.html` and `dashboard/mermaid.min.js` (generated, see Dashboard)
   - `archive/001-saved-card/` (a spec that prune archived; see Prune)
+  - `specs/001-saved-card/handoffs/<date>-<slug>.md` (a handoff about this spec) and `handoffs/<date>-<slug>.md` (a handoff about other work, with `from` naming its origin spec; see Handoff)
 
 ### Repo profile
 
@@ -549,6 +556,14 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 - It refuses a running spec with a write in the last day, unless `--force`: a build may be live.
 - Archived IDs stay taken. The CLI never decides alone: the `hub-sanitization` skill shows the candidates and the developer picks.
 
+### Handoff (`handoff` skill)
+
+- A handoff is one markdown file with frontmatter (`created`, `spec`, `from`, `phase`, `focus`, `consumed`) and the sections Goal, Verified, Assumed, Next step, Suggested skills, and optional Pointers.
+- It lives in `.local/`, never in a commit. A handoff about a spec goes in the spec folder, and prune archives it with the spec. A handoff about other work goes in `.local/handoffs/`.
+- `alper handoff write` refuses a missing section or a secret (the same rules as the commit scan), and then writes nothing. `list` shows pending handoffs; `consume` marks one as picked up.
+- Writing a handoff changes no build state. The build asks nothing, so it never offers a pickup; the brainstorm offers a pending handoff of its spec.
+- The handoff points to specs, tickets, commits, and diffs. It never copies them.
+
 ### Dashboard
 
 The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It uses fake data.
@@ -632,7 +647,7 @@ The status colors pass the color-blind separation and contrast checks on the sur
 
 ### Skills
 
-- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`, `/alper:hub-sanitization`.
+- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`, `/alper:hub-sanitization`, `/alper:handoff`.
 - **Internal:** `commit`, `tdd`, `patterns`, `review`, `judge-rules`, `writing-for-agents`.
 
 ## Testing Decisions

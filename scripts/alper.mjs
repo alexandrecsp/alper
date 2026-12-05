@@ -20,6 +20,7 @@ import { detectRepo } from "./lib/detect.mjs";
 import * as K from "./lib/cost.mjs";
 import { reviewConfig, setConfig, ConfigError } from "./lib/hubconfig.mjs";
 import { scanTracked, describeFindings } from "./lib/secrets.mjs";
+import * as HO from "./lib/handoff.mjs";
 import { pruneCandidates, pruneSpec, publicCandidates, PruneError, DEFAULT_IDLE_DAYS } from "./lib/prune.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -130,6 +131,11 @@ Hub sanitization
   hub-scan                                         secret scan of the files the hub already tracks (exit 1 on a hit)
   prune [--days N]                                 list specs that look done or abandoned (default: no write for ${DEFAULT_IDLE_DAYS} days)
   prune <spec>... [--force]                        archive each to .local/archive/; delete only its branches already in the base
+
+Handoff
+  handoff write <slug> [--spec S] [--from S] [--phase P] [--focus TEXT]   body on stdin; refuses a missing section or a secret
+  handoff list [--spec S] [--all]                  pending handoffs, newest first (--all adds the consumed ones)
+  handoff show <name>   handoff consume <name>
 
 Prototype
   join <out.html> <variant.html>... [--question TEXT]
@@ -547,6 +553,26 @@ const C = {
     redraw(hub);
     out({ archived: done, errors });
     return errors.length ? 1 : 0;
+  },
+
+  handoff: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const sub = need(pos[0], "handoff write|list|show|consume");
+    const spec = typeof opt.spec === "string" ? H.resolveSpecId(hub, opt.spec) : null;
+    const str = k => (typeof opt[k] === "string" ? opt[k] : null);
+    try {
+      if (sub === "write") {
+        const from = str("from") ? H.resolveSpecId(hub, opt.from) : null;
+        out(HO.writeHandoff(hub, { slug: need(pos[1], "slug"), body: readStdin(), spec, from, phase: str("phase"), focus: str("focus") }));
+      } else if (sub === "list") out(HO.listHandoffs(hub, { spec, all: !!opt.all }));
+      else if (sub === "show") out(HO.readHandoff(hub, need(pos[1], "handoff name")).text);
+      else if (sub === "consume") out(HO.consumeHandoff(hub, need(pos[1], "handoff name")));
+      else throw new Usage(`unknown handoff command "${sub}"; use write, list, show, or consume`);
+    } catch (e) {
+      if (!(e instanceof HO.HandoffError)) throw e;
+      out({ error: e.message, ...(e.findings ? { findings: e.findings } : {}) });
+      return 1;
+    }
   },
 
   join: ({ pos, opt }) => {

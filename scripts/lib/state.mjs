@@ -10,6 +10,7 @@ import { readReview, readFollowUps } from "./ops.mjs";
 import { sections, readDoc } from "./frontmatter.mjs";
 import { commitExists, commitMessage, commitChurn, isRepo } from "./git.mjs";
 import { readCostFile } from "./cost.mjs";
+import { listHandoffs } from "./handoff.mjs";
 
 const asList = v => (Array.isArray(v) ? v : []);
 
@@ -104,6 +105,7 @@ export function readState(hub, { git = true } = {}) {
       branch: `sdd/${id}/spec`,
       file: path.relative(hub, sp.spec).replace(/\\/g, "/"),
       followUps: readFollowUps(sp.followUps),
+      handoffs: pendingHandoffs(hub, id),
       cost: shortCost(readCostFile(hub, id)),
       doc: s.exists
         ? sections(s.body)
@@ -171,8 +173,15 @@ export function readState(hub, { git = true } = {}) {
       limits: LIMITS,
     },
     repos: Object.values(profiles).map(p => ({ name: p.name, path: local[p.name] || null, remote: p.remote, testMode: p.testMode })),
+    handoffs: pendingHandoffs(hub, null),
     specs,
   };
+}
+
+// Pending handoffs (not consumed), newest first. Status shows them so a side task is not lost.
+function pendingHandoffs(hub, specId) {
+  return listHandoffs(hub, { spec: specId }).filter(h => h.spec === specId)
+    .map(h => ({ name: h.name, created: h.created, focus: h.focus, from: h.from, file: path.relative(hub, h.file).replace(/\\/g, "/") }));
 }
 
 // ------------------------------------------------------------- text output
@@ -200,6 +209,8 @@ export function statusText(state, specId) {
   const L = [];
   const specs = specId ? state.specs.filter(s => s.id === specId) : state.specs;
   L.push(`ALPER · ${state.hub.name} · last write ${state.hub.updated}`);
+  const hl = h => `  handoff ${h.name}${h.from ? ` (from ${h.from})` : ""}${h.focus ? `: ${h.focus}` : ""} · ${h.file}`;
+  if (!specId && state.handoffs?.length) L.push("", "Pending handoffs (pick up with /alper:handoff pickup):", ...state.handoffs.map(hl));
   if (!specs.length) { L.push("", "No specs. Run /alper:brainstorm."); return L.join("\n"); }
   for (const s of specs) {
     const c = counts(s);
@@ -210,6 +221,7 @@ export function statusText(state, specId) {
       L.push(`  STOP · brake ${m.stopReason.brake} · ${m.id}${m.stopReason.ticket ? ` · ${m.stopReason.ticket}${t ? ` (${t.repo})` : ""}` : ""}: ${String(m.stopReason.text).split("\n")[0]}`);
     }
     L.push(`  tickets ${c.done}/${c.tickets} done · milestones squashed ${c.squashed}/${c.milestones} · stops ${c.stops} · unverified ${c.unverified} · follow-ups ${c.followUps}`);
+    for (const h of s.handoffs || []) L.push(hl(h));
     if (s.cost) L.push(`  cost $${s.cost.usd.toFixed(2)} (planning $${s.cost.planningUsd.toFixed(2)} · build $${s.cost.buildUsd.toFixed(2)}) · measured ${s.cost.measuredAt.slice(0, 16).replace("T", " ")} · run alper cost ${s.id} to measure again`);
     for (const m of s.milestones) {
       const g = m.stopReason ? "[!]" : m.phase === "done" ? "[x]" : m.phase === "pending" ? "[ ]" : "[~]";

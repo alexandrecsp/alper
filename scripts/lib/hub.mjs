@@ -15,6 +15,7 @@ export const LOCAL_REPOS_FILE = ".local/repos.yaml";
 export const SPECS_DIR = ".local/specs";
 export const DASHBOARD_DIR = ".local/dashboard";
 export const ARCHIVE_DIR = ".local/archive";
+export const HANDOFFS_DIR = ".local/handoffs"; // handoffs not about one spec; a spec's own go in its folder, under handoffs/
 
 export const DEFAULTS = {
   product: "",
@@ -34,6 +35,7 @@ export function specPaths(hub, specId) {
     followUps: path.join(dir, "follow-ups.md"),
     prototypes: path.join(dir, "prototypes"),
     milestones: path.join(dir, "milestones"),
+    handoffs: path.join(dir, "handoffs"),
   };
 }
 
@@ -61,6 +63,7 @@ export function hubPaths(hub) {
     localRepos: path.join(hub, LOCAL_REPOS_FILE),
     specs: path.join(hub, SPECS_DIR),
     dashboard: path.join(hub, DASHBOARD_DIR),
+    handoffs: path.join(hub, HANDOFFS_DIR),
   };
 }
 

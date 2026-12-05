@@ -33,7 +33,10 @@ From a clone of this repo:
 /alper:status                # where is it?
 /alper:dashboard             # watch it in a local page
 /alper:hub-sanitization      # secrets in the hub, old specs, stale config
+/alper:handoff <focus>       # park a side task for a fresh session
 ```
+
+`/alper:handoff` writes a side task that came up mid-phase into one file, so a fresh session picks it up with `/alper:handoff pickup` while this one goes on. `/alper:status` lists the pending ones.
 
 `/alper:prototype` settles one UI or logic question at any time, for one spec. UI variants go on the app's real page, on a `prototype/` branch that never merges. A logic question becomes a state demo in the hub.
 
@@ -51,6 +54,7 @@ The **hub** is a git repo for one product. Run Alper from it.
 | `.local/specs/<id>/` | no | The spec, brainstorm record, prototype records, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
 | `.local/dashboard/` | no | The generated dashboard page |
 | `.local/archive/<id>/` | no | Specs that `/alper:hub-sanitization` archived |
+| `.local/handoffs/` | no | Handoffs about work outside a spec (for example a plugin fix found in a build). A spec's own handoffs go in `.local/specs/<id>/handoffs/`. |
 
 Examples of `alper.yaml` and a repo profile are in [templates/](templates/). A team member clones the hub and runs `/alper:setup` to add only their local paths. Run `/alper:setup` on a hub that exists, and pick "Review the hub", to see the options your `alper.yaml` lacks, set a budget (setup measures each spec and suggests one; with no measured spec, it suggests $10 for each milestone and $50 for each spec), add a repo, or fix a check command whose script is gone.
 
