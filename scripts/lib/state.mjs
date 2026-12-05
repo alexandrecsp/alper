@@ -9,7 +9,7 @@ import { loadSpec, LIMITS, PHASES, msRepos } from "./plan.mjs";
 import { readReview, readFollowUps } from "./ops.mjs";
 import { sections, readDoc } from "./frontmatter.mjs";
 import { commitExists, commitMessage, commitChurn, isRepo } from "./git.mjs";
-import { readCostFile } from "./cost.mjs";
+import { readCostFile, budgetLimits } from "./cost.mjs";
 import { listHandoffs } from "./handoff.mjs";
 
 const asList = v => (Array.isArray(v) ? v : []);
@@ -171,6 +171,7 @@ export function readState(hub, { git = true } = {}) {
       refresh: Number(config.dashboard.refresh) || 10,
       ceiling: config.ceiling,
       limits: LIMITS,
+      budget: budgetLimits(config),
     },
     repos: Object.values(profiles).map(p => ({ name: p.name, path: local[p.name] || null, remote: p.remote, testMode: p.testMode })),
     handoffs: pendingHandoffs(hub, null),

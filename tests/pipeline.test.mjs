@@ -665,6 +665,27 @@ describe("status and dashboard", () => {
     } finally { fx.cleanup(); }
   });
 
+  test("dashboard gets the last measured cost and the budget", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "config-set", "budget.milestone.usd=10", "budget.spec.usd=50"));
+      let embedded = extractState(fs.readFileSync(JSON.parse(ok(alper(fx.hub, "dashboard")).out).file, "utf8"));
+      assert.equal(embedded.specs[0].cost, null, "never measured: no cost");
+      assert.deepEqual(embedded.hub.budget, { milestoneUsd: 10, milestoneMinutes: null, specUsd: 50 });
+      const at = "2026-12-01T10:00:00.000Z";
+      fs.writeFileSync(path.join(fx.hub, ".local", "specs", id, "cost.json"), JSON.stringify({
+        canMeasure: true, provider: "claude-code", measuredAt: at,
+        total: { usd: 21, activeMinutes: 40 }, planning: { usd: 6 }, build: { usd: 15 },
+        milestones: { M001: { total: { usd: 6.2, activeMinutes: 12 } } },
+      }));
+      embedded = extractState(fs.readFileSync(JSON.parse(ok(alper(fx.hub, "dashboard")).out).file, "utf8"));
+      assert.deepEqual(embedded.specs[0].cost, {
+        usd: 21, planningUsd: 6, buildUsd: 15, activeMinutes: 40, measuredAt: at, provider: "claude-code",
+        milestones: { M001: { usd: 6.2, activeMinutes: 12 } },
+      });
+    } finally { fx.cleanup(); }
+  });
+
   test("status with no specs", () => {
     const fx = makeProduct();
     try {
