@@ -10,7 +10,7 @@ A prototype is **throwaway code that answers one question**. The question decide
 
 ## Scripts
 
-`alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" <cmd>`.
+`alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" <cmd>`. Run `alper paths` once from the hub folder, and keep its hub path. After that, put `--hub <hub>` after the command and its arguments in each call, so a call works from any folder.
 
 | Script | Command | Result |
 |---|---|---|

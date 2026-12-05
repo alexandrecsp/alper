@@ -6,7 +6,7 @@ argument-hint: "<spec ID>"
 
 # Spec
 
-In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" <cmd>`. Run `alper paths <spec>` once: it gives every path you need, and the CLI path to pass to agents.
+In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" <cmd>`. Run `alper paths <spec>` once, from the hub folder: it gives every path you need, and the CLI path to pass to agents. After that, put `--hub <hub>` after the command and its arguments in each call, so a call works from any folder.
 
 ## 1. Check the brainstorm
 

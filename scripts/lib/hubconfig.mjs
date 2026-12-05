@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseYaml, stringifyYaml, parseScalar } from "./yaml.mjs";
-import { CONFIG_FILE, readConfig, readProfiles, readLocalRepos, listSpecIds } from "./hub.mjs";
+import { CONFIG_FILE, readConfig, readProfiles, readLocalRepos, listSpecIds, hubPaths } from "./hub.mjs";
 import { loadSpec } from "./plan.mjs";
 import { measure } from "./cost.mjs";
 import { getProvider } from "./providers/index.mjs";
@@ -156,4 +156,33 @@ function prune(o) {
       if (!Object.keys(v).length && k !== "models") delete o[k];
     }
   }
+}
+
+// Keys a repo profile may change through the CLI. The profile is versioned and shared,
+// so agents never edit it by hand: the orchestrator records a new test command here.
+export const PROFILE_KEYS = ["checks.types", "checks.lint", "checks.tests", "testMode"];
+
+// Set keys in repos/<repo>.yaml: "checks.tests=npm test". A check of null removes the command.
+// The comment lines at the top of the file stay; other comments do not survive a write.
+export function setProfile(hub, repo, pairs) {
+  const file = path.join(hubPaths(hub).profiles, `${repo}.yaml`);
+  if (!fs.existsSync(file)) throw new ConfigError(`repo "${repo}" has no profile; run repo-add first`);
+  const text = fs.readFileSync(file, "utf8");
+  const header = text.split(/\r?\n/).filter((l, i, a) => a.slice(0, i + 1).every(x => /^\s*#/.test(x))).join("\n");
+  const raw = parseYaml(text) || {};
+  const changed = [];
+  for (const pair of pairs) {
+    const i = pair.indexOf("=");
+    if (i < 1) throw new ConfigError(`expected key=value, got "${pair}"`);
+    const key = pair.slice(0, i), text = pair.slice(i + 1).trim();
+    if (!PROFILE_KEYS.includes(key)) throw new ConfigError(`"${key}" is not a profile key you can set: ${PROFILE_KEYS.join(", ")}`);
+    // A command is text as written: "npm test" stays one string, "null" or empty removes it.
+    const value = text === "" || text === "null" ? null : text;
+    if (key === "testMode" && !["default", "no-tests"].includes(value)) throw new ConfigError("testMode must be default or no-tests");
+    if (key === "testMode") raw.testMode = value;
+    else (raw.checks = raw.checks && typeof raw.checks === "object" ? raw.checks : {})[key.split(".")[1]] = value;
+    changed.push({ key, value });
+  }
+  fs.writeFileSync(file, (header ? header + "\n" : "") + stringifyYaml(raw));
+  return { file, changed, profile: readProfiles(hub)[repo] };
 }

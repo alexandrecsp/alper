@@ -18,7 +18,7 @@ import { renderDashboard } from "./lib/dashboard.mjs";
 import { joinVariants } from "./lib/proto.mjs";
 import { detectRepo } from "./lib/detect.mjs";
 import * as K from "./lib/cost.mjs";
-import { reviewConfig, setConfig, ConfigError } from "./lib/hubconfig.mjs";
+import { reviewConfig, setConfig, setProfile, ConfigError } from "./lib/hubconfig.mjs";
 import { scanTracked, describeFindings } from "./lib/secrets.mjs";
 import * as HO from "./lib/handoff.mjs";
 import { pruneCandidates, pruneSpec, publicCandidates, PruneError, DEFAULT_IDLE_DAYS } from "./lib/prune.mjs";
@@ -98,6 +98,7 @@ Hub and repos
   paths [spec]   config   model <agent>
   config-review [--no-budget]                     options alper.yaml lacks, a budget (measures each spec), repo check changes
   config-set <key=value>...                       set alper.yaml keys (budget.milestone.usd=10); null removes a key
+  profile-set <repo> <key=value>... [--no-verify]  set checks.types|lint|tests or testMode in repos/<repo>.yaml; runs a new check once first
 
 Spec and breakdown
   spec-id <slug>        next free spec ID          spec-new <slug>   create the spec folder
@@ -219,6 +220,23 @@ const C = {
     try { out(setConfig(hubOf(opt), pos)); } catch (e) { if (e instanceof ConfigError) throw new Usage(e.message); throw e; }
   },
 
+  "profile-set": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const repo = need(pos[0], "repo name");
+    if (pos.length < 2) throw new Usage("profile-set takes <repo> key=value...");
+    // A new check command must pass once in the repo before the gate relies on it.
+    if (!opt["no-verify"]) {
+      for (const pair of pos.slice(1)) {
+        const m = pair.match(/^checks\.(types|lint|tests)=(.*)$/);
+        const cmd = m && m[2].trim();
+        if (!cmd || cmd === "null") continue;
+        const r = G.runCheck(hub, repo, cmd);
+        if (!r.ok) { out({ ok: false, key: `checks.${m[1]}`, cmd, output: r.output.split("\n").slice(-40).join("\n"), error: "the command failed in the repo; the profile is unchanged" }); return 1; }
+      }
+    }
+    try { out({ ok: true, ...setProfile(hub, repo, pos.slice(1)) }); } catch (e) { if (e instanceof ConfigError) throw new Usage(e.message); throw e; }
+  },
+
   model: ({ pos, opt }) => { const m = modelFor(H.readConfig(hubOf(opt)), need(pos[0], "agent name")); if (m) out(m); },
 
   "spec-id": ({ pos, opt }) => out(H.nextSpecId(hubOf(opt), need(pos[0], "slug"))),
@@ -337,6 +355,8 @@ const C = {
     const t = P.loadMilestone(hub, id, need(pos[1], "milestone ID")).tickets.find(x => x.id === need(pos[2], "ticket ID"));
     if (!t) throw new Usage(`no ticket ${pos[2]}`);
     if (t.status !== "todo") throw new Usage(`${t.id} is ${t.status}, not todo`);
+    const prof = H.readProfiles(hub)[t.repo];
+    if (prof && G.lacksTestCommand(prof, t)) { out({ ok: false, ticket: t.id, error: G.testCommandError(t.repo) }); return 1; }
     O.setTicket(hub, id, pos[1], pos[2], { status: "in-progress" });
     redraw(hub);
     out({ ok: true, ticket: pos[2], status: "in-progress" });
@@ -587,8 +607,17 @@ export const COMMANDS = Object.keys(C);
 
 // ------------------------------------------------------------------ main
 
+// Agents often write "--hub <path>" before the command. Take it out first, so the command is
+// argv's first word in both orders. Only --hub moves: a value after another option is ambiguous.
+function hoistHub(argv) {
+  const a = [...argv];
+  if (a[0] === "--hub" && a.length > 1) return [...a.slice(2), "--hub", a[1]];
+  if (a[0]?.startsWith("--hub=")) return [...a.slice(1), a[0]];
+  return a;
+}
+
 export function main(argv) {
-  const [cmd, ...rest] = argv;
+  const [cmd, ...rest] = hoistHub(argv);
   const fn = C[cmd || "help"];
   if (!fn) { process.stderr.write(`unknown command "${cmd}". Run: alper help\n`); return 2; }
   try {

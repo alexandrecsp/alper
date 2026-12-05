@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Build
 
-In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" <cmd>`.
+In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" <cmd> --hub <hub>`. Get `<hub>` from step 0.1 (run that one call from the hub folder, with no `--hub`). With `--hub`, each call works from any folder, also from inside a product repo.
 
 You are the **orchestrator**. You start every agent, you write the shared state through the CLI, and you **never write code**. After the developer approved the breakdown, nothing in this skill asks the developer anything. The brakes are the only control.
 
@@ -59,6 +59,7 @@ Take the first milestone whose phase is not `done`. Run its phase, then the next
 1. When `<M>/acceptance/check.md` does not exist, start `tester` with `mode: write`, **in the same message as the first builders**. Brief: `hub`, `spec`, `milestone`, `specFile`, `milestoneFile`, `acceptance` (the folder path), `repos`, `template` (`${CLAUDE_PLUGIN_ROOT}/templates/check.md`).
 2. `alper frontier <spec> <M>`. For each ticket in `ready`, start one `builder`, all in one message. Brief: `mode: ticket`, `cli`, `hub`, `spec`, `milestone`, `ticket` (ID and file path), `repo`, `repoPath`, `specFile`, `profile`.
 3. When a builder returns:
+   - `done` from a ticket with `kind: test-setup`: record its `TEST COMMAND` first, with `alper profile-set <repo> "checks.tests=<command>"`. The CLI runs the command once, and writes the profile only when it passes. When the block has no `TEST COMMAND`, or `profile-set` exits 1, stop with brake 4 and the reason "<ticket>: the test setup gave no working test command". Then continue as for any `done`.
    - `done`: run the frontier again, and start the new ready tickets.
    - `blocked`: a brake fired (2, 4, or 5). Start no new ticket. Wait for the running builders. Then `alper stop <spec> <M> <brake> "<ticket>: <reason>" --ticket <ticket>`, and go to **Stop**.
 4. When the frontier says `complete`, wait for `tester` if it still runs. Then `alper phase <spec> <M> accepting`.
@@ -105,7 +106,7 @@ The review never starts on a milestone that fails its acceptance check.
 
 ## Next call
 
-Run `alper cost <spec> --json`. Report the milestone in one line: its ID, its squash commit in each repo, the number of findings fixed and deferred, and its cost (`milestones.<M>.total.usd`) when `canMeasure` is true. Then end with this line, the next milestone filled in:
+Run `alper cost <spec> --json`. When this milestone ran `profile-set`, tell the developer that `repos/<repo>.yaml` changed, and that the hub needs a commit for it. Report the milestone in one line: its ID, its squash commit in each repo, the number of findings fixed and deferred, and its cost (`milestones.<M>.total.usd`) when `canMeasure` is true. Then end with this line, the next milestone filled in:
 
 `Run /clear, then /alper:build <spec> to build <M>.`
 
@@ -126,7 +127,7 @@ When every milestone is `done`, report:
 
 Show `alper status <spec>`. Say which brake fired, where, and why, in one line. Tell the developer how to resume:
 
-1. Resolve the cause. For brakes 4 and 5: add the decision or contract to the spec. For brake 7: decide if the milestone may cost more.
+1. Resolve the cause. For brakes 4 and 5: add the decision or contract to the spec. For a test setup with no working test command: make the command pass, run `alper profile-set <repo> "checks.tests=<command>"`, and unblock with `--force` (the spec did not change). For brake 7: decide if the milestone may cost more.
 2. Run the unblock command, with the ticket for a ticket stop (the `T` in the STOP line) or else the milestone:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" unblock <spec> <T or M> --reason "<what you changed>"`
    For brake 7, add `--budget +<USD>` or `--minutes +<N>`. Unblock resets only the counter of the brake that fired, and records the reason for the next builder. For brakes 4 and 5, it refuses until `spec.md` changes (`--force` skips this check).

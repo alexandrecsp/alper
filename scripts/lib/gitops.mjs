@@ -55,18 +55,33 @@ export function ensureBranches(hub, specId, msId) {
 
 // ------------------------------------------------------------- check gate
 
+// Run one check command in the repo. Returns { ok, output }.
+export function runCheck(hub, repo, cmd) {
+  const r = spawnSync(cmd, { cwd: repoDir(hub, repo), shell: true, encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  return { ok: r.status === 0, output: ((r.stdout || "") + (r.stderr || "")).trim() };
+}
+
+// A repo that is not "no-tests" needs a test command before any ticket but its test-setup
+// ticket may start or commit. Without it the gate runs no tests, and nothing says so.
+export function lacksTestCommand(profile, ticket) {
+  return profile.testMode !== "no-tests" && !profile.checks.tests && ticket?.kind !== "test-setup";
+}
+
+export const testCommandError = repo =>
+  `repo "${repo}" has no test command in its profile, so the gate would run no tests. ` +
+  `After its test-setup ticket, the orchestrator records the command: alper profile-set ${repo} "checks.tests=<command>"`;
+
 export function runChecks(hub, repo) {
   const prof = readProfiles(hub)[repo];
   if (!prof) throw new GitOpError(`no profile for repo ${repo}`);
-  const dir = repoDir(hub, repo);
+  repoDir(hub, repo);
   const results = [];
   for (const name of ["types", "lint", "tests"]) {
     const cmd = prof.checks[name];
     if (!cmd || (name === "tests" && prof.testMode === "no-tests")) continue;
-    const r = spawnSync(cmd, { cwd: dir, shell: true, encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-    const output = ((r.stdout || "") + (r.stderr || "")).trim();
-    results.push({ name, cmd, ok: r.status === 0, output });
-    if (r.status !== 0) break;
+    const r = runCheck(hub, repo, cmd);
+    results.push({ name, cmd, ...r });
+    if (!r.ok) break;
   }
   const failed = results.find(r => !r.ok);
   return { ok: !failed, results, failed };
@@ -99,6 +114,7 @@ export function commit(hub, { spec: specId, repo, subject, body, type, ticket, s
     if (t.repo !== repo) throw new GitOpError(`${tId} belongs to ${t.repo}, not ${repo}`);
     if (t.status === "done") throw new GitOpError(`${tId} is done; one ticket makes one commit`);
     if (t.status === "blocked") throw new GitOpError(`${tId} is blocked: ${t.stopReason}`);
+    if (lacksTestCommand(profile, t)) return { ok: false, stage: "profile", errors: [testCommandError(repo)] };
     // Brake 1 needs a plan to check against: one test plan row per clause, before the gate runs.
     if (profile.testMode !== "no-tests" && t.kind !== "test-setup") {
       if (!t.testPlan.length) return { ok: false, stage: "test-plan", errors: [`${tId} has no test plan rows; fill its Test plan table (one row for each clause of each acceptance criterion) before you commit`] };
@@ -108,6 +124,9 @@ export function commit(hub, { spec: specId, repo, subject, body, type, ticket, s
     const want = msBranch(specId, msId);
     if (currentBranch(dir) !== want) throw new GitOpError(`${repo} is on ${currentBranch(dir)}, not ${want}`);
   }
+
+  // A fix commit (no ticket) must also run tests: the test-setup ticket may be the repo's only one.
+  if (!ticket && !skipChecks && lacksTestCommand(profile, null)) return { ok: false, stage: "profile", errors: [testCommandError(repo)] };
 
   // The secret scan is part of the gate: a hit counts one attempt, so a false positive
   // ends in brake 2, and the developer allows the path with secrets.allow in alper.yaml.

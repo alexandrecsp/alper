@@ -72,7 +72,7 @@ Then apply only the answers that change something:
 
 - `alper config-set <key=value>...`, for example `alper config-set ceiling=5 budget.milestone.usd=10 budget.spec.usd=50`. A value of `null` removes a key. It keeps the comment lines at the top of `alper.yaml`.
 - A new repo: step 3 for that repo.
-- A check command: write it into `repos/<name>.yaml`, and prove it with `alper checks <name>`.
+- A check command: `alper profile-set <name> "checks.<types|lint|tests>=<command>"`. It runs the command once in the repo, and writes `repos/<name>.yaml` only when it passes. `null` removes a command.
 
 Show what changed, and go to step 4 to commit the hub. Then go to step 5.
 

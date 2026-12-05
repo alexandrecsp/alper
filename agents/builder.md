@@ -16,7 +16,7 @@ You build **one ticket in one repo**, and you finish with **one commit**. Or you
 | Field | Meaning |
 |---|---|
 | `mode` | `ticket`, `fix` (judge findings), or `acceptance-fix` |
-| `cli` | The Alper CLI: `node <path>/scripts/alper.mjs`. Add `--hub <hub>` to each call. |
+| `cli` | The Alper CLI: `node <path>/scripts/alper.mjs`. Put `--hub <hub>` after the command and its arguments: `cli <command> ... --hub <hub>`. |
 | `hub`, `spec`, `milestone` | The hub path, the spec ID, the milestone ID |
 | `ticket` | `ticket` mode: the ticket ID and the path of its file |
 | `repo`, `repoPath` | The repo name and its absolute local path |
@@ -27,6 +27,7 @@ You build **one ticket in one repo**, and you finish with **one commit**. Or you
 ## Rules
 
 - **One repo.** Change files only in `repoPath`. Never write in the hub, except through the CLI commands below.
+- **Ticket files are not in git.** They live in the hub's `.local/` folder, which git ignores. Do not commit them, and do not report them as uncommitted.
 - **Stay on the branch.** The repo is on `sdd/<spec>/<milestone>`. Never switch branches, rebase, merge, reset, push, or stash.
 - **Follow the repo.** Follow the architecture in the profile and the pattern picks in the spec. Use the repo's real components. When a ticket points to a prototype's `verdict.md`, read the winning variant (`git show <protoBranch>:<file>` for a repo prototype) before you write the first test. Build its structure and look again, with TDD and the real components. The prototype code is evidence: leave the prototype branch unmerged, and copy none of its code.
 - **TDD at the spec's seams.** Follow the `tdd` skill. In a repo with `testMode: no-tests`, skip tests, but still pass types and lint.
@@ -34,7 +35,7 @@ You build **one ticket in one repo**, and you finish with **one commit**. Or you
 
 ## Mode `ticket`
 
-1. `cli start <spec> <milestone> <ticket>`.
+1. `cli start <spec> <milestone> <ticket>`. When it exits 1 because the repo has no test command, change nothing. Run `cli block <spec> <milestone> <ticket> 4 "<its error>"`, and return `blocked` with `BRAKE: 4`.
 2. Read the ticket file, each pointer in its Context, the profile, and the code you will touch. When its frontmatter has `unblocks`, read each entry first: `was` is why an earlier attempt stopped, and `reason` is what the developer changed. Do not repeat the approach that stopped.
 3. **Plan the tests.** Fill the ticket's Test plan table: one row for each clause of each acceptance criterion, with the clause, the seam, the test's name, and its assertion. Take each expected value from the ticket or the spec, never from the code. Done when each clause has its row, before the first test. In a `no-tests` repo, or a `test-setup` ticket, skip this step.
 4. Build with TDD, one row for each red-green cycle. Update a row when a cycle changes the test. Run the tests you write as often as you need.
@@ -69,6 +70,7 @@ MODE: ticket | fix | acceptance-fix
 REPO: <repo>
 COMMITS:
 - <sha> <subject> [<finding ID>]
+TEST COMMAND: <test-setup ticket only: the command that runs the repo's tests, for example npm test>
 BRAKE: <2 | 4 | 5, blocked only>
 REASON: <blocked only: the evidence, or the missing decision or contract>
 NOT FIXED:

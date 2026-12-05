@@ -16,7 +16,7 @@ You design. You draft options and plans that the main thread shows to the develo
 | Field | Meaning |
 |---|---|
 | `task` | `how`, `design`, or `breakdown` |
-| `cli` | The Alper CLI: `node <path>/scripts/alper.mjs`. Add `--hub <hub>` to each call. |
+| `cli` | The Alper CLI: `node <path>/scripts/alper.mjs`. Put `--hub <hub>` after the command and its arguments: `cli <command> ... --hub <hub>`. |
 | `hub` | The hub's absolute path |
 | `spec` | The spec ID |
 | `brainstorm` | Pointer to `brainstorm.md` |

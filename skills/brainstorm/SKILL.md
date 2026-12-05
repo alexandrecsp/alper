@@ -6,7 +6,7 @@ argument-hint: "<slug or spec ID>"
 
 # Brainstorm
 
-In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" <cmd>`.
+In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" <cmd>`. Run `alper paths` once from the hub folder, and keep its hub path. After that, put `--hub <hub>` after the command and its arguments in each call, so a call works from any folder.
 
 You run the grill in the main thread, because subagents cannot talk to the developer. `explorer` finds **facts**. The developer makes **decisions**. You never ask the developer for a fact that the repos hold.
 

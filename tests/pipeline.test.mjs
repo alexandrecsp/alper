@@ -4,7 +4,8 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { makeProduct, makeSpec, alper, change, git } from "./fixture.mjs";
+import { makeProduct, makeSpec, alper, change, git, CLI } from "./fixture.mjs";
+import { spawnSync } from "node:child_process";
 import { readState, statusText, counts } from "../scripts/lib/state.mjs";
 import { extractState } from "../scripts/lib/dashboard.mjs";
 import { loadSpec, frontier } from "../scripts/lib/plan.mjs";
@@ -351,6 +352,55 @@ describe("brakes", () => {
       assert.equal(ticket(fx, id, "M001", "T001").attempts, 0);
       fs.writeFileSync(file, planned);
       ok(commit());
+    } finally { fx.cleanup(); }
+  });
+
+  test("a repo with no test command: only its test-setup ticket runs, until profile-set records a passing command", () => {
+    const { fx, id } = approved();
+    try {
+      const prof = path.join(fx.hub, "repos", "api.yaml");
+      fs.writeFileSync(prof, "# Repo profile: api. Versioned.\n" + fs.readFileSync(prof, "utf8").replace("tests: node check.js", "tests: null"));
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+
+      const refused = alper(fx.hub, "start", id, "M001", "T001");
+      assert.equal(refused.code, 1);
+      assert.match(refused.json.error, /repo "api" has no test command.*profile-set api/);
+      assert.equal(ticket(fx, id, "M001", "T001").status, "todo");
+
+      const tf = ticketFile(fx, id, "M001", "T001");
+      fs.writeFileSync(tf, fs.readFileSync(tf, "utf8").replace("kind: feature", "kind: test-setup"));
+      buildTicket(fx, id, "M001", "T001", "api", "Payment API runs its tests");
+
+      // A fix commit with no ticket runs no tests either, so it is refused too.
+      change(fx.api, "fix.txt", "x");
+      const fix = alper(fx.hub, "commit", "--spec", id, "--repo", "api", "--subject", "Payment API keeps the token");
+      assert.equal(fix.code, 1);
+      assert.equal(fix.json.stage, "profile");
+
+      const bad = alper(fx.hub, "profile-set", "api", "checks.tests=node missing.js");
+      assert.equal(bad.code, 1, "a failing command is not recorded");
+      assert.match(fs.readFileSync(prof, "utf8"), /tests: null/);
+      assert.equal(alper(fx.hub, "profile-set", "api", "architecture=x").code, 2);
+      assert.equal(alper(fx.hub, "profile-set", "api", "testMode=sometimes", "--no-verify").code, 2);
+
+      ok(alper(fx.hub, "profile-set", "api", "checks.tests=node check.js"));
+      const text = fs.readFileSync(prof, "utf8");
+      assert.ok(text.startsWith("# Repo profile: api. Versioned.\n"), "the header comment stays");
+      assert.match(text, /tests: node check\.js/);
+      assert.match(text, /architecture: layered/);
+      ok(alper(fx.hub, "commit", "--spec", id, "--repo", "api", "--subject", "Payment API keeps the token"));
+    } finally { fx.cleanup(); }
+  });
+
+  test("--hub works before the command and after it", () => {
+    const fx = makeProduct();
+    try {
+      for (const args of [["--hub", fx.hub, "config"], [`--hub=${fx.hub}`, "config"], ["config", "--hub", fx.hub]]) {
+        const r = spawnSync(process.execPath, [CLI, ...args], { cwd: fx.root, encoding: "utf8", windowsHide: true });
+        assert.equal(r.status, 0, `${args.join(" ")}: ${r.stderr}`);
+        assert.equal(JSON.parse(r.stdout).config.product, "acme");
+      }
     } finally { fx.cleanup(); }
   });
 
