@@ -82,7 +82,7 @@ One `discoverer` agent discovers one flow. They run in parallel. You own `knowle
    - **for the expert:** each EXPERT line, with its rule id;
    - each lead that you added to another flow, and each lead that no flow holds.
 
-   Then give the dashboard path from `alper dashboard`, with `#k` at the end, to open the Knowledge view. Offer [Review](#review) for these features. Offer to commit the files: `alper hub-commit --subject "<state sentence>" knowledge/<id>.feature ... knowledge/flows.yaml`. Commit only when the developer says yes.
+   Then give the dashboard `url` from `alper dashboard`, or the `file` path when `url` is null, with `#k` at the end, to open the Knowledge view. Offer [Review](#review) for these features. Offer to commit the files: `alper hub-commit --subject "<state sentence>" knowledge/<id>.feature ... knowledge/flows.yaml`. Commit only when the developer says yes.
 
 ## Review
 

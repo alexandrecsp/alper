@@ -178,6 +178,7 @@ flowchart TB
 ### Dashboard
 
 58. As a developer, I want `/alper:dashboard` to open a local HTML page of the pipeline, so that I can follow a build without reading files.
+58a. As a developer with many hubs, I want one local dashboard server that serves each hub at its own URL, so that I switch hubs in one browser tab and start or stop one process.
 59. As a developer, I want the page to update itself while the build runs, without losing my selection or my scroll position, so that I can watch one ticket.
 60. As a developer, I want a stop shown at the top of the page with its brake number and reason, so that I see at once why the build stopped.
 61. As a developer, I want to read the spec, each milestone, and each ticket on the page, with their diagrams, so that I do not open markdown files to see the plan.
@@ -630,15 +631,24 @@ The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It use
 - One script, the **state reader**, reads the hub's `.local/` files and git. It has two outputs: text for `/alper:status`, and HTML for the dashboard. The two outputs always show the same data.
 - The dashboard is a read-only view. It never stores state and never writes to the hub.
 - The state reader also reads the hub's knowledge. The page has two views behind a switch in the header: **Workshop** (the pipeline) and **Knowledge** (features, rules, and code units as a force graph, a tree of rules, and the rule's scenarios). The hash says which view is on (`#k` or `#k/<node id>` for Knowledge), and each view keeps its last hash. The knowledge rides in `state.js`, so a new rule shows with no reload.
-- The renderer writes a static page to `.local/dashboard/index.html`. It renders the markdown of the spec, milestone, and ticket files to HTML, and embeds all data in the page. It also writes the same data to `.local/dashboard/state.js`, for an open page. No server.
+- The renderer writes a static page to `.local/dashboard/index.html`. It renders the markdown of the spec, milestone, and ticket files to HTML, and embeds all data in the page. It also writes the same data to `.local/dashboard/state.js`, for an open page.
 - The plugin ships its own copy of mermaid. The renderer copies it to `.local/dashboard/`, so the page works offline. No CDN.
 - The orchestrator runs the renderer after each state write.
-- `/alper:dashboard` runs the renderer and gives the path of the page.
-- The page stays in `.local/`. It is never published or shared.
+- `alper dashboard` runs the renderer. It gives the path of the page, and the server URL of the hub when the server serves it.
+- The page stays on this machine. It is never published or shared.
+
+**Server**
+
+- `/alper:dashboard` turns the dashboard server up or down. The server is one local process for the whole machine. It serves many hubs, one hub at a time, each at `/h/<id>/`. `/` lists the hubs; with one hub, it opens that hub. When the server serves two or more hubs, the page header has a hub picker.
+- The code is in `server/`: `server.mjs` is the process, and `control.mjs` keeps the list of hubs and starts and stops the process. The CLI commands are `alper dashboard up [--port N]`, `down`, `status`, and `forget [hub]`.
+- Its files are outside every hub and outside the plugin, because a plugin update replaces the plugin folder: `$ALPER_HOME/dashboard/`, else `~/.alper/dashboard/`. `hubs.json` is the list of hubs, `server.json` is the running process (pid, port, URL, plugin folder, plugin version), and `server.log` is its output, and `settings.json` holds the developer's port.
+- `up` adds the current hub to the list and starts the server when it is not running. A server from another plugin folder or version stops first, so the page always comes from the plugin that runs the command. `down` stops the process and keeps the list. A hub's id is its URL path, so it never changes once given.
+- On each request, the server reads the hub fresh from its files and git with the state reader, and builds the same page and `state.js` as the renderer, in memory. It writes nothing to a hub. A hub folder with no `alper.yaml` is an error, not an empty hub. A failed read gives the stale mark in `state.js`, so an open page keeps its last state.
+- It listens on 127.0.0.1 only, takes only GET and HEAD, and refuses a request whose Host is not `127.0.0.1` or `localhost` with its port, so a web page cannot read a hub through DNS rebinding. The server starts on the saved port, else 7480; a busy port moves it to the next free one. `up --port N` saves the port for later starts and moves a running server to it. With no port, `up` leaves a running server on its port.
 
 **Behavior**
 
-- Every 10 seconds, the page loads `state.js` again as a script (a `file://` page can load a script but cannot fetch a file). If the data changed, the page redraws in place, with no reload, so the live view keeps running. If `state.js` names a new dashboard version, the page reloads. A "Live" button pauses and resumes the refresh.
+- Every 10 seconds, the page loads `state.js` again as a script (a `file://` page can load a script but cannot fetch a file). From the server, `state.js` is fresh state on each load. If the data changed, the page redraws in place, with no reload, so the live view keeps running. If `state.js` names a new dashboard version, the page reloads. A "Live" button pauses and resumes the refresh.
 - The URL hash holds the view and the selection, for example `#001-saved-card/M002/T006/~ticket`. They stay after a reload.
 - The page scrolls inside its panels, so the browser does not keep the scroll position on reload. The page saves the scroll position of each panel before a reload and restores it after. A change of view starts at the top.
 - Rendered mermaid diagrams are cached in the browser session, so a reload does not draw them again or change the page height.
@@ -728,7 +738,7 @@ The status colors pass the color-blind separation and contrast checks on the sur
 - New tickets or milestones created by the judge.
 - A human gate in the build after the breakdown is approved.
 - Different commit key patterns for different repos in one product. One hub has one `keyPattern`.
-- A dashboard server, live push updates, or edits from the dashboard. The page is read-only and static.
+- Live push updates, or edits from the dashboard. The page is read-only, and the server only reads.
 - Publishing or sharing the dashboard.
 - A prototype of a whole product. A prototype answers one question.
 - Merging a prototype branch, or building a ticket from prototype code. `builder` builds the verdict again with TDD.

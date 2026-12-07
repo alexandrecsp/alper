@@ -15,6 +15,7 @@ import * as O from "./lib/ops.mjs";
 import * as G from "./lib/gitops.mjs";
 import { readState, statusText } from "./lib/state.mjs";
 import { renderDashboard, markStale } from "./lib/dashboard.mjs";
+import * as D from "../server/control.mjs";
 import { knowledgeState, checkKnowledge, setRule, KnowledgeError } from "./lib/knowledge.mjs";
 import { head as gitHead } from "./lib/git.mjs";
 import { inventory, DEFAULT_BUDGET, DEFAULT_DAYS } from "./lib/inventory.mjs";
@@ -146,7 +147,13 @@ Build
   budget <spec> [M]                                brake 7 status (off with no budget or no cost data)
 
 Status
-  status [spec] [--json]    dashboard
+  status [spec] [--json]
+  dashboard                 write the hub's page to .local/dashboard/ (and its url when the server serves the hub)
+  dashboard up [--port N]   add the hub to the dashboard server, and start the server (default port ${D.DEFAULT_PORT});
+                            --port is saved for later starts, and moves a running server
+  dashboard down            stop the dashboard server (the list of hubs stays)
+  dashboard status          the server and the hubs it serves
+  dashboard forget [hub]    take a hub (id or path, default this hub) off the server's list
   cost <spec> [--json]      what the spec cost, from the provider's usage records
   estimate <spec>           the build cost of a spec, from this hub's measured specs
 
@@ -638,11 +645,55 @@ const C = {
     out(opt.json ? state : statusText(state, id));
   },
 
-  dashboard: ({ opt }) => {
-    const hub = hubOf(opt);
-    let r;
-    try { r = renderDashboard(hub); } catch (e) { try { markStale(hub, e); } catch { /* no dashboard folder */ } throw e; }
-    out({ file: r.file, version: r.version, was: r.was, changed: r.was !== r.version });
+  // The page as a file in the hub, or the dashboard server (server/), which serves many hubs.
+  dashboard: ({ pos, opt }) => {
+    const sub = pos[0] || "render";
+    const home = D.homeDir();
+    const urlOf = hub => { const info = D.serverInfo(home), e = D.findHubEntry(home, hub); return info && e ? D.hubUrl(info, e.id) : null; };
+    if (sub === "render") {
+      const hub = hubOf(opt);
+      let r;
+      try { r = renderDashboard(hub); } catch (e) { try { markStale(hub, e); } catch { /* no dashboard folder */ } throw e; }
+      out({ file: r.file, version: r.version, was: r.was, changed: r.was !== r.version, url: urlOf(hub) });
+      return;
+    }
+    if (sub === "up") {
+      const port = opt.port === undefined ? undefined : Number(opt.port);
+      if (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535)) throw new Usage("--port takes a number from 0 to 65535");
+      let hub = null;
+      try { hub = hubOf(opt); } catch (e) { if (!(e instanceof H.HubError)) throw e; }
+      const entry = hub ? D.addHub(home, hub).entry : null;
+      const s = D.up(home, { port });
+      out({
+        url: entry ? D.hubUrl(s, entry.id) : `${s.url}/`,
+        hub: entry, hubs: D.readHubs(home).length,
+        server: { pid: s.pid, port: s.port, savedPort: D.savedPort(home), started: s.started, restarted: s.restarted, moved: s.moved, home },
+        next: entry ? "Give the developer the url. The page refreshes itself while the server runs."
+          : "No hub here: the server serves only the hubs on its list. Run `dashboard up` inside a hub, or with --hub <path>, to add one.",
+      });
+      return;
+    }
+    if (sub === "down") {
+      const r = D.down(home);
+      out({ ...r, hubs: D.readHubs(home).length, next: r.stopped ? "The server stopped. Open pages stop updating." : "No server was running." });
+      return;
+    }
+    if (sub === "status") {
+      const info = D.serverInfo(home);
+      out({
+        running: !!info, url: info ? `${info.url}/` : null, pid: info?.pid ?? null, port: info?.port ?? null, savedPort: D.savedPort(home), version: info?.version ?? null, home,
+        hubs: D.readHubs(home).map(h => ({ ...h, found: fs.existsSync(path.join(h.path, H.CONFIG_FILE)), url: info ? D.hubUrl(info, h.id) : null })),
+        next: info ? "Give the developer the url of the hub they asked for." : "The server is down. `dashboard up` starts it.",
+      });
+      return;
+    }
+    if (sub === "forget") {
+      const ref = pos[1] || hubOf(opt);
+      const removed = D.forgetHub(home, ref);
+      out({ removed, hubs: D.readHubs(home).length, next: removed ? "The server no longer serves this hub." : `The server's list has no hub "${ref}". Run \`dashboard status\` for the list.` });
+      return removed ? 0 : 1;
+    }
+    throw new Usage("dashboard [up [--port N] | down | status | forget [hub]]");
   },
 
   // The hub's knowledge (knowledge/*.feature): a summary, a check against the repos on this

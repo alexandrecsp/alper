@@ -1,21 +1,61 @@
 ---
 name: dashboard
-description: Alper dashboard. Renders the hub's pipeline as a local, offline HTML page (specs, milestones, tickets, ticket graph, review, stops, and a live view of the build) that updates itself while a build runs, with a Knowledge view of the rules that /alper:discover inferred. Use when the developer runs /alper:dashboard or wants to watch an Alper build.
+description: Alper dashboard. Turns the local dashboard server up or down. The server serves the pipeline page of many hubs, one hub at a time (specs, milestones, tickets, ticket graph, review, stops, and a live view of the build), and the page updates itself while a build runs, with a Knowledge view of the rules that /alper:discover inferred. Use when the developer runs /alper:dashboard, wants to watch an Alper build, or asks to start, stop, or list the dashboard server or its hubs.
+argument-hint: "[up | down | status | forget <hub>]"
 ---
 
 # Dashboard
 
-1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" dashboard`. Add `--hub <hub>` when the current folder is not inside the hub. It reads the same state as `/alper:status`, writes `.local/dashboard/index.html` from the template of the installed plugin and `state.js` (the same data, for the open page), and copies the plugin's own mermaid file next to it. It prints JSON: `file`, `version` (the dashboard version it wrote), `was` (the version of the page it replaced, or `null` when there was no page), and `changed`.
-2. Check the version. If `changed` is true and `was` is not `null`, tell the developer: "Dashboard updated from v`was` to v`version`. Reload the browser tab." If `changed` is false, say nothing about the version.
-3. Give the developer the absolute path in `file`, and tell them to open it in a browser. Open it yourself only when they ask.
+The dashboard is one local server for the whole machine. It serves each hub on its list at its own URL. The CLI starts it, stops it, and keeps its list of hubs.
 
-The page:
+`alper` below is `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs"`. Add `--hub <hub>` when the current folder is not inside the hub.
 
-- Works offline and stays on this machine. It is never published or shared.
-- Reads `state.js` again every 10 seconds (the hub's `dashboard.refresh`) and redraws in place, with no reload. The **Live** button pauses and resumes it. The selection lives in the URL hash, and the main panel keeps its scroll position.
+## Pick the action
+
+Take the action from the argument or from the developer's words:
+
+| Words | Action |
+|---|---|
+| none, `up`, start, open, watch | [Up](#up) |
+| `down`, stop, close, turn off | [Down](#down) |
+| `status`, list, which hubs, is it on | [Status](#status) |
+| `forget <hub>`, remove a hub | [Forget](#forget) |
+
+When the words fit no row, ask the developer which action they want, with the four rows as options.
+
+## Up
+
+1. Run `alper dashboard up`. It adds the current hub to the server's list, and starts the server when it is not running. A second hub joins the running server. A server from an older plugin restarts. Outside a hub, it starts the server with the hubs already on the list, and `hub` is null: tell the developer to run `/alper:dashboard` inside a hub to add one. It prints JSON: `url`, `hub`, `hubs` (the number of hubs on the list), and `server` (`pid`, `port`, `savedPort`, `started`, `restarted`, `moved`).
+2. Give the developer the `url`. Open it yourself only when they ask.
+3. When `server.restarted` is true, tell the developer to reload any open dashboard tab. When `server.moved` is true, tell them that the server moved to the new port, so the old URLs stop working.
+4. When `hubs` is more than 1, tell the developer that the header has a hub picker.
+
+The server starts on the saved port, else 7480. When that port is busy, the server takes the next free port, and `url` has the port it took. Pass `--port N` only when the developer names a port ("dashboard on port 9000"). The CLI saves it for each later start, and moves a running server to it. With no port named, a running server stays on its port.
+
+## Down
+
+1. Run `alper dashboard down`. It stops the server and keeps the list of hubs, so the next `up` serves them all again.
+2. When `stopped` is false, tell the developer that no server was running. Otherwise, tell them that open pages stop updating.
+
+## Status
+
+1. Run `alper dashboard status`. It prints `running`, `url`, and each hub with its `url` and `found` (false when the hub's folder has no `alper.yaml` any more).
+2. Show the hubs as a table: name, path, URL. Mark each hub with `found: false` as not found, and offer [Forget](#forget) for it.
+
+## Forget
+
+1. Run `alper dashboard forget <hub id or path>`. With no hub, it forgets the current hub. The server stops serving it at once; no restart.
+2. When the exit code is 1, the list has no such hub: run [Status](#status) and show the list.
+
+## The page
+
+- It is the same page that `alper dashboard` (no action) writes to the hub's `.local/dashboard/index.html`. Other skills run that command after a state write. It prints `url` when the server serves the hub, so they give the URL, else the file path.
+- The server reads the hub fresh from its files and git on each request. It writes nothing to a hub. It listens on 127.0.0.1 only, and answers only to `127.0.0.1` and `localhost`. It is never published or shared.
+- `/` lists the hubs. With one hub, it opens that hub.
+- The page loads its state again every 10 seconds (the hub's `dashboard.refresh`) and redraws in place, with no reload. The **Live** button pauses and resumes it. When a read fails, the button shows **Stale**, and the page keeps its last state. The selection lives in the URL hash, and the main panel keeps its scroll position.
 - Shows a live view in the right sidebar: the selected spec as a turning ball of nodes (milestones, repos, branches, tickets, touched files, findings, follow-ups), with an event log below it. Small events glow in place. A stop, a blocked ticket, or a finished milestone turns the ball to bring its node to the front, one at a time. Click a node or a log line to go to it.
-- Shows its own version (the `alper-dashboard-version` meta tag in `scripts/dashboard/template.html`) at the bottom of the left sidebar. This version is apart from the plugin version. Bump it when the page changes.
+- Shows its own version (the `alper-dashboard-version` meta tag in `scripts/dashboard/template.html`) at the bottom of the left sidebar. This version is apart from the plugin version. Bump it when the page changes. When the template version changes, an open page reloads itself.
 - Shows the spec's cost in the Overview tiles (total, planning and build, against `budget.spec.usd`) and each milestone's cost in its panel (against `budget.milestone.usd`). It is the last cost that `alper cost` wrote to `cost.json`, not a live number, so the tile shows when it was measured. The page never measures.
 - Has two views behind a switch in the header: **Workshop** (the pipeline) and **Knowledge** (the hub's `knowledge/*.feature` as a graph of features, rules, and code units, with each rule's scenarios). The hash `#k` opens the Knowledge view. The Knowledge graph shows every node on one sphere: drag turns it, the wheel zooms to the cursor, and a click turns the node to the front. On the sphere, rule, code, and flow names show only near the middle of the screen; feature names, the selection and its neighbors, and search matches always show. The **Sphere** button switches to the flat graph, and the browser keeps that choice.
 - Has a **Brainstorm** tab when the spec has a `brainstorm.md`. It shows the record's phase, its counts, and an alert when Open questions is not empty. Each round is a group of question cards: options, the recommendation, and the answer, with a mark when the answer is not the recommendation. A line that does not follow the record's question format shows as plain markdown. Sections that hold only template hints stay hidden.
-- Is read-only. It never writes to the hub. The build redraws it after each state write.
+- Is read-only. It never writes to the hub.

@@ -32,7 +32,8 @@ From a clone of this repo:
 /alper:spec 001-saved-card --amend  # change an approved spec; built work stays as it is
 /alper:build 001-saved-card  # build the next milestone without you
 /alper:status                # where is it?
-/alper:dashboard             # watch it in a local page
+/alper:dashboard             # watch it in a local page (one local server, many hubs)
+/alper:dashboard down        # stop the dashboard server
 /alper:hub-sanitization      # secrets in the hub, old specs, stale config
 /alper:handoff <focus>       # park a side task for a fresh session
 /alper:discover              # asks what you want: map the flows, discover some, review, propose
@@ -62,7 +63,7 @@ The **hub** is a git repo for one product. Run Alper from it.
 | `knowledge/` | yes | One `.feature` file for each flow that `/alper:discover` inferred |
 | `.local/repos.yaml` | no | The local path of each repo on this machine |
 | `.local/specs/<id>/` | no | The spec, brainstorm record, prototype records, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
-| `.local/dashboard/` | no | The generated dashboard page |
+| `.local/dashboard/` | no | The generated dashboard page (the server serves the same page from memory) |
 | `.local/archive/<id>/` | no | Specs that `/alper:hub-sanitization` archived |
 | `.local/prs/` | no | PR bodies that `/alper:pr` wrote, until the PR is open on GitHub. Without a hub, the body goes to the repo root as `.alper-pr-<branch>.md`, and git ignores it there through `.git/info/exclude`. |
 | `.local/handoffs/` | no | Handoffs about work outside a spec (for example a plugin fix found in a build). A spec's own handoffs go in `.local/specs/<id>/handoffs/`. |

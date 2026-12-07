@@ -1,5 +1,6 @@
 // The dashboard renderer: the state reader's object, as one static HTML page in
-// .local/dashboard/. No server, no CDN: the page loads the plugin's own mermaid copy.
+// .local/dashboard/. No CDN: the page loads the plugin's own mermaid copy.
+// The dashboard server (server/) serves the same page from memory.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -183,8 +184,9 @@ export function extractState(html) {
   return m ? JSON.parse(m[1]) : null;
 }
 
-export function renderDashboard(hub, opts = {}) {
-  const state = opts.state || readState(hub);
+// The page and its state.js for one state, in memory. The file renderer and the
+// dashboard server (server/) both use it, so the two pages are the same.
+export function buildPage(state) {
   const tpl = fs.readFileSync(TEMPLATE, "utf8");
   const version = dashboardVersion(tpl) || "?";
   const json = embedJson(withHtml(state));
@@ -192,14 +194,24 @@ export function renderDashboard(hub, opts = {}) {
     .replace("__ALPER_TITLE__", esc(state.hub.name))
     .replaceAll("__ALPER_DASH_VERSION__", esc(version))
     .replace("/*__ALPER_STATE__*/null", () => json);
+  // The open page loads state.js again on each refresh, so it gets new state with no reload
+  // and the live view keeps running. A browser lets a file:// page load a script, but not fetch a file.
+  const js = `window.__alperNext && window.__alperNext(${json}, ${JSON.stringify(version)});\n`;
+  return { html, js, version };
+}
+
+// The state.js that tells an open page its state is old: { at, error }.
+export const staleJs = mark => `window.__alperStale && window.__alperStale(${embedJson(mark)});\n`;
+
+export function renderDashboard(hub, opts = {}) {
+  const state = opts.state || readState(hub);
+  const { html, js, version } = buildPage(state);
   const dir = hubPaths(hub).dashboard;
   fs.mkdirSync(dir, { recursive: true });
   const out = path.join(dir, "index.html");
   const was = fs.existsSync(out) ? dashboardVersion(fs.readFileSync(out, "utf8")) : null;
   fs.writeFileSync(out, html);
-  // The open page loads this file again on each refresh, so it gets new state with no reload
-  // and the live view keeps running. A browser lets a file:// page load a script, but not fetch a file.
-  fs.writeFileSync(path.join(dir, STATE_JS), `window.__alperNext && window.__alperNext(${json}, ${JSON.stringify(version)});\n`);
+  fs.writeFileSync(path.join(dir, STATE_JS), js);
   const mm = path.join(dir, "mermaid.min.js");
   if (fs.existsSync(MERMAID) && (!fs.existsSync(mm) || fs.statSync(mm).size !== fs.statSync(MERMAID).size)) fs.copyFileSync(MERMAID, mm);
   return { file: out, version, was, state };
@@ -212,6 +224,6 @@ export function markStale(hub, error) {
   const dir = hubPaths(hub).dashboard;
   if (!fs.existsSync(path.join(dir, "index.html"))) return null;
   const mark = { at: stamp(Date.now()), error: String(error && error.message || error).slice(0, 300) };
-  fs.writeFileSync(path.join(dir, STATE_JS), `window.__alperStale && window.__alperStale(${embedJson(mark)});\n`);
+  fs.writeFileSync(path.join(dir, STATE_JS), staleJs(mark));
   return mark;
 }
