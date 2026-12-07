@@ -175,7 +175,7 @@ test("dashboard: one page holds both views; the knowledge rides in the same stat
   const r = renderDashboard(hub);
   const html = fs.readFileSync(r.file, "utf8");
   assert.ok(!html.includes("__ALPER_"), "every placeholder is filled, the version in both views too");
-  assert.ok(html.includes('id="mode-ws"') && html.includes('id="mode-kn"'), "the switch");
+  assert.ok(['mode-hub', 'mode-ws', 'mode-kn'].every(id => html.includes(`id="${id}"`)), "the switch");
   assert.ok(!html.includes("CEP </script><b>"), "rule text cannot close the script");
   const st = extractState(html);
   assert.equal(st.knowledge.features[0].rules[0].name, "Frete pelo CEP </script><b>x</b>");

@@ -158,6 +158,7 @@ function md(text) {
 // Add rendered HTML next to each markdown field. Returns a new object.
 export function withHtml(state) {
   const s = structuredClone(state);
+  if (s.hub.glossary) s.hub.glossary.html = md(s.hub.glossary.md);
   for (const spec of s.specs) {
     spec.followUpsHtml = (spec.followUps || []).map(t => findingParts(t));
     if (spec.doc) for (const sec of spec.doc) sec.html = md(sec.md);

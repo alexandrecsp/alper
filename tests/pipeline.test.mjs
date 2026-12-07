@@ -991,3 +991,23 @@ describe("structured writes", () => {
     } finally { fx.cleanup(); }
   });
 });
+
+test("state: the Hub view reads each repo's git, the ADRs, and the glossary", () => {
+  const fx = makeProduct();
+  try {
+    fs.mkdirSync(path.join(fx.hub, "docs", "adr"), { recursive: true });
+    fs.writeFileSync(path.join(fx.hub, "docs", "adr", "0001-cards.md"), "# 0001. Cards live in api\n\nDate: 2026-12-01 · Status: accepted · Spec: 001-cards\n\n## Context\n");
+    fs.writeFileSync(path.join(fx.hub, "GLOSSARY.md"), "# Product glossary\n\nIntro.\n\n| Term | Meaning |\n|---|---|\n| Card | A saved card |\n| Wallet | The saved cards |\n");
+    fs.rmSync(fx.web, { recursive: true, force: true });
+    const s = readState(fx.hub);
+    assert.deepEqual(s.hub.adrs, [{ file: "docs/adr/0001-cards.md", title: "0001. Cards live in api", date: "2026-12-01", status: "accepted", spec: "001-cards" }]);
+    assert.equal(s.hub.glossary.terms, 2);
+    assert.equal(s.hub.keyPattern, "^FUNC-\\d+$");
+    const api = s.repos.find(r => r.name === "api"), web = s.repos.find(r => r.name === "web");
+    assert.equal(api.found, true);
+    assert.deepEqual([api.git.branch, api.git.sha, api.git.subject], ["main", git(fx.api, "rev-parse", "--short", "HEAD"), "api repo starts empty"]);
+    assert.equal(api.checks.tests, "node check.js");
+    assert.deepEqual([web.found, web.git], [false, null], "a repo that is not on this machine has no git");
+    assert.equal(readState(fx.hub, { git: false }).repos[0].git, null, "no git when the reader skips git");
+  } finally { fx.cleanup(); }
+});

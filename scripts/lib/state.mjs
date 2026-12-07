@@ -8,7 +8,7 @@ import { readConfig, readProfiles, readLocalRepos, listSpecIds, hubPaths, specPa
 import { loadSpec, LIMITS, PHASES, msRepos } from "./plan.mjs";
 import { readReview, readFollowUps } from "./ops.mjs";
 import { sections, readDoc } from "./frontmatter.mjs";
-import { commitExists, commitMessage, commitChurn, isRepo, head as gitHead } from "./git.mjs";
+import { commitExists, commitMessage, commitChurn, isRepo, head as gitHead, currentBranch, git as runGit } from "./git.mjs";
 import { readCostFile, budgetLimits } from "./cost.mjs";
 import { listHandoffs } from "./handoff.mjs";
 import { knowledgeState } from "./knowledge.mjs";
@@ -99,6 +99,34 @@ function readBrainstorm(hub, file) {
     sections: secs,
     stats: brainstormStats(secs),
   };
+}
+
+// The hub's ADRs, from the fixed format of templates/adr.md:
+// "# <number>. <title>" and "Date: <d> · Status: <s> · Spec: <id>".
+function readAdrs(hub, dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter(f => /\.md$/i.test(f) && !/^readme\.md$/i.test(f)).sort().map(f => {
+    const text = fs.readFileSync(path.join(dir, f), "utf8");
+    const head = (text.match(/^#\s+(.+)$/m) || [])[1] || f.replace(/\.md$/i, "");
+    const field = k => ((text.match(new RegExp(`(?:^|·)\\s*${k}:\\s*([^·\\n]+)`, "im")) || [])[1] || "").trim() || null;
+    return { file: path.relative(hub, path.join(dir, f)).replace(/\\/g, "/"), title: head.trim(), date: field("Date"), status: field("Status"), spec: field("Spec") };
+  });
+}
+
+// The glossary: its markdown and the number of rows in its table of terms.
+function readGlossary(hub, file) {
+  if (!fs.existsSync(file)) return null;
+  const md = fs.readFileSync(file, "utf8").replace(/^# .*\n?/, "").trim();
+  const rows = md.split("\n").filter(l => /^\s*\|/.test(l)).length;
+  return { file: path.relative(hub, file).replace(/\\/g, "/"), md, terms: Math.max(0, rows - 2) };
+}
+
+// Where a repo's working copy is: its branch and its last commit. null when git cannot read it.
+function repoGit(dir) {
+  const r = runGit(dir, ["log", "-1", "--format=%h%x09%cI%x09%s"], { allowFail: true });
+  if (!r.ok) return null;
+  const [sha, date, ...subject] = r.out.split("\t");
+  return { branch: currentBranch(dir) || null, sha: sha || null, date: date || null, subject: subject.join("\t") || null };
 }
 
 export function specState(spec) {
@@ -198,8 +226,20 @@ export function readState(hub, { git = true } = {}) {
       ceiling: config.ceiling,
       limits: LIMITS,
       budget: budgetLimits(config),
+      // The Hub view: the hub's own settings and documents.
+      keyPattern: config.keyPattern || "",
+      keyFormat: config.keyFormat,
+      maxParallelTracks: config.maxParallelTracks,
+      models: config.models,
+      adrs: readAdrs(hub, hp.adr),
+      glossary: readGlossary(hub, hp.glossary),
     },
-    repos: Object.values(profiles).map(p => ({ name: p.name, path: local[p.name] || null, remote: p.remote, testMode: p.testMode })),
+    repos: Object.values(profiles).map(p => ({
+      name: p.name, path: local[p.name] || null, remote: p.remote, testMode: p.testMode,
+      architecture: p.architecture, commitPrefix: p.commitPrefix, checks: p.checks,
+      found: !!repoDir(p.name) && fs.existsSync(repoDir(p.name)),
+      git: canGit(p.name) ? repoGit(repoDir(p.name)) : null,
+    })),
     handoffs: pendingHandoffs(hub, null),
     specs,
     // The behavior that /alper:discover inferred from the code: the dashboard's Knowledge view.
