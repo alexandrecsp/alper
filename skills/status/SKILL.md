@@ -11,7 +11,7 @@ argument-hint: "[spec ID]"
 3. Add one line with the next step:
    - A stop: the brake, and how to resume: `/alper:build <spec>`. It finds the cause and resolves the stop with the developer in the conversation.
    - A milestone done, and others not: `/alper:build <spec>` builds the next one. `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" cost <spec>` shows the cost so far, when the provider can measure.
-   - Every milestone done: review the spec branches, then push and open the PRs (`/alper:pr`). The `cost` command above shows what the spec cost.
+   - Every milestone done: review the spec branches, then push and open the PRs (`/alper:pull-request`). The `cost` command above shows what the spec cost.
    - Stage `planning`: `/alper:brainstorm <spec>` or `/alper:spec <spec>`.
    - Stage `approved` and not started: `/alper:build <spec>`.
 

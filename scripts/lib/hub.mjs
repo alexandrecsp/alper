@@ -16,7 +16,7 @@ export const SPECS_DIR = ".local/specs";
 export const DASHBOARD_DIR = ".local/dashboard";
 export const ARCHIVE_DIR = ".local/archive";
 export const HANDOFFS_DIR = ".local/handoffs"; // handoffs not about one spec; a spec's own go in its folder, under handoffs/
-export const PRS_DIR = ".local/prs"; // PR bodies that /alper:pr wrote; deleted once the PR is open
+export const PRS_DIR = ".local/prs"; // PR bodies that /alper:pull-request wrote; deleted once the PR is open
 export const KNOWLEDGE_DIR = "knowledge"; // versioned: the inferred BDD (.feature files), shared with the team
 
 export const DEFAULTS = {

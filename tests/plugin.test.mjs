@@ -14,7 +14,7 @@ import { dashboardVersion } from "../scripts/lib/dashboard.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
 
-const COMMANDS = ["setup", "brainstorm", "prototype", "spec", "build", "status", "dashboard", "hub-sanitization", "handoff", "discover", "pr"];
+const COMMANDS = ["setup", "brainstorm", "prototype", "spec", "build", "status", "dashboard", "hub-sanitization", "handoff", "discover", "pull-request"];
 const INTERNAL = ["commit", "tdd", "patterns", "review", "judge-rules", "writing-for-agents"];
 const AGENTS = ["explorer", "architect", "builder", "tester", "spec-reviewer", "standards-reviewer", "judge", "designer", "discoverer"];
 

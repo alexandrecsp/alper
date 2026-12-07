@@ -125,7 +125,7 @@ When every milestone is `done`, report:
 - What the build decided without the developer: run `alper decided <spec>`, and show its output as is.
 - The cost: run `alper cost <spec>`, and show its output in a code block. When the provider cannot measure, say so in one line.
 - For each contract that the spec changes (Implementation Decisions): the order to merge and deploy the repos, the provider's spec branch first, then each consumer's. Name the follow-up that removes the old shape, when the spec left it out.
-- The next steps for the developer: review each spec branch, push it, and open the PRs (`/alper:pr`). Alper pushes nothing by itself.
+- The next steps for the developer: review each spec branch, push it, and open the PRs (`/alper:pull-request`). Alper pushes nothing by itself.
 
 Done when the report holds each item of this list.
 

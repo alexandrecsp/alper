@@ -37,14 +37,14 @@ From a clone of this repo:
 /alper:hub-sanitization      # secrets in the hub, old specs, stale config
 /alper:handoff <focus>       # park a side task for a fresh session
 /alper:discover              # asks what you want: map the flows, discover some, review, propose
-/alper:pr feature/x develop  # PR body from any branch to any branch, then gh if you say yes
+/alper:pull-request feature/x develop  # PR body from any branch to any branch, then gh if you say yes
 ```
 
 `/alper:discover` asks your intent in a round, as brainstorm does, or takes it in words (`/alper:discover checkout and refund`). It writes the business rules of each flow as Gherkin in the hub's `knowledge/` folder, with the code each rule comes from, and flags rules that look like a bug. Several flows run in parallel, one `discoverer` agent each. The expert (a PO, an analyst, or anyone who knows how the product must behave) reads them in the dashboard's Knowledge view, and decides on the rules in a review round. A proposed rule is checked against the other rules and the code.
 
 `/alper:handoff` writes a side task that came up mid-phase into one file, so a fresh session picks it up with `/alper:handoff pickup` while this one goes on. `/alper:status` lists the pending ones.
 
-`/alper:pr` writes a PR body from any branch to any other branch into one markdown file: a visual Summary (a diagram, a call tree, or a shaped diff), Evidence as a before and an after, and the Merge Danger (a one-way or two-way door, and the blast radius). `alper pr check` refuses a body with a missing section, no door, or a secret. Then it asks whether to open the PR on GitHub with `gh`; once the PR is open, the file is deleted. A hub is optional: with one, the body uses the spec, the glossary, and the ADRs.
+`/alper:pull-request` writes a PR body from any branch to any other branch into one markdown file: a visual Summary (a diagram, a call tree, or a shaped diff), Evidence as a before and an after, and the Merge Danger (a one-way or two-way door, and the blast radius). `alper pr check` refuses a body with a missing section, no door, or a secret. Then it asks whether to open the PR on GitHub with `gh`; once the PR is open, the file is deleted. A hub is optional: with one, the body uses the spec, the glossary, and the ADRs.
 
 `/alper:diagnose` finds the root cause of a hard bug or a slowdown. It builds one command that goes red on the bug, ranks 3 to 5 hypotheses that a test can prove false, changes one variable at a time, and fixes the bug with a regression test at a correct seam. When the failing path crosses repos, an `explorer` reads each other repo. The fix commits through `alper commit`, so the secret scan and the checks run; outside a spec, `--key` gives the commit key.
 
@@ -65,7 +65,7 @@ The **hub** is a git repo for one product. Run Alper from it.
 | `.local/specs/<id>/` | no | The spec, brainstorm record, prototype records, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
 | `.local/dashboard/` | no | The generated dashboard page (the server serves the same page from memory) |
 | `.local/archive/<id>/` | no | Specs that `/alper:hub-sanitization` archived |
-| `.local/prs/` | no | PR bodies that `/alper:pr` wrote, until the PR is open on GitHub. Without a hub, the body goes to the repo root as `.alper-pr-<branch>.md`, and git ignores it there through `.git/info/exclude`. |
+| `.local/prs/` | no | PR bodies that `/alper:pull-request` wrote, until the PR is open on GitHub. Without a hub, the body goes to the repo root as `.alper-pr-<branch>.md`, and git ignores it there through `.git/info/exclude`. |
 | `.local/handoffs/` | no | Handoffs about work outside a spec (for example a plugin fix found in a build). A spec's own handoffs go in `.local/specs/<id>/handoffs/`. |
 
 Examples of `alper.yaml` and a repo profile are in [templates/](templates/). A team member clones the hub and runs `/alper:setup` to add only their local paths. Run `/alper:setup` on a hub that exists, and pick "Review the hub", to see the options your `alper.yaml` lacks, set a budget (setup measures each spec and suggests one; with no measured spec, it suggests $10 for each milestone and $50 for each spec), add a repo, or fix a check command whose script is gone.

@@ -1,4 +1,4 @@
-// PR bodies. /alper:pr writes the body of a pull request from any branch to any other
+// PR bodies. /alper:pull-request writes the body of a pull request from any branch to any other
 // branch, in one markdown file, and checks it before `gh` sends it out. A hub is optional:
 //   - with a hub:    <hub>/.local/prs/<repo>--<head>.md, and the context of the spec,
 //                    the repo profile, the glossary, and the ADRs
