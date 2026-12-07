@@ -26,7 +26,7 @@ Done when the checkout is on the prototype branch, and `verdict.md` has `repo`, 
 
 ### Round 1: spread out
 
-1. Write 3 structure briefs, for variants `A`, `B`, and `C`. Each brief names a different layout, a different information hierarchy, and a different primary action. Test them in pairs: if two briefs could give the same layout, rewrite one.
+1. Write 3 structure briefs, for variants `A`, `B`, and `C`. Each brief names a different layout, a different information hierarchy, and a different primary action. Variants that differ only in color or copy answer nothing. A shared header is fine; a shared layout makes the variants the same. Test the briefs in pairs: if two briefs could give the same layout, rewrite one.
 2. Pick the files: one variant file for each key, next to the page, with `Prototype` in the file name. Use the repo's file layout.
 3. Start 3 `designer` calls in parallel, with `kind: ui-variant`, `where: repo`, one brief each.
 4. Start 1 `designer` call with `kind: ui-switcher`. It writes the floating switcher and mounts the 3 variants on the route behind `?variant=`.
@@ -56,14 +56,8 @@ The prototype branch is the evidence for the verdict. It never merges. The ticke
 There is no page to hold the variants. Make each one a complete page, so that it is not judged empty.
 
 1. Write `<spec>/prototypes/<name>/data.md` from the stories and the glossary: the entities, their fields, realistic values and counts, and the largest realistic case.
-2. Round 1: write 3 structure briefs, as in the repo. Start 3 `designer` calls in parallel, with `kind: ui-variant`, `where: hub`, and outputs `r1-a.html`, `r1-b.html`, `r1-c.html`. Run the variant joiner script on the 3 files. It writes `r1.html`.
+2. Round 1: write 3 structure briefs, by step 1 of [Round 1](#round-1-spread-out). Start 3 `designer` calls in parallel, with `kind: ui-variant`, `where: hub`, and outputs `r1-a.html`, `r1-b.html`, `r1-c.html`. Run the variant joiner script on the 3 files. It writes `r1.html`.
 3. Show the absolute path of `r1.html`. Ask what to take from which variant.
 4. Round 2 and later: 1 `designer` call, output `r<n>.html`, with `previous` set to the last file and the developer's feedback, word for word.
 
 The loop ends when the developer names the winner. Write its file name into `final`. The ticket that builds this screen points to it.
-
-## Variants that teach something
-
-- Variants disagree about structure: layout, hierarchy, and primary action. Variants that differ only in color or copy answer nothing.
-- Each variant owns its layout. A shared header is fine. A shared layout makes the variants the same.
-- Variants only read. A variant that must change data calls a stub.

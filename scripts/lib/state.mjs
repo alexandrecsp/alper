@@ -8,9 +8,11 @@ import { readConfig, readProfiles, readLocalRepos, listSpecIds, hubPaths, specPa
 import { loadSpec, LIMITS, PHASES, msRepos } from "./plan.mjs";
 import { readReview, readFollowUps } from "./ops.mjs";
 import { sections, readDoc } from "./frontmatter.mjs";
-import { commitExists, commitMessage, commitChurn, isRepo } from "./git.mjs";
+import { commitExists, commitMessage, commitChurn, isRepo, head as gitHead } from "./git.mjs";
 import { readCostFile, budgetLimits } from "./cost.mjs";
 import { listHandoffs } from "./handoff.mjs";
+import { knowledgeState } from "./knowledge.mjs";
+import { brainstormStats } from "./brainstorm.mjs";
 
 const asList = v => (Array.isArray(v) ? v : []);
 
@@ -36,7 +38,7 @@ function newestMtime(dir) {
   return best;
 }
 
-const stamp = ms => {
+export const stamp = ms => {
   if (!ms) return "—";
   const d = new Date(ms), p = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
@@ -76,6 +78,29 @@ function protoLinks(sp) {
   return links;
 }
 
+// A section is empty when only template hints were in it: comments (sections() drops them)
+// or a table with a header and no rows.
+const emptySection = text => {
+  const lines = text.split("\n").filter(l => l.trim());
+  return !lines.length || (lines.length <= 2 && lines.every(l => /^\s*\|/.test(l)));
+};
+
+// The brainstorm record, for the dashboard's Brainstorm view. null when the spec has none.
+function readBrainstorm(hub, file) {
+  if (!fs.existsSync(file)) return null;
+  const { data, body } = readDoc(file);
+  const secs = sections(body).filter(x => x.title && !emptySection(x.text)).map(x => ({ id: "b-" + slug(x.title), title: x.title, md: x.text }));
+  return {
+    file: path.relative(hub, file).replace(/\\/g, "/"),
+    phase: data.phase || null,
+    started: data.started ? String(data.started) : null,
+    greenfield: typeof data.greenfield === "boolean" ? data.greenfield : null,
+    whatConfirmed: data.whatConfirmed === true,
+    sections: secs,
+    stats: brainstormStats(secs),
+  };
+}
+
 export function specState(spec) {
   if (spec.milestones.some(m => m.stopReason)) return "stopped";
   if (spec.milestones.length && spec.milestones.every(m => m.phase === "done")) return "done";
@@ -112,6 +137,7 @@ export function readState(hub, { git = true } = {}) {
           .map(x => ({ id: "s-" + slug(x.title || "intro"), title: x.title, md: x.title ? x.text : x.text.replace(/^# .*\n?/, "").trim() }))
           .filter(x => x.title || x.md)
         : null,
+      brainstorm: readBrainstorm(hub, sp.brainstorm),
       links: protoLinks(sp).map(l => ({ ...l, file: path.relative(hp.dashboard, l.file).replace(/\\/g, "/"), verdictFile: l.verdictFile && path.relative(hp.dashboard, l.verdictFile).replace(/\\/g, "/") })),
       milestones: s.milestones.map(m => ({
         id: m.id,
@@ -176,6 +202,8 @@ export function readState(hub, { git = true } = {}) {
     repos: Object.values(profiles).map(p => ({ name: p.name, path: local[p.name] || null, remote: p.remote, testMode: p.testMode })),
     handoffs: pendingHandoffs(hub, null),
     specs,
+    // The behavior that /alper:discover inferred from the code: the dashboard's Knowledge view.
+    knowledge: knowledgeState(hp.knowledge, { head: name => (canGit(name) ? gitHead(repoDir(name)) : null) }),
   };
 }
 

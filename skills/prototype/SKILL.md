@@ -67,15 +67,6 @@ Done when the developer names the winner, or picks **Settle**.
 
 Done when `verdict.md` names the verdict and `final`, and every decision has a place in the text.
 
-## Rules for both branches
-
-- **Throwaway.** No tests, no error handling beyond what makes it run, no abstractions. The point is to learn one thing fast.
-- **No persistence.** State lives in memory. Mutations go to a stub.
-- **Trivial to run.** One command, or one file to double-click.
-- **Show the state.** After each action or variant switch, the full relevant state is visible.
-- **Domain words.** Labels use the glossary's words, never code names.
-- **Never in main.** The prototype lives in the hub, or on a `prototype/` branch that never merges. The validated decision reaches the product only through the text and `builder`.
-
 ## The `verdict.md` record
 
 ```markdown

@@ -28,12 +28,14 @@ Ask, as one round:
 2. Where does the key go? Recommend `{key}: {subject}`. Other common forms: `{key} {subject}`, `[{key}] {subject}`.
 3. The ticket ceiling for one milestone. Recommend 6.
 
-Then: `alper hub-init --hub <hub> --product <name> --key-pattern '<regex>' --key-format '<format>' --ceiling <n>`.
+Then: `alper hub-init --hub <hub> --product <name> --key-pattern '<regex>' --key-format '<format>' --ceiling <n>`. It writes `alper.yaml`, `repos/`, `docs/adr/`, and `GLOSSARY.md`, and adds `.local/` to `.gitignore`. Test the regex on one sample key with `alper key-check <sample>`.
 
 Then the budget for brake 7, which stops a build that costs too much. Run `alper config-review`:
 
 - With a `suggestedBudget` (in a new hub, the default: $10 for each milestone, $50 for each spec), ask one question: set it (recommended), set other values, or no budget. Say that it is a starting point, not a measure of this product, and that Review mode adjusts it from measured cost later. Apply with `alper config-set budget.milestone.usd=<n> budget.spec.usd=<n>`.
-- With no `suggestedBudget`, skip the question, and say its `budgetNote` in one line. It writes `alper.yaml`, `repos/`, `docs/adr/`, `GLOSSARY.md`, and adds `.local/` to `.gitignore`. Test the regex on one sample key with `alper key-check <sample>`.
+- With no `suggestedBudget`, skip the question, and say its `budgetNote` in one line.
+
+Done when `alper config` shows the key rules and the ceiling, and a budget or the developer's "no budget".
 
 ## 3. Register each repo
 
@@ -51,13 +53,15 @@ Ask for the repos of the product: a name (`a-z`, `0-9`, `-`) and the remote URL 
 
 A greenfield repo (empty, or not created yet) gets a profile with the architecture the developer picks. Recommend the simplest style that fits, and record it as a cross-repo ADR.
 
+Done when each repo has a profile, and `alper checks <name>` passes for each one, or the developer accepted its state.
+
 ## 4. Commit the hub
 
 Show the files. Ask to commit them in the hub repo. When the hub has a `keyPattern`, also ask for the key of this commit, and check it with `alper key-check <value>`. Write the subject and the bullets with the `commit` skill, then:
 
 `alper hub-commit --subject "<subject>" --body "<bullets>" [--key <key>]`
 
-It stages the hub's versioned files, never `.local/`, and applies the hub's key rules. Never push.
+It stages the hub's versioned files, never `.local/`, and applies the hub's key rules. Never push. Done when the command prints the commit, or the developer said no.
 
 ## Review mode (a hub that exists)
 
@@ -78,7 +82,7 @@ Show what changed, and go to step 4 to commit the hub. Then go to step 5.
 
 ## 5. Local paths (every machine)
 
-For each profile in `repos/` with no entry in `.local/repos.yaml`: find the clone as in step 3.1, or ask for the path. Then `alper repo-path <name> <path>`.
+For each profile in `repos/` with no entry in `.local/repos.yaml`: find the clone as in step 3.1, or ask for the path. Then `alper repo-path <name> <path>`. Done when each profile in `repos/` has a local path in `alper config`.
 
 ## Done
 

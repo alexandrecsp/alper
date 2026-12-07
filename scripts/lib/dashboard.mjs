@@ -4,9 +4,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readState } from "./state.mjs";
+import { readState, stamp } from "./state.mjs";
 import { hubPaths } from "./hub.mjs";
 import { renderMarkdown, inline, esc } from "./markdown.mjs";
+import { parseRoundLine, isOpen } from "./brainstorm.mjs";
+export { parseRoundLine };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TEMPLATE = path.join(HERE, "..", "dashboard", "template.html");
@@ -72,17 +74,101 @@ export function findingParts(text, reason = null) {
   return { finding, reason: r ? inline(r) : "", source: f.source };
 }
 
+// The letters that open a reply ("B", "ACD", "**B** - reason"), when they all name options.
+// rest: the words after the letters.
+function pickLetters(value, letters) {
+  const m = String(value ?? "").match(/^\*{0,2}([A-Z]{1,8})\*{0,2}(?=$|[\s,.;:)–-])\s*[-–:,]?\s*([^]*)$/);
+  if (!m || !letters.size || ![...m[1]].every(c => letters.has(c))) return { picks: [], rest: String(value ?? "").trim() };
+  return { picks: [...new Set(m[1])], rest: m[2].trim() };
+}
+
+function questionHtml(q) {
+  const letters = new Set(q.options.map(o => o.letter));
+  const rec = pickLetters(q.recommended, letters);
+  const accepted = q.answer != null && /^(ok|recommended|rec)\b/i.test(q.answer.trim());
+  const ans = accepted ? { picks: rec.picks, rest: q.answer.trim().replace(/^(ok|recommended|rec)\b\s*[-–:,]?\s*/i, "") } : pickLetters(q.answer, letters);
+  const open = isOpen(q.answer);
+  const differs = !open && rec.picks.length > 0 && ans.picks.length > 0 && rec.picks.slice().sort().join("") !== ans.picks.slice().sort().join("");
+  const state = open ? "open" : differs ? "differs" : "answered";
+  const badge = { open: "Open", differs: "Not the recommendation", answered: "Answered" }[state];
+  const opts = q.options.map(o => {
+    const r = rec.picks.includes(o.letter), a = !open && ans.picks.includes(o.letter);
+    return `<li class="${r ? "bs-rec " : ""}${a ? "bs-pick" : ""}"><span class="bs-l">${o.letter}</span><span class="bs-ot">${inline(o.text)}</span>`
+      + `<span class="bs-marks">${a ? `<span class="bs-mk bs-pick">Answer</span>` : ""}${r ? `<span class="bs-mk bs-rec">Recommended</span>` : ""}</span></li>`;
+  }).join("");
+  // Text that the option list does not show already: free words, or a reply with no letters.
+  const recText = q.options.length ? rec.rest : (q.recommended || "");
+  const ansText = open ? "" : q.options.length ? ans.rest : q.answer;
+  const line = (label, html, cls = "") => html ? `<div class="bs-kv ${cls}"><span class="lb">${label}</span><span>${html}</span></div>` : "";
+  return `<div class="bs-q ${state}">
+    <div class="bs-qh"><span class="bs-n mono">Q${q.n}</span><b>${inline(q.title || "(no title)")}</b>${q.tags.map(t => `<span class="bs-tag">${esc(t)}</span>`).join("")}<span class="bs-st">${badge}</span></div>
+    ${opts ? `<ul class="bs-opts">${opts}</ul>` : ""}
+    ${line("Recommended", recText ? inline(recText) : "", "bs-rec")}
+    ${line("Answer", ansText ? inline(ansText) : "", "bs-pick")}
+    ${line("Prereq", q.prereq ? inline(q.prereq) : "")}
+    ${q.extra.length || q.notes.length ? `<div class="bs-notes md">${md([...q.extra, ...q.notes].join("\n\n"))}</div>` : ""}
+  </div>`;
+}
+
+// The Rounds section of the brainstorm record as question cards, one group per round.
+// Lines that are not questions stay markdown, in place. Returns { html, rounds, questions, open }.
+export function roundsHtml(text) {
+  const rounds = [];
+  let cur = null;
+  const round = title => { cur = { title, items: [] }; rounds.push(cur); };
+  for (const raw of String(text ?? "").replace(/\r\n?/g, "\n").split("\n")) {
+    const h = raw.match(/^#{2,5}\s+(.*?)\s*#*\s*$/);
+    if (h) { round(h[1]); continue; }
+    if (!cur) round(null);
+    const li = raw.match(/^[-*+]\s+(.*)$/);
+    const q = li && parseRoundLine(li[1]);
+    const last = cur.items[cur.items.length - 1];
+    if (q) cur.items.push({ q });
+    else if (/^\s+\S/.test(raw) && last && last.q) last.q.notes.push(raw.trim().replace(/^[-*+]\s+/, ""));
+    else if (last && !last.q) last.md += "\n" + raw;
+    else if (raw.trim()) cur.items.push({ md: raw });
+  }
+  let questions = 0, open = 0;
+  const html = rounds.filter(r => r.title || r.items.length).map(r => {
+    const qs = r.items.filter(x => x.q);
+    questions += qs.length; open += qs.filter(x => isOpen(x.q.answer)).length;
+    const phase = (r.title || "").match(/^(What|How)\b/i);
+    let cat = null;
+    const body = r.items.map(x => {
+      if (!x.q) return `<div class="md">${md(x.md)}</div>`;
+      const c = x.q.category && x.q.category !== cat ? `<div class="bs-cat">${esc(x.q.category)}</div>` : "";
+      if (x.q.category) cat = x.q.category;
+      return c + questionHtml(x.q);
+    }).join("");
+    return `<section class="bs-round">
+      ${r.title ? `<div class="bs-rh">${phase ? `<span class="bs-phase ${phase[1].toLowerCase()}">${esc(phase[1])}</span>` : ""}<span>${inline(phase ? r.title.slice(phase[0].length).replace(/^\s*·\s*/, "") : r.title)}</span><span class="n mono">${qs.length} ${qs.length === 1 ? "question" : "questions"}</span></div>` : ""}
+      ${body}
+    </section>`;
+  }).join("");
+  return { html, rounds: rounds.filter(r => r.title).length, questions, open };
+}
+
+// Markdown to HTML for one field. A renderer bug in one field shows that field as plain
+// text: it must not stop the whole dashboard from being written.
+function md(text) {
+  try { return renderMarkdown(text, { headOffset: 1 }); } catch { return `<pre class="code">${esc(text || "")}</pre>`; }
+}
+
 // Add rendered HTML next to each markdown field. Returns a new object.
 export function withHtml(state) {
   const s = structuredClone(state);
   for (const spec of s.specs) {
     spec.followUpsHtml = (spec.followUps || []).map(t => findingParts(t));
-    if (spec.doc) for (const sec of spec.doc) sec.html = renderMarkdown(sec.md, { headOffset: 1 });
+    if (spec.doc) for (const sec of spec.doc) sec.html = md(sec.md);
+    if (spec.brainstorm) {
+      const b = spec.brainstorm;
+      for (const sec of b.sections) sec.html = sec.title.toLowerCase() === "rounds" ? roundsHtml(sec.md).html : md(sec.md);
+    }
     for (const m of spec.milestones) {
-      for (const sec of m.sections) sec.html = renderMarkdown(sec.md, { headOffset: 1 });
+      for (const sec of m.sections) sec.html = md(sec.md);
       for (const r of m.review || []) r.html = findingParts(r.text, r.reason || "");
-      for (const f of m.acceptance.files) f.html = f.markdown ? renderMarkdown(f.text, { headOffset: 1 }) : `<pre class="code">${esc(f.text)}</pre>`;
-      for (const t of m.tickets) for (const sec of t.sections) sec.html = renderMarkdown(sec.md, { headOffset: 1 });
+      for (const f of m.acceptance.files) f.html = f.markdown ? md(f.text) : `<pre class="code">${esc(f.text)}</pre>`;
+      for (const t of m.tickets) for (const sec of t.sections) sec.html = md(sec.md);
     }
   }
   return s;
@@ -104,7 +190,7 @@ export function renderDashboard(hub, opts = {}) {
   const json = embedJson(withHtml(state));
   const html = tpl
     .replace("__ALPER_TITLE__", esc(state.hub.name))
-    .replace("__ALPER_DASH_VERSION__", esc(version))
+    .replaceAll("__ALPER_DASH_VERSION__", esc(version))
     .replace("/*__ALPER_STATE__*/null", () => json);
   const dir = hubPaths(hub).dashboard;
   fs.mkdirSync(dir, { recursive: true });
@@ -117,4 +203,15 @@ export function renderDashboard(hub, opts = {}) {
   const mm = path.join(dir, "mermaid.min.js");
   if (fs.existsSync(MERMAID) && (!fs.existsSync(mm) || fs.statSync(mm).size !== fs.statSync(MERMAID).size)) fs.copyFileSync(MERMAID, mm);
   return { file: out, version, was, state };
+}
+
+// A redraw failed: the open page keeps old state. Replace state.js with a stale mark, so
+// the page says so on its next refresh. index.html stays as it is. The next redraw that
+// works writes full state again, and that clears the mark.
+export function markStale(hub, error) {
+  const dir = hubPaths(hub).dashboard;
+  if (!fs.existsSync(path.join(dir, "index.html"))) return null;
+  const mark = { at: stamp(Date.now()), error: String(error && error.message || error).slice(0, 300) };
+  fs.writeFileSync(path.join(dir, STATE_JS), `window.__alperStale && window.__alperStale(${embedJson(mark)});\n`);
+  return mark;
 }

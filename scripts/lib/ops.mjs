@@ -4,9 +4,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { readDoc, updateDoc, writeDoc } from "./frontmatter.mjs";
+import { readDoc, updateDoc, writeDoc, updateBody, setChecks, setSection } from "./frontmatter.mjs";
 import { milestonePaths, ticketPath, specPaths } from "./hub.mjs";
-import { PHASES, TICKET_STATUS, LIMITS, loadMilestone } from "./plan.mjs";
+import { PHASES, TICKET_STATUS, LIMITS, loadMilestone, testPlanErrors, cell as planCell } from "./plan.mjs";
 
 export class OpError extends Error {}
 
@@ -29,7 +29,44 @@ export function setTicket(hub, specId, msId, tId, patch) {
   const file = ticketPath(hub, specId, msId, tId);
   need(file, "ticket");
   if (patch.status && !TICKET_STATUS.includes(patch.status)) throw new OpError(`status must be one of ${TICKET_STATUS.join(", ")}`);
-  return updateDoc(file, patch);
+  const next = updateDoc(file, patch);
+  if (patch.status === "todo") uncheckCriteria(file);
+  return next;
+}
+
+// A [x] means: a commit that passed the gate proves this criterion. A ticket that goes
+// back to todo has no such commit, so each mark goes back to [ ].
+export function uncheckCriteria(file) {
+  updateBody(file, b => setChecks(b, "Acceptance criteria", () => false));
+}
+
+// After the gate passed and the commit exists: mark each criterion that a Test plan row
+// proves, or each criterion when the ticket needs no Test plan.
+export function markProven(file, numbers = null) {
+  const set = numbers && new Set(numbers);
+  updateBody(file, b => setChecks(b, "Acceptance criteria", (i, was) => (set ? set.has(i + 1) : true) || was));
+}
+
+const PLAN_HEAD = "| Criterion | Clause | Seam | Test | Assertion |\n|---|---|---|---|---|";
+export const PLAN_NOTE = "<!-- Written by alper plan: one row for each clause of each acceptance criterion. Do not edit by hand. -->";
+
+// The builder's Test plan, as rows: [{ criterion, clause, seam, test, assertion }].
+// Checks every row and the coverage of every criterion before it writes. Replaces the whole table.
+export function writeTestPlan(hub, specId, msId, tId, rows) {
+  const ms = loadMilestone(hub, specId, msId);
+  const t = ms.tickets.find(x => x.id === tId);
+  if (!t) throw new OpError(`no ticket ${tId} in ${msId}`);
+  if (t.status === "done") throw new OpError(`${tId} is done; its Test plan is final`);
+  if (!Array.isArray(rows)) throw new OpError("the Test plan must be a JSON array of rows: [{ criterion, clause, seam, test, assertion }]");
+  const clean = rows.map(r => ({
+    criterion: typeof r?.criterion === "string" && /^\d+$/.test(r.criterion.trim()) ? Number(r.criterion) : r?.criterion,
+    clause: String(r?.clause ?? "").trim(), seam: String(r?.seam ?? "").trim(), test: String(r?.test ?? "").trim(), assertion: String(r?.assertion ?? "").trim(),
+  }));
+  const errors = testPlanErrors(t, clean, "criterion");
+  if (errors.length) return { ok: false, ticket: tId, errors };
+  const table = clean.map(r => `| ${r.criterion} | ${planCell(r.clause)} | ${planCell(r.seam)} | ${planCell(r.test)} | ${planCell(r.assertion)} |`).join("\n");
+  updateBody(t.file, b => setSection(b, "Test plan", `${PLAN_NOTE}\n\n${PLAN_HEAD}\n${table}`, "Context"));
+  return { ok: true, ticket: tId, rows: clean.length, criteria: t.criteria.length };
 }
 
 // Brake 2: count one failed check run. Returns { attempts, brake }.
@@ -121,6 +158,7 @@ export function unblockTicket(hub, specId, msId, tId, { reason, force = false } 
     const { stopSpec, ...rest } = d;
     return { ...rest, status: "todo", stopReason: null, attempts: brake === 2 ? 0 : d.attempts, unblocks: [...(Array.isArray(d.unblocks) ? d.unblocks : []), entry(brake, t.stopReason, reason)] };
   });
+  uncheckCriteria(t.file);
   // The milestone stop that names this ticket ends with it.
   const clearedStop = !!(ms.stopReason && ms.stopReason.ticket === tId);
   if (clearedStop) setMilestone(hub, specId, msId, { stopReason: null });
@@ -249,6 +287,46 @@ export function addFollowUp(hub, specId, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (!fs.existsSync(file)) fs.writeFileSync(file, `# Follow-ups · ${specId}\n\nFindings that the judge deferred. The judge never makes tickets from them.\n\n`);
   fs.appendFileSync(file, `- ${text.replace(/\n/g, " ")}\n`);
+}
+
+// ------------------------------------------------- decided for you (read only)
+
+// The choices the build made without the developer, from the files that hold them: each
+// judge verdict with its reason (review.md), and each acceptance check the tester picked
+// (check.md). The developer reads this list to revert any of them. A builder decides
+// nothing that the spec lacks (brake 4), so it adds no entry.
+const VERDICT_ORDER = { reject: 0, defer: 1, fix: 2 };
+export function decided(hub, specId, msIds) {
+  const items = [];
+  for (const m of msIds) {
+    const p = milestonePaths(hub, specId, m);
+    const rows = readReview(p.review).filter(r => r.verdict).sort((a, b) => VERDICT_ORDER[a.verdict] - VERDICT_ORDER[b.verdict]);
+    for (const r of rows) items.push({ milestone: m, kind: r.verdict, ref: r.id, text: r.text, reason: r.reason, fix: r.fix });
+    const check = path.join(p.acceptance, "check.md");
+    if (fs.existsSync(check)) {
+      const c = readDoc(check).data;
+      items.push({ milestone: m, kind: "acceptance", ref: c.kind, text: c.kind === "e2e" ? `${c.repo}: ${c.command}` : c.kind === "script" ? c.command : "no automatic check", reason: c.reason || "" });
+    }
+  }
+  return items;
+}
+
+const DECIDED_LINE = {
+  reject: i => `${i.ref} rejected: ${i.text} — ${i.reason}`,
+  defer: i => `${i.ref} deferred to follow-ups.md: ${i.text} — ${i.reason}`,
+  fix: i => `${i.ref} fixed${i.fix ? ` in ${i.fix.slice(0, 7)}` : ""}: ${i.text} — ${i.reason}`,
+  acceptance: i => i.ref === "unverified" ? `acceptance check: none, the milestone is unverified — ${i.reason}` : `acceptance check: ${i.ref}, ${i.text}`,
+};
+
+export function decidedText(items) {
+  if (!items.length) return "Decided for you: nothing.";
+  const lines = ["Decided for you:"];
+  let cur = null;
+  for (const i of items) {
+    if (i.milestone !== cur) { cur = i.milestone; lines.push(`${cur}:`); }
+    lines.push(`- ${DECIDED_LINE[i.kind](i)}`);
+  }
+  return lines.join("\n");
 }
 
 // Spec stage (main thread): brainstorm -> spec -> approved.

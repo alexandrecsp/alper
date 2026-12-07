@@ -30,6 +30,14 @@ export function alper(hub, ...args) {
   return { code, out: out.trim(), err: err.trim(), json };
 }
 
+// Run the CLI in-process with an input, as an agent pipes it on stdin (here through --input FILE).
+export function alperIn(hub, input, ...args) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alper-in-"));
+  const file = path.join(dir, "input");
+  fs.writeFileSync(file, typeof input === "string" ? input : JSON.stringify(input));
+  try { return alper(hub, ...args, "--input", file); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
 function makeRepo(root, name) {
   const dir = path.join(root, name);
   fs.mkdirSync(dir, { recursive: true });
@@ -75,11 +83,24 @@ Customers save a card once and pick it later.
 
 ## Diagrams
 
-### Repo map
+### Journey
 
 \`\`\`mermaid
 flowchart LR
-  web --> api
+  pay["Checkout"] --> save["Save the card"]:::new
+\`\`\`
+
+### Module map
+
+\`\`\`mermaid
+flowchart LR
+  subgraph web
+    page["Checkout page"]:::changed
+  end
+  subgraph api
+    cards["Card store"]:::new
+  end
+  page --> cards
 \`\`\`
 
 ## User Stories
@@ -110,15 +131,14 @@ export function makeSpec(fx, { key = "FUNC-1234", ticketsM1 } = {}) {
   const specFile = path.join(fx.hub, ".local", "specs", id, "spec.md");
   fs.writeFileSync(specFile, `---\nid: ${id}\ntitle: Customers pay with a saved card\nkey: ${key}\nstage: spec\nbases: { api: main, web: main }\n---\n${SPEC_BODY}`);
   const ms = (m, title) => {
-    alper(fx.hub, "new-milestone", id, m, "--title", title);
-    const f = path.join(fx.hub, ".local", "specs", id, "milestones", m, "milestone.md");
-    fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace("## Goal\n", `## Goal\n\n${title} works end to end.\n`).replace("## Acceptance check\n", "## Acceptance check\n\nA script calls the api and loads the web page.\n"));
+    const r = alperIn(fx.hub, `## Goal\n\n${title} works end to end.\n\n${SHAPE}\n\n## Acceptance check\n\nA script calls the api and loads the web page.\n`, "new-milestone", id, m, "--title", title);
+    if (r.code !== 0) throw new Error(r.out || r.err);
   };
   const tk = (m, t, repo, title, blockedBy = "") => {
     const args = ["new-ticket", id, m, t, "--repo", repo, "--title", title, "--seam", "HTTP"];
     if (blockedBy) args.push("--blocked-by", blockedBy);
-    const r = alper(fx.hub, ...args);
-    if (r.code !== 0) throw new Error(r.err);
+    const r = alperIn(fx.hub, TICKET_BODY(title), ...args);
+    if (r.code !== 0) throw new Error(r.out || r.err);
     planTicket(fx, id, m, t);
   };
   ms("M001", "Customers save a card");
@@ -129,11 +149,18 @@ export function makeSpec(fx, { key = "FUNC-1234", ticketsM1 } = {}) {
   return id;
 }
 
-// Fill a ticket's test plan with one row, as builder does before its first test.
+// A milestone's Shape and a ticket's Tracer bullet, as the architect draws them.
+export const SHAPE = "## Shape\n\n```mermaid\nflowchart LR\n  page --> cards\n```";
+export const TRACER = "## Tracer bullet\n\n```mermaid\nflowchart LR\n  call[\"Request\"] --> out[\"Response\"]:::seam\n```";
+
+// A ticket body as the architect writes it, with one criterion.
+export const TICKET_BODY = title => `## What to build\n\n${title}.\n\n${TRACER}\n\n## Test seam\n\nHTTP.\n\n## Acceptance criteria\n\n- [ ] ${title}\n\n## Context\n\nThe spec.\n`;
+
+// Write a ticket's Test plan with one row, as builder does before its first test.
 export function planTicket(fx, id, m, t, clause = "the behavior works") {
-  const f = path.join(fx.hub, ".local", "specs", id, "milestones", m, "tickets", `${t}.md`);
-  const text = fs.readFileSync(f, "utf8").replace("|---|---|---|---|\n", `|---|---|---|---|\n| ${clause} | HTTP | ${t} works | returns 200 |\n`);
-  fs.writeFileSync(f, text);
+  const r = alperIn(fx.hub, [{ criterion: 1, clause, seam: "HTTP", test: `${t} works`, assertion: "returns 200" }], "plan", id, m, t);
+  if (r.code !== 0) throw new Error(r.out || r.err);
+  return r;
 }
 
 // Make a change in a repo and stage it.

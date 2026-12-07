@@ -14,9 +14,9 @@ import { dashboardVersion } from "../scripts/lib/dashboard.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
 
-const COMMANDS = ["setup", "brainstorm", "prototype", "spec", "build", "status", "dashboard", "hub-sanitization", "handoff", "pr"];
+const COMMANDS = ["setup", "brainstorm", "prototype", "spec", "build", "status", "dashboard", "hub-sanitization", "handoff", "discover", "pr"];
 const INTERNAL = ["commit", "tdd", "patterns", "review", "judge-rules", "writing-for-agents"];
-const AGENTS = ["explorer", "architect", "builder", "tester", "spec-reviewer", "standards-reviewer", "judge", "designer"];
+const AGENTS = ["explorer", "architect", "builder", "tester", "spec-reviewer", "standards-reviewer", "judge", "designer", "discoverer"];
 
 test("manifests parse", () => {
   const p = JSON.parse(read(".claude-plugin/plugin.json"));
@@ -93,4 +93,51 @@ test("dashboard: a template change comes with a version bump", () => {
     assert.ok(a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2]))), `The dashboard version went from ${rec.version} to ${version}. It must go up.`);
     assert.fail(`The dashboard version is now ${version}. ${update}`);
   }
+});
+
+// Every .md file of every skill.
+const skillFiles = () => [...COMMANDS, ...INTERNAL].flatMap(s =>
+  fs.readdirSync(path.join(ROOT, "skills", s)).filter(f => f.endsWith(".md")).map(f => `skills/${s}/${f}`));
+
+// The field names of an agent's brief table: the backticked names in the first column.
+const briefFields = agent => {
+  const text = read(`agents/${agent}.md`);
+  const table = text.slice(text.indexOf("## The brief"), text.indexOf("\n## ", text.indexOf("## The brief") + 5));
+  const fields = new Set();
+  for (const row of table.split("\n").filter(l => l.startsWith("| `")))
+    for (const m of row.split("|")[1].matchAll(/`([^`]+)`/g)) fields.add(m[1]);
+  return fields;
+};
+
+test("each brief field that a skill passes is in the agent's brief table", () => {
+  const bad = [];
+  for (const f of skillFiles()) {
+    for (const para of read(f).split(/\n\s*\n/)) {
+      const agents = [...para.matchAll(/[Ss]tart (?:one |1 |\d+ )?`([a-z-]+)`/g)].map(m => m[1]).filter(a => AGENTS.includes(a));
+      if (new Set(agents).size !== 1) continue;
+      const fields = briefFields(agents[0]);
+      const at = para.search(/[Bb]rief(?: for each| holds the same fields)?:/);
+      if (at < 0) continue;
+      let rest = para.slice(at);
+      while (/\([^()]*\)/.test(rest)) rest = rest.replace(/\([^()]*\)/g, "");
+      rest = rest.split(/\.\s|\n\s*\d+\.\s/)[0];
+      for (const m of rest.matchAll(/`([a-z][A-Za-z]*)(?::[^`]*)?`/g))
+        if (!fields.has(m[1]) && !AGENTS.includes(m[1])) bad.push(`${f}: ${agents[0]} has no brief field "${m[1]}"`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("each numbered step of a skill ends on a check", () => {
+  const bad = [];
+  // writing-for-agents numbers its rules, not steps.
+  for (const f of skillFiles().filter(f => !f.includes("writing-for-agents"))) {
+    const parts = read(f).replace(/```[\s\S]*?```/g, "").split(/\n(?=## )/);
+    for (const p of parts) {
+      const head = p.split("\n")[0];
+      if (!/^## \d+\./.test(head)) continue;
+      if (!/Done when|Check:|The step ends when|ends when|Then go to|go to step/.test(p)) bad.push(`${f}: ${head}`);
+    }
+  }
+  assert.deepEqual(bad, []);
 });

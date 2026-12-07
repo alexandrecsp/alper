@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 export class GitError extends Error {}
 
 export function git(cwd, args, { allowFail = false, input } = {}) {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8", input, windowsHide: true });
+  const r = spawnSync("git", args, { cwd, encoding: "utf8", input, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   if (r.error) throw new GitError(`git ${args.join(" ")}: ${r.error.message}`);
   if (r.status !== 0 && !allowFail) throw new GitError(`git ${args.join(" ")} (in ${cwd}) failed:\n${(r.stderr || r.stdout).trim()}`);
   return { ok: r.status === 0, out: (r.stdout || "").trim(), err: (r.stderr || "").trim(), status: r.status };

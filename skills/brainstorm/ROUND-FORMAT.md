@@ -12,6 +12,8 @@ Every round that Alper asks the developer uses this layout: the brainstorm round
 6. **Tags.** Put a tag after a question's title when it applies:
    - `(What)` on a question in a "How" round that reopens a "What" decision.
    - `(Prototype)` on a question that came back unsettled, when one option is "build a prototype". That option is never the recommendation, so `ok` never starts a prototype.
+   - `(several)` on a question that takes more than one letter. Say so in the question.
+   - `(only if Q<n> = <letter>)` on a question that counts only for one answer of an earlier question in the round.
 7. **Last line.** End the round with the answer line from the template.
 
 Write each sentence in plain words. An instruction has 20 words or fewer. A description has 25 words or fewer. Use the glossary's word for each thing. Check each sentence before you send the round.
@@ -60,7 +62,8 @@ Reply with letters (`1B 3A`), `ok` to take every recommendation, or your own wor
 ## Reading the answers
 
 - `ok` accepts every recommendation in the round.
-- `1B 3A` picks those options. A question the reply does not name takes its recommendation. Name those questions in one line above the next round: `Took the recommendation for Q2, Q4.`
+- `1B 3A` picks those options. `2ACD` picks several options of a `(several)` question. A question the reply does not name takes its recommendation.
+- A question tagged `(only if ...)` gets no answer when its condition fails. Name those questions in one line above the next round: `Took the recommendation for Q2, Q4.`
 - Words in the reply answer the question they name. When a reply is not clear, ask the question again in the next round.
 
 Done when every question in the round has an answer, or is in the next round.

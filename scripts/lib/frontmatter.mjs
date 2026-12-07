@@ -53,6 +53,60 @@ export function section(body, title) {
   return s ? s.text : "";
 }
 
+// The "## " headings of a body, outside code fences: [{ title, line }].
+function headings(lines) {
+  const out = [];
+  let fence = false;
+  lines.forEach((line, i) => {
+    if (/^(```|~~~)/.test(line)) fence = !fence;
+    const h = !fence && line.match(/^## +(.*?)\s*$/);
+    if (h) out.push({ title: h[1], line: i });
+  });
+  return out;
+}
+
+// Replace the text of the "## <title>" section. With no such section, insert it before
+// the "## <before>" section, or else add it at the end.
+export function setSection(body, title, text, before = null) {
+  const lines = body.split("\n");
+  const hs = headings(lines);
+  const i = hs.findIndex(h => h.title.toLowerCase() === title.toLowerCase());
+  const block = [`## ${title}`, "", ...String(text).trim().split("\n"), ""];
+  if (i >= 0) {
+    const end = i + 1 < hs.length ? hs[i + 1].line : lines.length;
+    lines.splice(hs[i].line, end - hs[i].line, ...block);
+    return lines.join("\n").replace(/\n*$/, "\n");
+  }
+  const b = before ? hs.find(h => h.title.toLowerCase() === before.toLowerCase()) : null;
+  if (b) { lines.splice(b.line, 0, ...block); return lines.join("\n"); }
+  return body.replace(/\s*$/, "\n\n") + block.join("\n");
+}
+
+// Rewrite the "- [ ]" / "- [x]" lines of the "## <title>" section. fn(index, checked) returns
+// the new checked value. index counts only items with text (an HTML comment is not text).
+export function setChecks(body, title, fn) {
+  const lines = body.split("\n");
+  const hs = headings(lines);
+  const i = hs.findIndex(h => h.title.toLowerCase().startsWith(title.toLowerCase()));
+  if (i < 0) return body;
+  const end = i + 1 < hs.length ? hs[i + 1].line : lines.length;
+  let n = 0;
+  for (let j = hs[i].line + 1; j < end; j++) {
+    const m = lines[j].match(/^(\s*[-*]\s+\[)( |x|X)(\]\s+)(.*)$/);
+    if (!m || !m[4].replace(/<!--[\s\S]*?-->/g, "").trim()) continue;
+    lines[j] = m[1] + (fn(n++, m[2] !== " ") ? "x" : " ") + m[3] + m[4];
+  }
+  return lines.join("\n");
+}
+
+// Change the body and keep the frontmatter.
+export function updateBody(file, fn) {
+  const { data, body } = readDoc(file);
+  const next = fn(body);
+  if (next !== body) writeDoc(file, data, next);
+  return next;
+}
+
 // Replace the text between <!-- alper:NAME --> and <!-- /alper:NAME -->, or add the block at the end.
 export function replaceBlock(body, name, content) {
   const open = `<!-- alper:${name} -->`, close = `<!-- /alper:${name} -->`;

@@ -7,7 +7,10 @@ import { modelFor } from "../scripts/lib/model.mjs";
 import { checkSlug } from "../scripts/lib/hub.mjs";
 import { renderMarkdown } from "../scripts/lib/markdown.mjs";
 import { normalizeProfile } from "../scripts/lib/hub.mjs";
-import { parseFinding, findingParts } from "../scripts/lib/dashboard.mjs";
+import { parseFinding, findingParts, markStale, parseRoundLine, roundsHtml } from "../scripts/lib/dashboard.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 // ------------------------------------------------------------------ yaml
 
@@ -155,6 +158,27 @@ test("markdown: escapes HTML, renders tables, tasks, mermaid", () => {
   assert.ok(!renderMarkdown("[x](javascript:alert(1))").includes("javascript:"));
 });
 
+test("markdown: an indented plain line under a list item continues the item and does not throw", () => {
+  const h = renderMarkdown("5. Put it in Desconectada:\n   `node x.mjs on`\n6. Next");
+  assert.match(h, /<ol class="plain"><li>Put it in Desconectada: <code>node x.mjs on<\/code><\/li><li>Next<\/li><\/ol>/);
+  const n = renderMarkdown("- a\n  more text\n  - nested\n- b");
+  assert.match(n, /<li>a more text<ul class="plain"><li>nested<\/li><\/ul><\/li><li>b<\/li>/);
+});
+
+test("dashboard: a failed redraw writes a stale mark to state.js and leaves index.html as it was", () => {
+  const hub = fs.mkdtempSync(path.join(os.tmpdir(), "alper-stale-"));
+  assert.equal(markStale(hub, new Error("x")), null, "no page yet: nothing to mark");
+  const dir = path.join(hub, ".local", "dashboard");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "index.html"), "PAGE");
+  const mark = markStale(hub, new Error("Cannot read </script> 'match'"));
+  assert.match(mark.at, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+  const js = fs.readFileSync(path.join(dir, "state.js"), "utf8");
+  assert.match(js, /^window\.__alperStale && window\.__alperStale\(\{"at":"[^"]+","error":"Cannot read \\u003c\/script> 'match'"\}\);\n$/);
+  assert.equal(fs.readFileSync(path.join(dir, "index.html"), "utf8"), "PAGE");
+  fs.rmSync(hub, { recursive: true, force: true });
+});
+
 test("finding: a deferred standards finding splits into label, body, evidence, source, and reason", () => {
   const t = "possible Duplicated Code: the list `{ id, name }` is copied in two use-cases (evidence: mono:apps/api/a.ts:15,18; mono:apps/api/b.ts:18-24) (M001 · F4: True smell, but the pick is a Prisma select.)";
   const f = parseFinding(t);
@@ -196,4 +220,37 @@ test("finding: text with no known shape renders as inline markdown, and HTML sta
   const h = p.finding + p.reason;
   assert.ok(!/<script>|<b>\.ts|<i>no/.test(h), h);
   assert.match(h, /&lt;script&gt;/);
+});
+
+// ------------------------------------------------------------------ brainstorm rounds
+
+test("dashboard: a brainstorm record line splits into its parts", () => {
+  const q = parseRoundLine("Q2 [Scope] Which cards show (several) (What) · Options: A Visa only; B Visa and Master; C All · Recommended: B · Answer: AC - also Amex · Prereq: 1.Q1");
+  assert.deepEqual([q.n, q.category, q.title, q.tags], [2, "Scope", "Which cards show", ["several", "What"]]);
+  assert.deepEqual(q.options, [{ letter: "A", text: "Visa only" }, { letter: "B", text: "Visa and Master" }, { letter: "C", text: "All" }]);
+  assert.deepEqual([q.recommended, q.answer, q.prereq], ["B", "AC - also Amex", "1.Q1"]);
+  assert.equal(parseRoundLine("Q1 Title · Prereq: none").prereq, null, "a prereq of none is no prereq");
+  assert.equal(parseRoundLine("Took the recommendation for Q2."), null, "a line that is not a question is null");
+});
+
+test("dashboard: the rounds section becomes question cards, and other lines stay markdown", () => {
+  const r = roundsHtml(`### What · Round 1
+- Q1 [Users] Who pays · Options: A Guests; B Members · Recommended: B · Answer: B
+- Q2 [Users] Who refunds · Options: A Staff; B Bot · Recommended: A · Answer: B
+  The bot handles small refunds.
+- Q3 [Data] Card storage · Options: A Token; B Raw · Recommended: A · Answer:
+
+Took the recommendation for Q1.
+
+### How · Round 1
+- Q1 [Contracts] Event or call · Recommended: event, it decouples the repos · Answer: ok`);
+  assert.deepEqual([r.rounds, r.questions, r.open], [2, 4, 1]);
+  assert.equal((r.html.match(/class="bs-q answered"/g) || []).length, 2, "Q1 and How Q1 take the recommendation");
+  assert.match(r.html, /class="bs-q differs"[^]*Who refunds/, "an answer apart from the recommendation is marked");
+  assert.match(r.html, /class="bs-q open"[^]*Card storage/, "an empty answer is open");
+  assert.match(r.html, /bs-notes[^]*The bot handles small refunds/, "an indented line is a note on its question");
+  assert.match(r.html, /<p>Took the recommendation for Q1\.<\/p>/, "a plain line stays markdown");
+  assert.equal((r.html.match(/class="bs-cat"/g) || []).length, 3, "a category label shows where the category changes");
+  assert.match(r.html, /bs-phase what[^]*bs-phase how/);
+  assert.ok(!roundsHtml("- Q1 <script>x</script> · Answer: A").html.includes("<script>"), "text is escaped");
 });

@@ -14,7 +14,7 @@ Use it in brainstorm's "How" phase, before you ask a question about a module's i
 
    For a contract, first send `explorer` (`task: facts`) one question for each consumer repo: "List each place this repo calls <the interface>, with `repo:path:line`, what it sends, and which fields, order, and errors of the reply it depends on." What each consumer depends on is a constraint. Done when the developer has the paragraph, with each consumer's dependencies in it.
 
-2. **Start the architects.** Start one `architect` with `task: design` for each constraint below that applies, all in one message (model from `alper model architect`). Each brief holds the same fields: `framing` (the paragraph from step 1), `brainstorm`, `profiles`, `repos`, the paths of the code around the seam, its own `constraint`, and `others` (the other constraints, so that it stays clear of them).
+2. **Start the architects.** Start one `architect` with `task: design` for each constraint below that applies, all in one message (model from `alper model architect`). Each brief holds the same fields: `task: design`, `cli`, `hub`, `spec`, `framing` (the paragraph from step 1), `brainstorm`, `profiles`, `repos`, `seamFiles` (the paths of the code around the seam), its own `constraint`, and `others` (the other constraints, so that it stays clear of them).
    - **A. Small:** one to three entry points, each one doing as much as it can.
    - **B. Flexible:** serve many use cases, and leave room to extend.
    - **C. Common caller:** make the most common call trivial.

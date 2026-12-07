@@ -25,7 +25,7 @@ When the shape of an interface or a contract is still open in "How", brainstorm 
 
 ## How to pick
 
-1. **List what to weigh.** List each module that the spec builds or changes, and each cross-repo contract that it adds or changes. Done when each module and each arrow between repos in the repo map is on the list.
+1. **List what to weigh.** List each module that the spec builds or changes, and each cross-repo contract that it adds or changes. Done when each module and each arrow between repo subgraphs in the module map is on the list.
 2. **Read what is there.** For each item, read the repo's architecture in its profile and the code around the item. Write down the pattern in play for the same problem, or "none in play".
 3. **Ask what varies today.** When nothing varies, the pick is `none`.
 4. **Match the catalog.** When something varies, find the entry whose "Use when" matches. Then read its "Skip when". For a contract, read the catalog's **Across repos** section.

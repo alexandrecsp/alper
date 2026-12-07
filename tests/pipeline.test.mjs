@@ -4,11 +4,11 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { makeProduct, makeSpec, alper, change, git, CLI } from "./fixture.mjs";
+import { makeProduct, makeSpec, alper, alperIn, change, git, CLI, TICKET_BODY, SHAPE } from "./fixture.mjs";
 import { spawnSync } from "node:child_process";
 import { readState, statusText, counts } from "../scripts/lib/state.mjs";
 import { extractState } from "../scripts/lib/dashboard.mjs";
-import { loadSpec, frontier } from "../scripts/lib/plan.mjs";
+import { loadSpec, loadMilestone, frontier } from "../scripts/lib/plan.mjs";
 import { readDoc } from "../scripts/lib/frontmatter.mjs";
 import { encodeProject } from "../scripts/lib/providers/claude-code.mjs";
 
@@ -211,6 +211,42 @@ describe("spec and breakdown", () => {
       assert.ok(f.waiting.some(w => w.id === "T006" && w.waitingOn.includes("T001")));
     } finally { fx.cleanup(); }
   });
+
+  test("frontier: maxParallelTracks caps the tickets in progress across repos", () => {
+    const fx = makeProduct();
+    try {
+      const id = makeSpec(fx, { ticketsM1: [["T001", "api", "A1"], ["T005", "web", "W5"]] });
+      assert.equal(ok(alper(fx.hub, "config")).json.config.maxParallelTracks, 3, "hub-init writes the default");
+      let f = frontier(loadSpec(fx.hub, id), "M001", { cap: 1 });
+      assert.deepEqual(f.ready.map(x => x.id), ["T001"]);
+      assert.ok(f.waiting.some(w => w.id === "T005" && w.waitingOn.includes("cap 1 reached")));
+      fs.writeFileSync(ticketFile(fx, id, "M001", "T001"), fs.readFileSync(ticketFile(fx, id, "M001", "T001"), "utf8").replace("status: todo", "status: in-progress"));
+      f = frontier(loadSpec(fx.hub, id), "M001", { cap: 1 });
+      assert.deepEqual(f.ready, [], "the running ticket holds the one slot");
+      assert.equal(f.stuck, false);
+      ok(alper(fx.hub, "config-set", "maxParallelTracks=2"));
+      const r = ok(alper(fx.hub, "frontier", id, "M001")).json;
+      assert.equal(r.cap, 2);
+      assert.deepEqual(r.ready.map(x => x.id), ["T005"]);
+      assert.equal(alper(fx.hub, "config-set", "maxParallelTracks=0").code, 2);
+      assert.throws(() => frontier(loadSpec(fx.hub, id), "M001", { cap: "x" }), /whole number/);
+    } finally { fx.cleanup(); }
+  });
+
+  test("commit --key: a fix outside a spec passes the same gate and key rules", () => {
+    const fx = makeProduct();
+    try {
+      change(fx.api, "fix.txt", "fix");
+      assert.equal(alper(fx.hub, "commit", "--repo", "api", "--subject", "Payment API keeps the cents").code, 2, "no --spec and no --key");
+      assert.match(alper(fx.hub, "commit", "--key", "BAD", "--repo", "api", "--subject", "Payment API keeps the cents").out, /BAD/);
+      assert.equal(alper(fx.hub, "commit", "--key", "FUNC-9", "--repo", "api", "--subject", "Payment API keeps the cents", "--ticket", "M001/T001").code, 1, "a ticket needs a spec");
+      fs.writeFileSync(path.join(fx.api, "FAIL"), "x");
+      assert.equal(alper(fx.hub, "commit", "--key", "FUNC-9", "--repo", "api", "--subject", "Payment API keeps the cents").code, 1, "the checks still gate it");
+      fs.rmSync(path.join(fx.api, "FAIL"));
+      const r = ok(alper(fx.hub, "commit", "--key", "FUNC-9", "--repo", "api", "--subject", "Payment API keeps the cents")).json;
+      assert.equal(r.message.split(/\r?\n/)[0], "FUNC-9: Payment API keeps the cents");
+    } finally { fx.cleanup(); }
+  });
 });
 
 describe("build", () => {
@@ -338,20 +374,89 @@ describe("brakes", () => {
       ok(alper(fx.hub, "start", id, "M001", "T001"));
       const file = ticketFile(fx, id, "M001", "T001");
       const planned = fs.readFileSync(file, "utf8");
-      fs.writeFileSync(file, planned.replace(/^\| the behavior works.*\n/m, ""));
+      fs.writeFileSync(file, planned.replace(/^\| 1 \| the behavior works.*\n/m, ""));
       change(fx.api, "a.txt", "a");
       const commit = () => alper(fx.hub, "commit", "--spec", id, "--repo", "api", "--subject", "Payment API stores a card token", "--ticket", "M001/T001");
       let r = commit();
       assert.equal(r.code, 1);
       assert.equal(r.json.stage, "test-plan");
-      assert.match(r.json.errors[0], /no test plan rows/);
+      assert.match(r.json.errors[0], /no test plan rows; write them with alper plan/);
+      // A table written by hand in the old shape (no Criterion column) goes back to alper plan.
+      fs.writeFileSync(file, planned.replace(/\| Criterion \| Clause[^\n]*\n\|[-|]+\|\n\| 1 \| /, "| Clause | Seam | Test | Assertion |\n|---|---|---|---|\n| "));
+      r = commit();
+      assert.equal(r.json.stage, "test-plan");
+      assert.match(r.json.errors[0], /no Criterion column; write it again with alper plan/);
       fs.writeFileSync(file, planned.replace("| T001 works | returns 200 |", "| T001 works |  |"));
       r = commit();
       assert.equal(r.json.stage, "test-plan");
-      assert.match(r.json.errors[0], /lack a test or an assertion/);
+      assert.match(r.json.errors.join("\n"), /assertion is empty/);
       assert.equal(ticket(fx, id, "M001", "T001").attempts, 0);
       fs.writeFileSync(file, planned);
       ok(commit());
+    } finally { fx.cleanup(); }
+  });
+
+  test("alper plan checks every row and the coverage of every criterion, escapes pipes, and replaces the table", () => {
+    const { fx, id } = approved();
+    try {
+      const file = ticketFile(fx, id, "M001", "T001");
+      fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/(- \[ \] Payment API stores a card token\n)/, "$1- [ ] The token is never logged\n"));
+      const plan = rows => alperIn(fx.hub, rows, "plan", id, "M001", "T001");
+      const row = (criterion, extra = {}) => ({ criterion, clause: `clause ${criterion}`, seam: "HTTP", test: `test ${criterion}`, assertion: "returns 200", ...extra });
+      let r = plan([row(1)]);
+      assert.equal(r.code, 1);
+      assert.match(r.json.errors.join("\n"), /no row proves criterion 2 \("The token is never logged"\)/);
+      r = plan([row(1), row(3)]);
+      assert.match(r.json.errors.join("\n"), /criterion must be a number from 1 to 2/);
+      r = plan([row(1), row(2, { test: " " })]);
+      assert.match(r.json.errors.join("\n"), /row 2 \("clause 2"\): test is empty/);
+      r = alperIn(fx.hub, "not json", "plan", id, "M001", "T001");
+      assert.match(r.json.errors[0], /stdin is not JSON/);
+      const before = fs.readFileSync(file, "utf8");
+      assert.match(before, /\| 1 \| the behavior works \|/, "a refused plan writes nothing");
+      ok(plan([row(1, { assertion: "conexao is 'conectada' | 'desconectada'" }), row("2", { clause: "two\nlines" })]));
+      const t = loadMilestone(fx.hub, id, "M001").tickets.find(x => x.id === "T001");
+      assert.equal(t.planFormat, "criterion");
+      assert.deepEqual(t.testPlan.map(x => [x.criterion, x.clause, x.assertion]), [[1, "clause 1", "conexao is 'conectada' | 'desconectada'"], [2, "two lines", "returns 200"]]);
+      const text = fs.readFileSync(file, "utf8");
+      assert.ok(!text.includes("the behavior works"), "the old rows are gone");
+      assert.match(text, /'conectada' \\\| 'desconectada'/);
+      assert.ok(text.indexOf("## Test plan") < text.indexOf("## Context"));
+    } finally { fx.cleanup(); }
+  });
+
+  test("only a commit that passed the gate marks the criteria, and a move back to todo clears them", () => {
+    const { fx, id } = approved();
+    try {
+      const crit = t => loadMilestone(fx.hub, id, "M001").tickets.find(x => x.id === t).criteria.map(c => c[1]);
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      ok(alper(fx.hub, "start", id, "M001", "T001"));
+      fs.writeFileSync(path.join(fx.api, "FAIL"), "");
+      change(fx.api, "a.txt", "a");
+      const commit = () => alper(fx.hub, "commit", "--spec", id, "--repo", "api", "--subject", "Payment API stores a card token", "--ticket", "M001/T001");
+      assert.equal(commit().json.stage, "checks");
+      assert.deepEqual(crit("T001"), [0], "a failed gate marks nothing");
+      fs.rmSync(path.join(fx.api, "FAIL"));
+      ok(commit());
+      assert.deepEqual(crit("T001"), [1]);
+
+      // A builder stopped after it marked by hand (an older builder): resume and unblock clear the marks.
+      ok(alper(fx.hub, "start", id, "M001", "T002"));
+      const f2 = ticketFile(fx, id, "M001", "T002");
+      const mark = () => fs.writeFileSync(f2, fs.readFileSync(f2, "utf8").replace("- [ ] Checkout", "- [x] Checkout"));
+      mark();
+      assert.deepEqual(crit("T002"), [1]);
+      ok(alper(fx.hub, "resume", id));
+      assert.equal(ticket(fx, id, "M001", "T002").status, "todo");
+      assert.deepEqual(crit("T002"), [0], "resume clears the marks");
+      ok(alper(fx.hub, "start", id, "M001", "T002"));
+      mark();
+      ok(alper(fx.hub, "block", id, "M001", "T002", "4", "No rule for expired cards"));
+      fs.appendFileSync(path.join(fx.hub, ".local", "specs", id, "spec.md"), "\n- Expired cards are refused.\n");
+      ok(alper(fx.hub, "unblock", id, "T002", "--reason", "added the rule"));
+      assert.deepEqual(crit("T002"), [0], "unblock clears the marks");
+      assert.deepEqual(crit("T001"), [1], "a done ticket keeps its marks");
     } finally { fx.cleanup(); }
   });
 
@@ -665,6 +770,24 @@ describe("status and dashboard", () => {
     } finally { fx.cleanup(); }
   });
 
+  test("dashboard shows the brainstorm record, with empty template sections left out", () => {
+    const { fx, id } = approved();
+    try {
+      const file = path.join(fx.hub, ".local", "specs", id, "brainstorm.md");
+      const rec = fs.readFileSync(file, "utf8")
+        .replace("greenfield: null", "greenfield: false")
+        .replace("## Rounds\n", "## Rounds\n\n### What · Round 1\n- Q1 [Scope] Saved cards only · Options: A Yes; B No · Recommended: A · Answer: A\n")
+        .replace("## Open questions\n", "## Open questions\n\n- Who owns refunds?\n");
+      fs.writeFileSync(file, rec);
+      const b = extractState(fs.readFileSync(JSON.parse(ok(alper(fx.hub, "dashboard")).out).file, "utf8")).specs[0].brainstorm;
+      assert.deepEqual([b.phase, b.greenfield, b.whatConfirmed], ["what", false, false]);
+      assert.deepEqual(b.sections.map(s => s.title), ["Rounds", "Open questions"], "sections with only template hints are left out");
+      assert.deepEqual(b.stats, { rounds: 1, questions: 1, openAnswers: 0, openQuestions: 1 });
+      assert.match(b.sections[0].html, /class="bs-q answered"/);
+      assert.equal(readState(fx.hub).specs[0].brainstorm.sections.length, 2, "status reads the same record");
+    } finally { fx.cleanup(); }
+  });
+
   test("dashboard gets the last measured cost and the budget", () => {
     const { fx, id } = approved();
     try {
@@ -690,6 +813,180 @@ describe("status and dashboard", () => {
     const fx = makeProduct();
     try {
       assert.match(ok(alper(fx.hub, "status")).out, /No specs/);
+      ok(alper(fx.hub, "dashboard"));
+    } finally { fx.cleanup(); }
+  });
+});
+
+describe("structured writes", () => {
+  test("new-ticket and new-milestone take their body on stdin, check its shape, and write nothing on a refusal", () => {
+    const fx = makeProduct();
+    try {
+      const id = makeSpec(fx);
+      const t9 = ticketFile(fx, id, "M002", "T009");
+      const nt = body => alperIn(fx.hub, body, "new-ticket", id, "M002", "T009", "--repo", "api", "--title", "Payment API refunds a charge", "--stdin");
+      const refused = (body, re) => { const r = nt(body); assert.equal(r.code, 1); assert.match(r.json.errors[0], re); assert.ok(!fs.existsSync(t9)); };
+      refused("## What to build\n\nRefunds.\n\n## Test seam\n\nHTTP.\n", /missing or empty: "## Tracer bullet", "## Acceptance criteria"/);
+      refused(TICKET_BODY("Refunds").replace(":::seam", ""), /"## Tracer bullet" marks no node "seam"/);
+      refused(TICKET_BODY("Refunds").replace("flowchart LR", "sequenceDiagram"), /"## Tracer bullet" is a mermaid sequenceDiagram; it must be a flowchart or graph/);
+      refused(TICKET_BODY("Refunds").replace(/```mermaid[\s\S]*?```/, "A request returns a response."), /"## Tracer bullet" needs a mermaid flowchart or graph/);
+      refused(TICKET_BODY("Refunds") + "\n## Notes\n\nx\n", /unknown section "## Notes"/);
+      refused(TICKET_BODY("Refunds").replace("- [ ]", "- [x]"), /only alper commit marks a criterion/);
+      refused(TICKET_BODY("Refunds").replace("- [ ] Refunds", "Refunds work."), /needs at least one "- \[ \] <observable behavior>" line/);
+      refused(TICKET_BODY("Refunds") + "\n## Test plan\n\n| a |\n", /unknown section "## Test plan"/);
+      ok(nt(TICKET_BODY("Refunds")));
+      const t = loadMilestone(fx.hub, id, "M002").tickets.find(x => x.id === "T009");
+      assert.deepEqual(t.criteria, [["Refunds", 0]]);
+      assert.deepEqual(readDoc(t9).body.match(/^## .*$/gm), ["## What to build", "## Tracer bullet", "## Test seam", "## Acceptance criteria", "## Test plan", "## Context"]);
+      assert.match(readDoc(t9).body, /\| Criterion \| Clause \| Seam \| Test \| Assertion \|/);
+
+      const nm = body => alperIn(fx.hub, body, "new-milestone", id, "M003", "--title", "Refunds work", "--stdin");
+      assert.match(nm("## Goal\n\nRefunds work.\n").json.errors[0], /missing or empty: "## Shape", "## Acceptance check"/);
+      assert.match(nm("## Goal\n\nRefunds work.\n\n## Shape\n\nThe api only.\n\n## Acceptance check\n\nA refund call returns 200.\n").json.errors[0], /"## Shape" needs a mermaid flowchart/);
+      assert.ok(!fs.existsSync(msFile(fx, id, "M003")));
+      ok(nm(`## Goal\n\nRefunds work.\n\n${SHAPE}\n\n## Acceptance check\n\nA refund call returns 200.\n`));
+      assert.match(readDoc(msFile(fx, id, "M003")).body, /## Goal\n\nRefunds work\.\n\n## Shape\n\n```mermaid[\s\S]*<!-- alper:graph -->/);
+    } finally { fx.cleanup(); }
+  });
+
+  test("validate checks the diagram slots: Journey, Module map with a subgraph for each repo, Shape, Tracer bullet", () => {
+    const fx = makeProduct();
+    try {
+      const id = makeSpec(fx);
+      const specFile = path.join(fx.hub, ".local", "specs", id, "spec.md");
+      const orig = fs.readFileSync(specFile, "utf8");
+      const errs = () => alper(fx.hub, "validate", id).json.errors;
+      assert.deepEqual(errs(), []);
+      fs.writeFileSync(specFile, orig.replace(/### Journey[\s\S]*?(?=### Module map)/, "### Journey\n\nNone: no user-facing path.\n\n"));
+      assert.deepEqual(errs(), [], "a None line stands in for the journey");
+      fs.writeFileSync(specFile, orig.replace(/### Journey[\s\S]*?(?=### Module map)/, "### Journey\n\nThe customer saves a card.\n\n"));
+      assert.ok(errs().some(e => /"### Journey" needs a mermaid/.test(e)));
+      fs.writeFileSync(specFile, orig.replace("  subgraph web\n", "  subgraph front\n"));
+      assert.ok(errs().some(e => /each touched repo needs its own subgraph; missing: web/.test(e)));
+      fs.writeFileSync(specFile, orig.replace(/## Diagrams[\s\S]*?(?=## User Stories)/, ""));
+      assert.ok(errs().some(e => /no "## Diagrams" section/.test(e)));
+      fs.writeFileSync(specFile, orig);
+      const tf = ticketFile(fx, id, "M001", "T001");
+      fs.writeFileSync(tf, fs.readFileSync(tf, "utf8").replace(":::seam", ""));
+      assert.ok(errs().some(e => /T001 "## Tracer bullet" marks no node "seam"/.test(e)));
+      const mf = msFile(fx, id, "M002");
+      fs.writeFileSync(mf, fs.readFileSync(mf, "utf8").replace(/## Shape[\s\S]*?(?=## Acceptance check)/, ""));
+      assert.ok(errs().some(e => /M002 "## Shape" needs a mermaid/.test(e)));
+    } finally { fx.cleanup(); }
+  });
+
+  test("amend: start freezes each milestone past pending; check refuses a change to it; approval ends the amend", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      const s = ok(alper(fx.hub, "amend", id, "start")).json;
+      assert.deepEqual(s.frozen.map(m => m.id), ["M001"]);
+      assert.deepEqual(s.open, [{ id: "M002", tickets: ["T003", "T004"] }]);
+      assert.equal(s.nextTicket, "T005");
+      assert.equal(s.nextMilestone, "M003");
+      assert.equal(loadSpec(fx.hub, id).stage, "spec", "no build runs during the amend");
+      const again = ok(alper(fx.hub, "amend", id, "start")).json;
+      assert.equal(again.resumed, true, "a stopped amend resumes");
+      assert.deepEqual(again.frozen, s.frozen);
+      const check = () => alper(fx.hub, "amend", id, "check");
+
+      const t1 = ticketFile(fx, id, "M001", "T001");
+      const orig = fs.readFileSync(t1, "utf8");
+      fs.writeFileSync(t1, orig.replace("Payment API stores a card token.", "Payment API stores two tokens."));
+      assert.ok(check().json.errors.some(e => /T001\.md is frozen .* and changed/.test(e)));
+      assert.equal(alper(fx.hub, "stage", id, "approved").code, 1, "approval runs the amend check");
+      fs.writeFileSync(t1, orig);
+
+      const nt = (m, t) => alperIn(fx.hub, TICKET_BODY("Payment API refunds a charge"), "new-ticket", id, m, t, "--repo", "api", "--title", "Payment API refunds a charge", "--stdin");
+      ok(nt("M001", "T005"));
+      assert.ok(check().json.errors.some(e => /M001\/T005: M001 is frozen/.test(e)));
+      fs.rmSync(ticketFile(fx, id, "M001", "T005"));
+      ok(nt("M002", "T000"));
+      assert.ok(check().json.errors.some(e => /T000 is new, so its ID must be T005 or above/.test(e)));
+      fs.rmSync(ticketFile(fx, id, "M002", "T000"));
+
+      assert.match(alper(fx.hub, "amend", id, "drop", "M001/T002").json.errors[0], /M001 is frozen/);
+      const d = ok(alper(fx.hub, "amend", id, "drop", "M002/T003")).json;
+      assert.deepEqual(d.unblocked, ["T004"], "T004 no longer waits on the dropped T003");
+      assert.deepEqual(ticket(fx, id, "M002", "T004").blockedBy, []);
+      ok(nt("M002", "T005"));
+      assert.equal(check().json.ok, true, check().out);
+      ok(alper(fx.hub, "stage", id, "approved"));
+      assert.equal(loadSpec(fx.hub, id).stage, "approved");
+      assert.match(alper(fx.hub, "amend", id, "check").json.errors[0], /not being amended/);
+    } finally { fx.cleanup(); }
+  });
+
+  test("decided lists the judge's verdicts and the tester's checks, from the files", () => {
+    const fx = makeProduct();
+    try {
+      const id = makeSpec(fx);
+      assert.equal(ok(alper(fx.hub, "decided", id)).out.trim(), "Decided for you: nothing.");
+      ok(alper(fx.hub, "review", id, "M001", "add", "spec", "Saved card list shows expired cards"));
+      ok(alper(fx.hub, "review", id, "M001", "add", "standards", "Token is a raw string"));
+      ok(alper(fx.hub, "review", id, "M001", "add", "spec", "Checkout page adds a nickname field"));
+      ok(alper(fx.hub, "review", id, "M001", "verdict", "F1", "fix", "The spec says expired cards are hidden"));
+      ok(alper(fx.hub, "review", id, "M001", "verdict", "F2", "defer", "One caller today"));
+      ok(alper(fx.hub, "review", id, "M001", "verdict", "F3", "reject", "The spec asks for no nickname"));
+      ok(alperIn(fx.hub, "## What it proves\n\nThe card is saved.\n", "acceptance", id, "M001", "write", "kind=unverified", "reason=no test env for the web"));
+      ok(alperIn(fx.hub, "## What it proves\n\nThe saved card pays.\n\n## How to run\n\nnode check.js\n", "acceptance", id, "M002", "write", "kind=script", "command=node check.js"));
+      const text = ok(alper(fx.hub, "decided", id)).out;
+      assert.equal(text.trim(), [
+        "Decided for you:",
+        "M001:",
+        "- F3 rejected: Checkout page adds a nickname field — The spec asks for no nickname",
+        "- F2 deferred to follow-ups.md: Token is a raw string — One caller today",
+        "- F1 fixed: Saved card list shows expired cards — The spec says expired cards are hidden",
+        "- acceptance check: none, the milestone is unverified — no test env for the web",
+        "M002:",
+        "- acceptance check: script, node check.js",
+      ].join("\n"));
+      assert.deepEqual(ok(alper(fx.hub, "decided", id, "M002", "--json")).json.map(i => i.kind), ["acceptance"]);
+    } finally { fx.cleanup(); }
+  });
+
+  test("validate refuses a ticket with no acceptance criteria", () => {
+    const fx = makeProduct();
+    try {
+      const id = makeSpec(fx);
+      const f = ticketFile(fx, id, "M001", "T001");
+      fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace("- [ ] Payment API stores a card token\n", ""));
+      const r = alper(fx.hub, "validate", id);
+      assert.equal(r.code, 1);
+      assert.ok(r.json.errors.some(e => /T001 has no acceptance criteria/.test(e)), r.out);
+    } finally { fx.cleanup(); }
+  });
+
+  test("acceptance write checks the fields and the prose; acceptance result writes Last run with the evidence as is", () => {
+    const fx = makeProduct();
+    try {
+      const id = makeSpec(fx);
+      const dir = path.join(fx.hub, ".local", "specs", id, "milestones", "M001", "acceptance");
+      const check = path.join(dir, "check.md");
+      const prose = "## What it proves\n\nA saved card pays.\n\n## How to run\n\n5. Put it in Desconectada:\n   `node x.mjs on`\n";
+      const write = (input, ...f) => alperIn(fx.hub, input, "acceptance", id, "M001", "write", ...f);
+      assert.match(write(prose, "kind=e2e", "command=npm run e2e").json.errors[0], /kind e2e needs repo and command/);
+      assert.match(write(prose, "kind=e2e", "repo=nope", "command=x").json.errors[0], /repo "nope" has no profile/);
+      assert.match(write(prose, "kind=smoke").json.errors[0], /kind must be one of e2e, script, unverified/);
+      assert.match(write(prose, "kind=script", "command=node run.mjs", "file=run.mjs").json.errors[0], /unknown field file/);
+      assert.match(write("## What it proves\n\nx\n", "kind=script", "command=node run.mjs").json.errors[0], /missing or empty: "## How to run"/);
+      assert.match(write(prose + "\n## Last run\n\npass\n", "kind=script", "command=node run.mjs").json.errors[0], /unknown section "## Last run"/);
+      assert.ok(!fs.existsSync(check), "a refused check writes nothing");
+      assert.match(alperIn(fx.hub, "", "acceptance", id, "M001", "result", "pass").json.errors[0], /no check.md/);
+
+      ok(write(prose, "kind=script", "command=node run.mjs"));
+      assert.deepEqual(readDoc(check).data, { kind: "script", repo: null, command: "node run.mjs", reason: null });
+      assert.match(readDoc(check).body, /## Last run\n\nNot run yet\./);
+      assert.match(alperIn(fx.hub, "", "acceptance", id, "M001", "result", "fail").json.errors[0], /a fail needs its evidence/);
+      const evidence = "$ node run.mjs\nexpected 200, got 500\n```\n- [x] not a list";
+      ok(alperIn(fx.hub, evidence, "acceptance", id, "M001", "result", "fail"));
+      const body = readDoc(check).body;
+      assert.match(body, /## Last run\n\n- Date: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d\n- Result: fail\n\n````text\n\$ node run\.mjs\nexpected 200, got 500\n```\n- \[x\] not a list\n````/);
+      ok(write(prose.replace("A saved card pays.", "A saved card pays once."), "kind=script", "command=node run.mjs"));
+      assert.match(readDoc(check).body, /pays once\.[\s\S]*- Result: fail/, "a rewrite keeps the Last run");
+      ok(alperIn(fx.hub, "", "acceptance", id, "M001", "result", "pass"));
+      assert.match(readDoc(check).body, /- Result: pass\n*$/);
       ok(alper(fx.hub, "dashboard"));
     } finally { fx.cleanup(); }
   });

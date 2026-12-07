@@ -86,8 +86,12 @@ function renderList(lines) {
   const task = items.some(it => /^\[( |x|X)\]\s/.test(it.text));
   const lis = items.map(it => {
     const t = it.text.match(/^\[( |x|X)\]\s+(.*)$/);
-    const sub = it.sub.length ? renderList(it.sub.filter(s => /^\s*([-*+]|\d+[.)])\s+/.test(s)).length ? it.sub : []) : "";
-    const extra = it.sub.length && !sub ? " " + inline(it.sub.map(s => s.trim()).join(" ")) : "";
+    // Indented lines under an item: plain lines before the first nested item continue the
+    // item's text; the nested list starts at that first nested item.
+    const first = it.sub.findIndex(s => /^\s*([-*+]|\d+[.)])\s+/.test(s));
+    const lead = first < 0 ? it.sub : it.sub.slice(0, first);
+    const sub = first < 0 ? "" : renderList(it.sub.slice(first));
+    const extra = lead.length ? " " + inline(lead.map(s => s.trim()).join(" ")) : "";
     if (t) return `<li class="${t[1] !== " " ? "ok" : ""}">${inline(t[2])}${extra}${sub}</li>`;
     return `<li>${inline(it.text)}${extra}${sub}</li>`;
   }).join("");

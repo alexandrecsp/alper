@@ -28,7 +28,7 @@ Run the repo's full test command before you commit. The CLI runs the full check 
 
 ## When TDD does not fit
 
-- **Test setup ticket** (`kind: test-setup`): install and configure the repo's test runner, add the test command to the repo, and write one passing smoke test. Give the new test command in the `TEST COMMAND` line of your return block. The orchestrator records it in the repo profile, and the CLI refuses the repo's other tickets until it does.
+- **Test setup ticket** (`kind: test-setup`): install and configure the repo's test runner, add the test command to the repo, and write one passing smoke test. Give the new test command in the `TEST COMMAND` line of your return block.
 - **`no-tests` repo:** skip tests. The types and lint checks still gate the commit.
 - **Pure config or docs:** no test, when no behavior changes. Say so in the commit body.
 

@@ -124,7 +124,7 @@ flowchart TB
 ### Spec and breakdown
 
 19. As a developer, I want Alper to write the spec from the brainstorm without new questions, so that the spec matches what I decided.
-20. As a developer, I want the spec to include a repo map and a sequence diagram for each cross-repo flow, so that I see the multi-repo impact at a glance.
+20. As a developer, I want the spec to include the user journey, a module map, and a sequence diagram for each cross-repo flow, so that I see the multi-repo impact at a glance. Each milestone draws its shape, and each ticket its tracer bullet.
 21. As a developer, I want Alper to detect each touched repo's default branch and let me confirm the base branch for this spec, so that mixed `main`/`master`/`develop` repos work.
 22. As a developer, I want Alper to ask for one commit key value for the spec, and refuse a value that does not match the hub's key pattern, so that bad keys never reach a commit.
 23. As a developer, I want the spec cut into milestones that each work end to end across repos, so that integration is proven early and often.
@@ -199,6 +199,16 @@ flowchart TB
 67b. As a developer, I want each handoff to keep verified facts apart from assumptions, and the next session to check the assumptions first, so that a belief does not become a false premise.
 67c. As a developer, I want `/alper:status` to list pending handoffs until a session consumes them, so that a side task is not lost.
 
+### Knowledge
+
+67d. As an expert, I want the business rules of one product flow inferred from the code and written as BDD (Given/When/Then), so that I can read and check how the product behaves without reading code.
+67e. As an expert, I want each rule to show the code it comes from, and rules that look like a bug flagged with the harm they cause, so that I find wrong rules before a customer does.
+67f. As an expert, I want to confirm a rule, mark it wrong with my reason, or add a note, and see it on the page, so that the team keeps one record of what the product must do.
+67g. As an expert, I want a new rule checked against the other rules and the code, so that I know before a spec whether it breaks a rule and whether the code already does it.
+67h. As a developer, I want the knowledge in the same dashboard as the pipeline, behind a switch, so that I do not open a second page.
+67i. As a developer who does not know the product's flows, I want `/alper:discover` with no flow to list them as a catalog ranked by risk, so that I know where to start without reading the whole codebase.
+67j. As an expert, I want the flows that nobody discovered yet shown in grey next to the discovered ones, and a discovered flow marked stale when its code moved on, so that I see how much of the product the knowledge covers and how much I can trust.
+
 ### Pull request
 
 67k. As a developer, I want `/alper:pr` to write the body of a PR from any branch to any other branch, with or without a hub, so that every PR I open has the same shape.
@@ -217,7 +227,7 @@ flowchart TB
 ### Hub
 
 - The hub is a git repo for one product.
-- **Versioned:** the hub config, one repo profile for each repo, the product glossary, and cross-repo ADRs.
+- **Versioned:** the hub config, one repo profile for each repo, the product glossary, cross-repo ADRs, and the knowledge (`knowledge/<feature>.feature`, see Knowledge).
 - **Ignored (`.local/`):** specs, milestones, tickets, acceptance checks, follow-ups, archived specs, and the local path of each repo.
 - The hub config and the repo profiles are YAML.
 - The hub config holds the commit key rules for all repos:
@@ -320,22 +330,27 @@ Each spec also holds:
 - An ID: `<NNN>-<slug>`. Brainstorm takes it when it starts. `NNN` is the next free 3-digit number in the hub. `slug` is lowercase `a-z`, `0-9`, and `-`, 12 characters or fewer, with no `-` at the start or end.
 - One commit key value for the full spec, validated against the hub's `keyPattern`.
 - For each touched repo: the base branch (detected, then confirmed).
-- Required diagrams: one repo map, and one sequence diagram for each flow that crosses repos.
+- Required diagrams (`skills/spec/DIAGRAMS.md`): the user's journey (or `None: <reason>`), one module map with a subgraph for each touched repo, and one sequence diagram for each flow that crosses repos. Each milestone has a Shape, and each ticket a Tracer bullet with its seam marked. The CLI checks each slot's diagram type, the subgraphs, and the seam mark; the model draws them.
 - Optional diagrams: a state diagram for an entity with a lifecycle, and an ER diagram for schema changes.
 - A link to each prototype's `verdict.md`.
+
+**Amend.** `/alper:spec <spec> --amend` changes an approved spec, also while it builds. `alper amend <spec> start` freezes each milestone past `pending` with its tickets (a fingerprint of each file in `amend.json`), moves the spec back to stage `spec` so no build runs, and prints the next free IDs. `alper amend <spec> drop` deletes an open milestone or ticket and its `blockedBy` edges. `alper amend <spec> check` runs `validate`, and refuses a changed or deleted frozen file, a new ticket in a frozen milestone, and a new ID below the next free one. `alper stage <spec> approved` runs the check again and ends the amend. A change that contradicts frozen work goes into a new ticket that changes the built code.
 
 ### Milestones and tickets
 
 - A milestone is a tracer bullet across repos. It has a hard ceiling of tickets, set in the hub config (default 6). There is no minimum.
 - A ticket belongs to exactly one repo, fits one fresh context window, and makes exactly one commit.
 - Tickets declare blocking edges. Edges can cross repos. Provider tickets (the repo that exposes a contract) block consumer tickets.
-- Each ticket has a Test plan table: one row for each clause of each acceptance criterion (clause, seam, test, assertion). `builder` fills it before the first test. `alper commit` refuses a ticket with no rows, or with a row that has no test or assertion, and the refusal counts no attempt. `no-tests` repos and `test-setup` tickets skip it. `spec-reviewer` checks that each row's assertion proves its clause.
-- A **contract change** goes expand, migrate, contract (the spec skill's `CONTRACT-CHANGE.md`), because each repo merges and deploys on its own schedule. Before the breakdown, a consumer check reads each consumer repo's call sites on its base branch, and gives each one a verdict: works, breaks, or unknown. The spec pins the new shape. The expand ticket in the provider blocks one migrate ticket for each consumer that breaks. The step that removes the old shape goes to a follow-up by default, because the provider's spec branch would ship it together with the expand. The final report gives the merge and deploy order.
+- Each ticket has a Test plan table: one row for each clause of each acceptance criterion (criterion number, clause, seam, test, assertion). `builder` writes it before the first test with `alper plan`, as JSON on stdin. The CLI refuses an empty clause, test, or assertion, and a criterion with no row, and then writes nothing. It escapes pipes in cells. `alper commit` checks the plan again; a refusal counts no attempt. `no-tests` repos and `test-setup` tickets skip it. `spec-reviewer` checks that each row's assertion proves its clause.
+- A criterion's `[x]` means that a commit which passed the gate proves it. Only `alper commit` sets it, after the gate passes: for each criterion that a Test plan row covers, or for each criterion when the ticket skips the plan. Each move of a ticket back to `todo` (resume, unblock) clears every mark, because that ticket has no such commit.
+- **Agents send prose, the CLI writes state.** Each part of a hub file that carries state goes through the CLI: frontmatter fields, the Test plan table, the `[x]` marks, the acceptance check's fields and Last run. An agent sends prose as markdown on stdin (`new-milestone --stdin`, `new-ticket --stdin`, `acceptance write`). The CLI checks its sections, and that the dashboard can render it, before it writes. Prose stays free text: a script cannot check it, so it gains nothing from fields.
+- A **contract change** goes expand, migrate, contract (the spec skill's `CONTRACT-CHANGE.md`), because each repo merges and deploys on its own schedule. Before the breakdown, a consumer check reads each consumer repo's call sites on its base branch, and gives each one a result: works, breaks, or unknown. The spec pins the new shape. The expand ticket in the provider blocks one migrate ticket for each consumer that breaks. The step that removes the old shape goes to a follow-up by default, because the provider's spec branch would ship it together with the expand. The final report gives the merge and deploy order.
 - Each milestone defines an acceptance check. `tester` picks the first option that works:
   1. An existing e2e test in a repo.
   2. A script that `tester` writes (HTTP calls, CLI calls, a smoke run).
   3. No automatic check is possible: the milestone is marked `unverified`, and the final report shows it.
-- `tester` writes the check from the spec and the milestone, not from the code. It starts at the milestone start, in parallel with the first builders.
+- `tester` writes `check.md` with `alper acceptance write` (the fields `kind`, `repo`, `command`, `reason`, and the sections What it proves and How to run on stdin), and each result with `alper acceptance result` (the evidence on stdin, kept as is in a code block).
+- `tester` writes the check from the spec and the milestone, not from the code. It starts at the milestone start, in parallel with the first builders. While it writes, it reads a product repo only at the spec branch, through git (`ls-tree`, `grep`, `show`): the repo folders hold the builders' new code. It never reads them in write mode.
 - The acceptance script spans repos, so it lives in the hub (`.local/`), not in a code repo. This keeps the rule "one ticket, one repo, one commit" true.
 - A ticket that builds a prototyped screen or state model links to the prototype's `verdict.md` as a context pointer. `builder` reads the winning variant and builds it again with TDD and the repo's real components. It never merges the prototype branch or copies its code.
 - Alper generates a mermaid ticket graph for each milestone from the ticket files.
@@ -347,11 +362,11 @@ All state lives in files in the hub's `.local/` folder, and in git. There is no 
 
 | File | Fields | Written by |
 |---|---|---|
-| Ticket file | `status`, `attempts` (failed check runs, for brake 2), `commit` (SHA), `stash` (name, if resume stashed work), `stopReason`, `stopSpec` (a fingerprint of `spec.md` at a brake 4 or 5 stop), `unblocks` (date, brake, old reason, developer's reason) | That ticket's `builder` only. The orchestrator writes `stash` and the status reset during resume, when no builder runs. The developer writes `unblocks` and the reset, through `alper unblock`. |
-| Milestone file | `phase`, `phases` (each phase change and its time, for cost), `judgeRounds` (for brake 3), `acceptanceFixRounds` (for brake 6), `verified` (`yes` or `unverified`), `squash` (SHA for each repo), `stopReason` (brake number, text, spec fingerprint), `budgetExtra` and `unblocks` (through `alper unblock`) | Orchestrator only, except `alper unblock` (developer) |
+| Ticket file | `status`, `attempts` (failed check runs, for brake 2), `commit` (SHA), `stash` (name, if resume stashed work), `stopReason`, `stopSpec` (a fingerprint of `spec.md` at a brake 4 or 5 stop), `unblocks` (date, brake, old reason, developer's reason); in the body, the Test plan table and the criteria marks | That ticket's `builder` only, through the CLI (`start`, `plan`, `commit`, `block`). The orchestrator writes `stash` and the status reset during resume, when no builder runs. The developer decides `unblocks` and the reset; the orchestrator runs `alper unblock` for them, after they pick an option. |
+| Milestone file | `phase`, `phases` (each phase change and its time, for cost), `judgeRounds` (for brake 3), `acceptanceFixRounds` (for brake 6), `verified` (`yes` or `unverified`), `squash` (SHA for each repo), `stopReason` (brake number, text, spec fingerprint), `budgetExtra` and `unblocks` (through `alper unblock`) | Orchestrator only, `alper unblock` only on the developer's pick |
 | `cost.json` | The spec's last measured cost | `alper cost`, `alper budget` |
 | Review file (`review.md`) | Each finding: ID, axis, text, verdict (`fix`, `defer`, `reject`), reason, fix commit (SHA, for `fix` verdicts) | Orchestrator only, from the reviewer and judge reports |
-| Acceptance folder | The acceptance check that `tester` writes | `tester` only |
+| Acceptance folder | `check.md` (through `alper acceptance`) and the check's scripts | `tester` only |
 | `follow-ups.md` | Deferred findings | Orchestrator only |
 | Prototype files (`prototypes/*/*.html`, and the variant files on a prototype branch) | Hub UI variants, state demos, repo UI variants and the switcher | `designer` only. The joiner script writes the joined hub variant page. |
 | `verdict.md`, `data.md` | The question, where the prototype lives, the round count, and the verdict; sample data facts for hub variants. The formats are in [skills/prototype/](skills/prototype/). | Main thread only |
@@ -360,7 +375,7 @@ Milestone `phase` values, in order: `pending`, `building`, `accepting`, `reviewi
 
 **Write rule:** each file has one writer. Parallel agents never write the same file. Subagents return results to the orchestrator, and the orchestrator writes the shared files.
 
-**Counters never reset on resume, and a stop stays until the developer clears it.** After they resolve the cause, the developer runs `alper unblock <spec> <T|M> --reason "<what changed>"`. It resets only the counter of the brake that fired (`attempts` for 2, `judgeRounds` for 3, `acceptanceFixRounds` for 6; for 7, `--budget` or `--minutes` raises that milestone's budget), and appends the reason to `unblocks`. The next builder reads `unblocks`. For brakes 4 and 5 it refuses while `spec.md` has its fingerprint from the stop (`--force` skips this check). Status shows how many times each ticket and milestone was unblocked.
+**Counters never reset on resume, and a stop stays until the developer clears it.** At a stop, `/alper:build` finds the cause, asks the developer one round of options, runs the picked option's commands, and then runs `alper unblock <spec> <T|M> --reason "<what changed>"` with the developer's reason. The developer types no shell command, and unblock never runs without their pick. It resets only the counter of the brake that fired (`attempts` for 2, `judgeRounds` for 3, `acceptanceFixRounds` for 6; for 7, `--budget` or `--minutes` raises that milestone's budget), and appends the reason to `unblocks`. The next builder reads `unblocks`. For brakes 4 and 5 it refuses while `spec.md` has its fingerprint from the stop (`--force` skips this check). Status shows how many times each ticket and milestone was unblocked.
 
 ### Branches
 
@@ -397,7 +412,7 @@ gitGraph
 - `/alper:build` runs without a human after the breakdown is approved.
 - Each call builds one milestone, then ends with the next step: `/clear`, then `/alper:build <spec>` again. The next milestone starts in a fresh context, and the files and git hold all the state. `--all` builds every milestone in one call, for a short spec.
 - The main thread is the orchestrator. It starts all agents. It never writes code.
-- Parallel across repos, sequential in one repo. No worktrees and no merge agent.
+- Parallel across repos, sequential in one repo. No worktrees and no merge agent. `maxParallelTracks` in `alper.yaml` (default 3) caps the builders that run at once; `alper frontier` applies it.
 - Each ticket: `builder` builds with TDD at the spec's seams, runs the repo's check commands, and commits through the `commit` skill.
 - The deterministic logic is in scripts that the skills call: key validation, commit message format check, milestone ceiling, frontier calculation, ticket graph generation, resume reconciliation, the model lookup, the state reader, and the dashboard renderer.
 
@@ -465,6 +480,8 @@ sequenceDiagram
     O->>O: Squash milestone into spec branch in each repo, delete milestone branches
 ```
 
+**Decided for you.** `alper decided <spec> [M]` reads `review.md` and `check.md`, and lists each choice the build made without the developer: each verdict with its reason, and each acceptance check (its kind, its command, or the reason it is unverified). The build shows it at each milestone end and in the final report. It only reads; the files stay the record.
+
 **Judge verdicts:**
 
 - **fix**: `builder` fixes it in this milestone.
@@ -527,7 +544,7 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 
 | Agent | Job | Writes code | Default model tier |
 |---|---|---|---|
-| `explorer` | Finds facts in repos, and the page that will host a UI prototype. Never changes a file. | No | Fast, low cost |
+| `explorer` | Finds facts in repos, the page that will host a UI prototype, and the entry points of one inventory area for the catalog. Never changes a file. | No | Strong general |
 | `architect` | Drafts "How" options, pattern picks, and the milestone and ticket breakdown | No | Strongest |
 | `builder` | Builds one ticket in one repo with TDD, runs checks, commits. Also applies judge fixes. | Yes | Strong general |
 | `tester` | Writes the milestone acceptance check from the spec, and runs it at milestone end. Never edits product code. | Only acceptance checks in the hub | Strong general |
@@ -535,14 +552,14 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 | `standards-reviewer` | Compares the milestone diff with the repo profile, pattern picks, security checklist, and smell baseline | No | Strong general |
 | `judge` | Gives each finding a verdict: fix, defer, or reject | No | Strongest |
 | `designer` | Writes one piece of a prototype from a brief: a UI variant, the variant switcher, or a state demo. Returns the files it wrote. Never talks to the developer. | Only prototype code: on a prototype branch, or in the hub | Strong general |
+| `discoverer` | Infers the business rules of one flow from the code, with suspects and findings for the developer. One for each flow, in parallel. | No: only its feature file in the hub's `knowledge/` | Strongest |
 
 - Each agent's default model is the `model` field of its file in the plugin's `agents/` folder. That field is fixed when the plugin installs.
 - The hub config's `models` map overrides the default. Each time the main thread starts an agent, a script gives it the model: the map entry, or nothing if the agent has no entry. The main thread passes that model in the call. With nothing, the agent uses its default.
 - An agent that always applies a skill preloads it with the `skills` field of its file: `builder` (tdd, commit, patterns), `architect` (patterns, writing-for-agents), `spec-reviewer` (review), `standards-reviewer` (review, patterns), and `judge` (judge-rules). Its brief does not repeat the skill's path.
-- The agents that judge subtle cases set `effort: high`: `architect`, `judge`, `spec-reviewer`, and `standards-reviewer`.
-- Only `builder` writes product code. `tester` writes only acceptance checks, and only in the hub. `designer` writes only prototype code, on a prototype branch or in the hub; that code never merges. `explorer` writes nothing.
-- `standards-reviewer` checks each trust boundary in the diff against the security checklist in the `review` skill: validation, injection, output encoding, access control, secrets, sensitive data, and unsafe defaults. A security finding names the outside source and the sink. The checklist is part of the standards axis, not a third axis, so the review stays at two agents. The judge leans to `fix` for a security finding with evidence.
-- `standards-reviewer` uses this smell baseline (Fowler, _Refactoring_, ch. 3). A documented repo standard always overrides it, and each smell is a judgement call, never a hard violation: Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man, Refused Bequest.
+- Five agents set `effort: medium`: `architect`, `judge`, `spec-reviewer`, `standards-reviewer`, and `discoverer`. The others take the session's effort.
+- Only `builder` writes product code. `tester` writes only acceptance checks, and only in the hub. `designer` writes only prototype code, on a prototype branch or in the hub; that code never merges. `discoverer` writes only its own feature file in the hub's `knowledge/`. `explorer` writes nothing.
+- `standards-reviewer` checks each trust boundary in the diff against the security checklist, and the diff against the smell baseline (Fowler, _Refactoring_, ch. 3). Both lists live in the `review` skill. The checklist is part of the standards axis, not a third axis, so the review stays at two agents. The judge leans to `fix` for a security finding with evidence.
 
 ### Secret scan
 
@@ -568,7 +585,7 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 - A handoff is one markdown file with frontmatter (`created`, `spec`, `from`, `phase`, `focus`, `consumed`) and the sections Goal, Verified, Assumed, Next step, Suggested skills, and optional Pointers.
 - It lives in `.local/`, never in a commit. A handoff about a spec goes in the spec folder, and prune archives it with the spec. A handoff about other work goes in `.local/handoffs/`.
 - `alper handoff write` refuses a missing section or a secret (the same rules as the commit scan), and then writes nothing. `list` shows pending handoffs; `consume` marks one as picked up.
-- Writing a handoff changes no build state. The build asks nothing, so it never offers a pickup; the brainstorm offers a pending handoff of its spec.
+- Writing a handoff changes no build state. The build asks nothing while it runs; at a stop, it reads a pending build handoff of its spec to find the cause, and consumes it after the unblock; the brainstorm offers a pending handoff of its spec.
 - The handoff points to specs, tickets, commits, and diffs. It never copies them.
 
 ### Pull request (`pr` skill)
@@ -579,6 +596,31 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 - `alper pr check` refuses a missing section, the wrong order, a door that is not one-way or two-way, an empty blast radius, and a secret (the same rules as the commit scan). A PR body is public on GitHub, so the scan runs before `gh`.
 - The skill writes only the file until the developer answers one question: open, open as a draft, update the open PR, or keep only the file. One yes covers the push of the head and `gh pr create`. It never force-pushes; a remote that is ahead or diverged stops it. When `gh` exits 0, the file is deleted. The build still never pushes or opens a PR: only the developer starts `/alper:pr`.
 
+### Knowledge (`discover` skill)
+
+- The knowledge is one Gherkin file for each feature in the hub's `knowledge/` folder, versioned, so the team shares it. The file format (Alper's tags and comments on top of Gherkin) is documented at the top of [scripts/lib/knowledge.mjs](scripts/lib/knowledge.mjs). English and Portuguese keywords parse.
+- The **expert** is the person who knows how the product must behave: a PO, an analyst, or a domain specialist. The knowledge has two readers, the expert and the developer.
+- The **rule** is the unit the expert decides on; a scenario is an example of its rule. Status is one tag: `@inferred` (the default), `@confirmed`, `@wrong`, or `@proposed`. `@suspect` is a flag on top of the status, and `# suspect:` says why.
+- A suspect sign stands unless the code base shows intent: a test that asserts the behavior, a comment, an ADR, or an expert note. A reason that the agent can imagine is not evidence; it goes in a `# note:` next to the `# suspect:` line. (From the second sample: a price that two paths read differently became a note, because a reason was imaginable.)
+- The file has two readers. `# note:` holds questions for the expert and the expert's words. `# dev:` holds code to fix that leaves the rule as it is: a guard that only the client applies, a screen that offers what the server refuses. The expert cannot decide it. The line names its reader, not its kind, so a new kind of finding has a place; the harm in its text says how serious it is. The dashboard and the discovery report show the two apart.
+- A finding in another flow's code goes to that flow's `leads` in `flows.yaml`, in the evidence format, so `knowledge check` keeps it true and that flow's discovery reads it.
+- Each evidence line names its **code unit** (`repo:path:line [Unit] note`), in the notation of its language (`Class#method`, `pkg.Type.Method`, `Module.fun/2`, `function`). The graph links rules by code unit, not by file, so that two rules meet only where they share logic.
+- The **catalog** (`knowledge/flows.yaml`) lists the product's flows with a risk (`high`, `medium`, `low`), the signals behind it, and up to 5 entry points with their code units. `explorer` (`task: catalog`) groups the entry points by the code's own domain names and counts the signals; the main thread cuts the flows and ranks them, and the developer corrects the cut. A flow's id is its feature's id. The catalog holds no rules: it is the map of what to discover next.
+- `alper knowledge inventory` cuts the repos into **areas** before the catalog explorers run, so no explorer reads a whole product. It uses only facts that hold in any stack: the files git tracks, their lines, test files by common name conventions, doubt comments, and commits in 90 days. It finds no entry points, because that needs each stack's idioms. Areas hold logic files only (no tests, docs, styles, or dot folders). A folder over the line budget splits into its sub-folders, and small folders of the same parent pack together. Each area has an id (`A1`, ...) and a file count, so a catalog explorer can report what share of its area it covered.
+- A flow that is not discovered is a grey node, linked to the code units of its entry points, so it meets the rules that already use them. A feature whose repo commit differs from its `# repos:` line is **stale**.
+- One `discoverer` agent (opus, `effort: medium`) discovers one flow end to end: it maps the flow, reads each unit, and writes the rules, by `skills/discover/FLOW.md`. Several flows run in parallel. The rules and the suspects are judgment, so they need the strongest model, but they do not need the main thread: one flow's rules depend only on its own code. Each agent writes only its own feature file. The main thread is the one writer of `flows.yaml`: it merges the agents' leads, runs the check on all files, and reports. The cost: the main thread did not read the code, so it reads a feature's evidence before it answers a question about that feature. A lead for a flow in the same batch waits for that flow's next discovery.
+- The skill has no subcommands. It reads the intent from the developer's words, or asks it in a round by the brainstorm's round format, with a recommendation from the hub state (no catalog, flows not discovered, stale features, rules to review).
+- `alper knowledge check` checks each evidence line against the local repos: the file, the line, and the unit name must be there. A repo that moved on since the file was inferred is a warning. `alper knowledge set` changes a rule's status, flag, or notes in place, and pins its `@id:`.
+- The page is read-only. The expert's decisions go through `/alper:discover` in a Claude Code session, as a review round: one question for each rule, suspects first. Its recommendation is always "no decision now", so `ok` confirms nothing; only the expert's answer does.
+
+**Open: from one sample.** The POC used one product (a Rails billing API with a React front) to shape these choices. Each one is a hypothesis until it holds on products with other stacks and domains:
+
+- Code units as the link: in the sample, one service file held many rules. A product with long functions can put many rules in one unit, and the graph is noise again.
+- One feature for one expert review session: the sample's flow gave 13 rules. The right size is unknown.
+- The suspect signs and the risk signals: they come from general bug classes, and one sample confirmed one sign (a state change with a zero effect). Their precision is unknown.
+- The inventory's line budget (40,000 lines of logic in one area): the sample gave 17 areas at 40,000, 13 at 60,000, and 8 at 100,000. The budget that one explorer covers well is unknown.
+- Gherkin keywords: English and Portuguese parse, because the sample team writes Portuguese. Other languages need their keywords in `KW`.
+
 ### Dashboard
 
 The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It uses fake data.
@@ -587,6 +629,7 @@ The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It use
 
 - One script, the **state reader**, reads the hub's `.local/` files and git. It has two outputs: text for `/alper:status`, and HTML for the dashboard. The two outputs always show the same data.
 - The dashboard is a read-only view. It never stores state and never writes to the hub.
+- The state reader also reads the hub's knowledge. The page has two views behind a switch in the header: **Workshop** (the pipeline) and **Knowledge** (features, rules, and code units as a force graph, a tree of rules, and the rule's scenarios). The hash says which view is on (`#k` or `#k/<node id>` for Knowledge), and each view keeps its last hash. The knowledge rides in `state.js`, so a new rule shows with no reload.
 - The renderer writes a static page to `.local/dashboard/index.html`. It renders the markdown of the spec, milestone, and ticket files to HTML, and embeds all data in the page. It also writes the same data to `.local/dashboard/state.js`, for an open page. No server.
 - The plugin ships its own copy of mermaid. The renderer copies it to `.local/dashboard/`, so the page works offline. No CDN.
 - The orchestrator runs the renderer after each state write.
@@ -662,7 +705,7 @@ The status colors pass the color-blind separation and contrast checks on the sur
 
 ### Skills
 
-- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`, `/alper:hub-sanitization`, `/alper:handoff`, `/alper:pr`.
+- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`, `/alper:hub-sanitization`, `/alper:handoff`, `/alper:discover`, `/alper:pr`, `/alper:diagnose`.
 - **Internal:** `commit`, `tdd`, `patterns`, `review`, `judge-rules`, `writing-for-agents`.
 
 ## Testing Decisions

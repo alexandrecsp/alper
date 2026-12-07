@@ -1,6 +1,6 @@
 ---
 name: review
-description: Alper milestone review. The two review axes (spec and standards), the finding format, the security checklist, and the code smell baseline. Used by spec-reviewer and standards-reviewer on the milestone diff, and by the build orchestrator to record findings.
+description: Alper milestone review. The two review axes (spec and standards), the finding format, the security checklist, and the code smell baseline. Used by spec-reviewer and standards-reviewer on the milestone diff.
 user-invocable: false
 ---
 
@@ -13,8 +13,6 @@ Each milestone gets two reviews, **in parallel**, on the milestone diff. Each ax
 | `spec` | `spec-reviewer` | Does the milestone do what the spec says, all of it, and nothing else? | Diff, spec, milestone, tickets |
 | `standards` | `standards-reviewer` | Does the code follow the repo, the design choices, and good structure? | Diff, repo profile, pattern picks, security checklist, smell baseline |
 
-The diff of a milestone, in each touched repo: `git diff sdd/<spec>/spec..sdd/<spec>/<milestone>`.
-
 ## The finding format
 
 One finding is one problem, with evidence. Write it so that the judge can check it without asking.
@@ -26,8 +24,6 @@ One finding is one problem, with evidence. Write it so that the judge can check 
 - `spec` kinds: `missing`, `extra`, `wrong`. Each cites a story, decision, or ticket criterion.
 - `standards` rules: the profile, a pattern pick, an ADR, a repo standard, a security item (`security: <item>`), or a smell name. Each cites `repo:path:line`.
 - No style nits that a linter could catch. The check gate already ran the linter.
-
-The orchestrator records findings with `alper review <spec> <M> add-json <file>`, only after **both** reviews return.
 
 ## The security checklist
 

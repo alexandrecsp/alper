@@ -8,7 +8,7 @@ argument-hint: "<slug or spec ID>"
 
 In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" <cmd>`. Run `alper paths` once from the hub folder, and keep its hub path. After that, put `--hub <hub>` after the command and its arguments in each call, so a call works from any folder.
 
-You run the grill in the main thread, because subagents cannot talk to the developer. `explorer` finds **facts**. The developer makes **decisions**. You never ask the developer for a fact that the repos hold.
+`explorer` finds **facts**. The developer makes **decisions**. You never ask the developer for a fact that the repos hold.
 
 ## 1. Take the spec ID
 
@@ -17,7 +17,9 @@ You run the grill in the main thread, because subagents cannot talk to the devel
 
 `brainstorm.md` is the record. Write each round, each answer, and each fact into it as you go, so that `/alper:spec` can write the spec with no new questions, and a crash loses nothing. The record must pass the Spec and brainstorm record checklist in `${CLAUDE_PLUGIN_ROOT}/skills/writing-for-agents/SKILL.md`.
 
-Read the hub's `GLOSSARY.md`, the cross-repo ADRs in `docs/adr/`, and each repo profile (`alper config`). Decide greenfield (no product code yet) or brownfield, and record it.
+Read the hub's `GLOSSARY.md` and each repo profile (`alper config`). Decide greenfield (no product code yet) or brownfield, and record it. The cross-repo ADRs wait for "How".
+
+Done when `brainstorm.md` exists and its `greenfield` field holds `true` or `false`.
 
 ## 2. Rounds
 
@@ -25,7 +27,13 @@ Each round:
 
 1. Build the **frontier**: every open question whose prerequisites are settled. Ask a question only when no pending answer can make it useless. Record each question's prerequisites. A choice you would make silently is a frontier question too.
 2. Run the **domain lens** on the developer's latest answers, by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/DOMAIN-LENS.md`. Its questions join the frontier, and its claims about the code join the facts.
-3. Send `explorer` (`task: facts`) the questions that facts can answer, in one call before you ask. Put the facts in `brainstorm.md` under Facts, with sources. Drop the questions that facts settle.
+3. Get the facts without a stop before the round:
+   - A **small fact** is in one file or one symbol. Look it up in the main thread with Grep or Read.
+   - Send the other fact questions to `explorer` (`task: facts`) in one background call. Ask the round while it works.
+   - A question that a pending fact can settle waits for the next round. When every frontier question waits on a fact, wait for `explorer`.
+   - When facts return, put them in `brainstorm.md` under Facts, with sources. Drop the questions that facts settle.
+
+   The step ends when the round holds no question that a pending fact can settle.
 4. Write the round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`: questions grouped under categories, each with its options and a recommended answer. Ask every frontier question in it.
 5. Read the developer's reply by ROUND-FORMAT.md's **Reading the answers**. Record each answer in `brainstorm.md`.
 6. When an answer is not clear, ask again in the next round.
@@ -38,20 +46,22 @@ Each round:
 
 Settle the product, not the code: the goal, the users, their main jobs, the user stories, the rules, the empty and error states, the data the product needs, and what is out of scope.
 
-- First round: the goal, the users, and the main jobs.
+- First round: the goal, the users, and the main jobs. These are decisions, so ask them at once, with no `explorer` call.
 
 When the "What" frontier is empty, write the **What summary** in `brainstorm.md`: goal, users, numbered user stories ("As a <actor>, I want <feature>, so that <benefit>."), rules, out of scope, and, last, the Parked for How list. Show it and wait for the developer to confirm it. A change goes back into the rounds. The parked questions go into the first "How" frontier.
 
-Set `whatConfirmed: true` and `phase: how` in `brainstorm.md`.
+Done when the developer confirmed the summary. Then set `whatConfirmed: true` and `phase: how` in `brainstorm.md`.
 
 ## 4. "How"
 
-1. Start `architect` with `task: how` (model from `alper model architect`). Its brief points to `brainstorm.md`, the profiles, and the repos.
+1. Read the cross-repo ADRs in the hub's `docs/adr/`. Then start `architect` with `task: how` (model from `alper model architect`). Brief: `cli`, `hub`, `spec`, `brainstorm`, `profiles`, and `repos`.
 2. Ask its decisions as rounds, with the parked questions in the first one: each module's and each contract's pattern pick (or `none`, the default) with its reason, the cross-repo contracts, the test seams, and the base branch rules. Its options and recommendations become the round's options and recommendations.
 3. **Design it twice.** Before you ask a question about a module's interface or a cross-repo contract, and the developer has not named its shape, run `${CLAUDE_PLUGIN_ROOT}/skills/patterns/DESIGN-TWICE.md`. Its designs become that question's options.
 4. **Each changed contract** gets a question: do its consumers change too, or does the contract stay compatible (an additive change)? Name the consumers in the question.
 5. A pick that changes a brownfield repo's architecture needs an ADR in that repo. No ADR, no change.
 6. Record the answers under How decisions, Contracts, and Test seams.
+
+Done when each module has a row in How decisions, each cross-repo flow has a contract, and each repo has a test seam.
 
 ## 5. Write the decisions down
 
@@ -59,6 +69,8 @@ Set `whatConfirmed: true` and `phase: how` in `brainstorm.md`.
 - **Repo-only ADRs** go into that repo, on the spec branch. The spec branch does not exist yet: write the ADR text into `brainstorm.md` under ADRs, with the repo and the file name. `/alper:spec` commits them after the breakdown is approved.
 - The glossary is current, by DOMAIN-LENS.md's **As terms settle**.
 - Each prototype verdict is in a story, the glossary, or an ADR (the `prototype` skill does this).
+
+Done when each ADR that the developer accepted is a file in `docs/adr/` or a block under ADRs in `brainstorm.md`.
 
 ## Done
 

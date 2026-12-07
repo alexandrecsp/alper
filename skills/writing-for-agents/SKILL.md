@@ -37,7 +37,9 @@ Each step ends on a condition that the agent can **observe**: a test passes, a f
 
 Use the glossary's word, and the same word every time. A second word for the same thing reads as a second thing.
 
-Alper's own words carry a full behavior in one token. Use them as they are: **tracer bullet**, **seam**, **frontier**, **brake**, **gap**, **verdict**, **pointer**, **state sentence**. Prefer a word that the model already knows to a new one. A new word costs a definition.
+Alper's own words carry a full behavior in one token. Use them as they are: **tracer bullet**, **seam**, **frontier**, **brake**, **gap**, **verdict** (the judge's fix, defer, or reject, or a prototype's one-line answer: say which), **pointer**, **state sentence**. Prefer a word that the model already knows to a new one. A new word costs a definition.
+
+Before you give a word a new meaning, look for it in the glossary and in these words. A word with two meanings in one pipeline makes the agent apply the wrong one.
 
 ## 5. Say what to do
 
@@ -57,10 +59,11 @@ Read each sentence and ask: does the agent act differently with it? When the ans
 
 - [ ] The title is a state sentence in the glossary's words.
 - [ ] **What to build** names one behavior in one repo, and what is out of the ticket's reach.
+- [ ] **Tracer bullet** draws one path from the trigger to the outcome, and its `seam` node is the interface that **Test seam** names.
 - [ ] **Test seam** names the interface the tests go through, and one prior-art file.
 - [ ] Each **acceptance criterion** is observable through the seam: an input and the expected result.
 - [ ] **Context** holds pointers with conditions: spec sections, ADRs, the provider ticket of a contract, the prototype's `verdict.md` for a screen.
-- [ ] Each **acceptance criterion** splits into clauses that builder can each give one Test plan row. The Test plan table stays empty: builder fills it.
+- [ ] Each **acceptance criterion** splits into clauses that builder can each give one Test plan row. The Test plan table stays empty: builder writes it with `alper plan`, and only `alper commit` marks a criterion `[x]`.
 - [ ] A ticket on a changed contract names its step (expand, migrate, or contract) and points to the pinned shape in the spec.
 - [ ] The ticket, its pointers, and the code it touches fit one fresh context window.
 
@@ -73,6 +76,7 @@ Read each sentence and ask: does the agent act differently with it? When the ans
 ### Milestone and acceptance check
 
 - [ ] **Goal** states what works end to end, across which repos.
+- [ ] **Shape** marks only this milestone's modules `new` or `changed`, with the same names as the spec's module map.
 - [ ] **Acceptance check** names behavior that a person could observe, not code.
 - [ ] `check.md` says how to run the check from the hub, and what a pass looks like.
 

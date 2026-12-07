@@ -14,7 +14,10 @@ import * as P from "./lib/plan.mjs";
 import * as O from "./lib/ops.mjs";
 import * as G from "./lib/gitops.mjs";
 import { readState, statusText } from "./lib/state.mjs";
-import { renderDashboard } from "./lib/dashboard.mjs";
+import { renderDashboard, markStale } from "./lib/dashboard.mjs";
+import { knowledgeState, checkKnowledge, setRule, KnowledgeError } from "./lib/knowledge.mjs";
+import { head as gitHead } from "./lib/git.mjs";
+import { inventory, DEFAULT_BUDGET, DEFAULT_DAYS } from "./lib/inventory.mjs";
 import { joinVariants } from "./lib/proto.mjs";
 import { detectRepo } from "./lib/detect.mjs";
 import * as K from "./lib/cost.mjs";
@@ -23,6 +26,8 @@ import { scanTracked, describeFindings } from "./lib/secrets.mjs";
 import * as HO from "./lib/handoff.mjs";
 import * as PR from "./lib/pr.mjs";
 import { pruneCandidates, pruneSpec, publicCandidates, PruneError, DEFAULT_IDLE_DAYS } from "./lib/prune.mjs";
+import * as W from "./lib/write.mjs";
+import * as A from "./lib/amend.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TEMPLATES = path.join(ROOT, "templates");
@@ -52,13 +57,20 @@ const fields = list => Object.fromEntries(list.map(kv => {
   return [kv.slice(0, i), parseScalar(kv.slice(i + 1))];
 }));
 const readStdin = () => { try { return fs.readFileSync(0, "utf8"); } catch { return ""; } };
+// The input of a command that takes stdin: --input FILE reads a file instead.
+const readInput = opt => (typeof opt.input === "string" ? fs.readFileSync(opt.input, "utf8") : readStdin());
 
 function hubOf(opt) {
   return opt.hub ? path.resolve(opt.hub) : H.findHub();
 }
 
+// A failed redraw must not fail the command that changed the hub. The open page shows
+// a stale mark instead, so nobody reads old state as live.
 function redraw(hub) {
-  try { renderDashboard(hub); } catch (e) { process.stderr.write(`dashboard not rendered: ${e.message}\n`); }
+  try { renderDashboard(hub); } catch (e) {
+    process.stderr.write(`dashboard not rendered: ${e.message}\n`);
+    try { markStale(hub, e); } catch { /* the hub has no dashboard folder */ }
+  }
 }
 
 // Brake 7: when the milestone or the spec is over its budget, stop the milestone and
@@ -104,22 +116,31 @@ Hub and repos
 Spec and breakdown
   spec-id <slug>        next free spec ID          spec-new <slug>   create the spec folder
   key-check <value>     stage <spec> <brainstorm|spec|approved>
-  new-milestone <spec> <M> --title T               new-ticket <spec> <M> <T> --repo R --title T [--kind test-setup] [--blocked-by T1,T2] [--seam S]
+  new-milestone <spec> <M> --title T [--stdin]     body on stdin: ## Goal, ## Acceptance check
+  new-ticket <spec> <M> <T> --repo R --title T [--kind test-setup] [--blocked-by T1,T2] [--seam S] [--stdin]
+                                                   body on stdin: ## What to build, ## Test seam, ## Acceptance criteria ("- [ ]" lines), ## Context
   validate <spec>   ceiling <spec>   graph <spec> [M]
+  amend <spec> start | check | drop <M|M/T>       change an approved spec: start freezes each milestone past pending, check refuses a change
+                                                   to it, drop deletes an open milestone or ticket and its blockedBy edges
 
 Build
   branch <spec> [M]     frontier <spec> <M>        phase <spec> <M> <phase>
   start <spec> <M> <T>  block <spec> <M> <T> <brake> <text>   set-ticket <spec> <M> <T> k=v...
+  plan <spec> <M> <T>                              Test plan rows as JSON on stdin: [{criterion, clause, seam, test, assertion}]
+  acceptance <spec> <M> write kind=e2e|script|unverified [repo=R] [command=C] [reason=T]   body on stdin: ## What it proves, ## How to run
+  acceptance <spec> <M> result pass|fail|unverified   evidence on stdin (needed for fail)
+  (plan, acceptance, and --stdin also take --input FILE in place of stdin)
   set-ms <spec> <M> k=v...    stop <spec> <M> <brake> <text> [--ticket T]
   round <spec> <M> judge|acceptance [--evidence TEXT]
   checks <repo>
-  commit --spec S --repo R --subject TEXT [--body TEXT] [--type T] [--ticket M/T] [--skip-checks]
+  commit --spec S | --key K --repo R --subject TEXT [--body TEXT] [--type T] [--ticket M/T] [--skip-checks]
   commit-msg --spec S --repo R --subject TEXT [--body TEXT] [--type T]
   hub-commit --subject TEXT [--body TEXT] [--key K | --spec S] [path...]   commit the hub's versioned files
   commit-check --spec S --repo R [--message TEXT | stdin]
   review <spec> <M> add <spec|standards> <text> | add-json <file> | verdict <F> <fix|defer|reject> <reason> | fixed <F> <sha> | list
   squash <spec> <M> <repo> --subject TEXT [--body TEXT] [--type T]
   finish-squash <spec> <M>
+  decided <spec> [M] [--json]                      the choices the build made without the developer: verdicts, acceptance checks
   resume <spec>
   unblock <spec> <T|M> --reason TEXT [--force] [--budget +USD] [--minutes +N]
   budget <spec> [M]                                brake 7 status (off with no budget or no cost data)
@@ -128,6 +149,13 @@ Status
   status [spec] [--json]    dashboard
   cost <spec> [--json]      what the spec cost, from the provider's usage records
   estimate <spec>           the build cost of a spec, from this hub's measured specs
+
+Knowledge (knowledge/*.feature)
+  knowledge                                        features, rules, and parse errors
+  knowledge inventory [repo...] [--budget LINES] [--days N]
+                                                   the repos cut into areas, one catalog explorer each (no LLM)
+  knowledge check [feature]                        every evidence line against the local repos (exit 1 on an error)
+  knowledge set <feature>/<rule> [--status inferred|confirmed|wrong|proposed] [--suspect on|off] [--note TEXT]
 
 Hub sanitization
   hub-scan                                         secret scan of the files the hub already tracks (exit 1 on a hit)
@@ -160,6 +188,7 @@ const C = {
         keyPattern: opt["key-pattern"] || "",
         keyFormat: opt["key-format"] || "{key}: {subject}",
         ceiling: opt.ceiling ? Number(opt.ceiling) : 6,
+        maxParallelTracks: 3,
         models: {},
         dashboard: { refresh: 10 },
       };
@@ -262,15 +291,31 @@ const C = {
     return r.ok ? 0 : 1;
   },
 
+  // Amend an approved spec: start freezes the milestones that started; check refuses a change to them.
+  amend: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const sub = need(pos[1], "amend subcommand (start or check)");
+    try {
+      if (sub === "start") { const r = A.startAmend(hub, id); redraw(hub); out(r); return 0; }
+      if (sub === "check") { const r = A.checkAmend(hub, id); out(r); return r.ok ? 0 : 1; }
+      if (sub === "drop") { const r = A.dropOpen(hub, id, need(pos[2], "M003 or M002/T004")); redraw(hub); out(r); return 0; }
+    } catch (e) { if (e instanceof A.AmendError) { out({ ok: false, errors: [e.message] }); return 1; } throw e; }
+    throw new Usage("amend takes start, check, or drop");
+  },
+
   stage: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
     const stage = need(pos[1], "stage");
+    const amend = A.amending(hub, id);
     if (stage === "approved") {
-      const v = P.validateSpec(hub, id);
+      // During an amend, approval also checks that no frozen file changed.
+      const v = amend ? A.checkAmend(hub, id) : P.validateSpec(hub, id);
       if (!v.ok) { out({ ok: false, errors: v.errors }); return 1; }
     }
     O.setSpecStage(hub, id, stage);
+    if (amend && stage === "approved") A.finishAmend(hub, id);
     redraw(hub);
     out({ ok: true, spec: id, stage });
   },
@@ -283,9 +328,10 @@ const C = {
     const mp = H.milestonePaths(hub, id, ms);
     if (fs.existsSync(mp.milestone)) throw new Usage(`${mp.milestone} exists`);
     const title = need(opt.title, "--title");
+    // --stdin: the body (Goal, Acceptance check) comes as markdown on stdin, checked before any write.
+    const body = opt.stdin || opt.input ? W.milestoneBody(readInput(opt)) : fs.readFileSync(path.join(TEMPLATES, "milestone.md"), "utf8");
     fs.mkdirSync(mp.tickets, { recursive: true });
-    O.writeDoc(mp.milestone, { id: ms, title, phase: "pending", judgeRounds: 0, acceptanceFixRounds: 0, verified: null, squash: {}, stopReason: null },
-      fs.readFileSync(path.join(TEMPLATES, "milestone.md"), "utf8"));
+    O.writeDoc(mp.milestone, { id: ms, title, phase: "pending", judgeRounds: 0, acceptanceFixRounds: 0, verified: null, squash: {}, stopReason: null }, body);
     out({ milestone: mp.milestone });
   },
 
@@ -297,11 +343,43 @@ const C = {
     const file = H.ticketPath(hub, id, ms, t);
     if (fs.existsSync(file)) throw new Usage(`${file} exists`);
     const blockedBy = typeof opt["blocked-by"] === "string" ? opt["blocked-by"].split(",").map(x => x.trim()).filter(Boolean) : [];
+    const data = { id: t, title: need(opt.title, "--title"), repo: need(opt.repo, "--repo"), kind: opt.kind || "feature", blockedBy,
+      seam: typeof opt.seam === "string" ? opt.seam : "", status: "todo", attempts: 0, commit: null, stash: null, stopReason: null };
+    // --stdin: the body (What to build, Test seam, Acceptance criteria, Context) comes as markdown on stdin.
+    const needsSeam = data.kind !== "test-setup" && H.readProfiles(hub)[data.repo]?.testMode !== "no-tests";
+    const body = opt.stdin || opt.input ? W.ticketBody(readInput(opt), { needsSeam }) : fs.readFileSync(path.join(TEMPLATES, "ticket.md"), "utf8");
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    O.writeDoc(file, { id: t, title: need(opt.title, "--title"), repo: need(opt.repo, "--repo"), kind: opt.kind || "feature", blockedBy,
-      seam: typeof opt.seam === "string" ? opt.seam : "", status: "todo", attempts: 0, commit: null, stash: null, stopReason: null },
-      fs.readFileSync(path.join(TEMPLATES, "ticket.md"), "utf8"));
+    O.writeDoc(file, data, body);
     out({ ticket: file });
+  },
+
+  // The builder's Test plan: a JSON array of rows on stdin. Checks each row and the coverage
+  // of each criterion, then replaces the table. Run it again to change rows.
+  plan: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    let rows;
+    try { rows = JSON.parse(readInput(opt) || "null"); } catch (e) { out({ ok: false, errors: [`stdin is not JSON: ${e.message}`] }); return 1; }
+    const r = O.writeTestPlan(hub, id, need(pos[1], "milestone ID"), need(pos[2], "ticket ID"), rows);
+    if (r.ok) redraw(hub);
+    out(r);
+    return r.ok ? 0 : 1;
+  },
+
+  // The tester's acceptance check: write (fields, and prose on stdin) and result (evidence on stdin).
+  acceptance: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const ms = need(pos[1], "milestone ID");
+    const dir = H.milestonePaths(hub, id, ms).acceptance;
+    if (!fs.existsSync(H.milestonePaths(hub, id, ms).milestone)) throw new Usage(`no milestone ${ms}`);
+    const sub = need(pos[2], "write or result");
+    let r;
+    if (sub === "write") r = W.writeCheck(hub, dir, fields(pos.slice(3)), readInput(opt));
+    else if (sub === "result") r = W.writeResult(dir, need(pos[3], "pass, fail, or unverified"), readInput(opt));
+    else throw new Usage("acceptance takes write or result");
+    redraw(hub);
+    out({ ok: true, ...r });
   },
 
   validate: ({ pos, opt }) => {
@@ -335,7 +413,7 @@ const C = {
     const ms = need(pos[1], "milestone ID");
     const b = brake7(hub, id, ms);
     if (b !== null) return b;
-    out(P.frontier(P.loadSpec(hub, id), ms));
+    out(P.frontier(P.loadSpec(hub, id), ms, { cap: H.readConfig(hub).maxParallelTracks }));
   },
 
   branch: ({ pos, opt }) => {
@@ -420,8 +498,9 @@ const C = {
 
   commit: ({ opt }) => {
     const hub = hubOf(opt);
-    const spec = H.resolveSpecId(hub, need(opt.spec, "--spec"));
-    const r = G.commit(hub, { spec, repo: need(opt.repo, "--repo"), subject: need(opt.subject, "--subject"), body: opt.body === true ? "" : opt.body, type: opt.type, ticket: opt.ticket, skipChecks: !!opt["skip-checks"] });
+    if (typeof opt.spec !== "string" && typeof opt.key !== "string") throw new Usage("commit needs --spec <spec>, or --key <key> for a commit outside a spec");
+    const spec = typeof opt.spec === "string" ? H.resolveSpecId(hub, opt.spec) : null;
+    const r = G.commit(hub, { spec, key: typeof opt.key === "string" ? opt.key : null, repo: need(opt.repo, "--repo"), subject: need(opt.subject, "--subject"), body: opt.body === true ? "" : opt.body, type: opt.type, ticket: opt.ticket, skipChecks: !!opt["skip-checks"] });
     redraw(hub);
     if (r.brake) { out({ ...r, result: `BRAKE ${r.brake}: ${opt.ticket} failed the gate (checks or secret scan) ${r.attempts}/${r.limit} times. Return blocked.` }); return 3; }
     out(r);
@@ -491,6 +570,15 @@ const C = {
     return r.ok ? 0 : 1;
   },
 
+  // The choices the build made without the developer: judge verdicts and acceptance checks.
+  decided: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const ids = pos[1] ? [pos[1]] : P.loadSpec(hub, id).milestones.map(m => m.id);
+    const items = O.decided(hub, id, ids);
+    out(opt.json ? items : O.decidedText(items));
+  },
+
   resume: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const r = G.resume(hub, H.resolveSpecId(hub, pos[0]));
@@ -551,8 +639,56 @@ const C = {
   },
 
   dashboard: ({ opt }) => {
-    const r = renderDashboard(hubOf(opt));
+    const hub = hubOf(opt);
+    let r;
+    try { r = renderDashboard(hub); } catch (e) { try { markStale(hub, e); } catch { /* no dashboard folder */ } throw e; }
     out({ file: r.file, version: r.version, was: r.was, changed: r.was !== r.version });
+  },
+
+  // The hub's knowledge (knowledge/*.feature): a summary, a check against the repos on this
+  // machine, or a change to one rule. Each write redraws the dashboard.
+  knowledge: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const dir = H.hubPaths(hub).knowledge;
+    const sub = pos[0] || "summary";
+    if (sub === "summary") {
+      const k = knowledgeState(dir);
+      out({ dir, summary: k.summary, features: k.features.map(f => ({ id: f.id, name: f.name, rules: f.rules.length, repos: f.meta.repos })), errors: k.errors });
+      return k.errors.length ? 1 : 0;
+    }
+    if (sub === "check") {
+      const local = H.readLocalRepos(hub);
+      const repoDirs = Object.fromEntries(Object.entries(local).map(([n, p]) => [n, path.resolve(hub, p)]));
+      const r = checkKnowledge(dir, { repoDirs, only: pos[1] || null, head: d => { try { return gitHead(d); } catch { return null; } } });
+      out(r);
+      return r.errors.length ? 1 : 0;
+    }
+    if (sub === "inventory") {
+      const local = H.readLocalRepos(hub);
+      const names = pos.length > 1 ? pos.slice(1) : Object.keys(local);
+      for (const n of names) if (!local[n]) throw new Usage(`no local path for repo "${n}"; known: ${Object.keys(local).join(", ") || "none"}`);
+      const num = (v, d) => {
+        if (v === undefined) return d;
+        const x = Number(v);
+        if (!Number.isInteger(x) || x < 1) throw new Usage(`not a positive whole number: ${v}`);
+        return x;
+      };
+      const dirs = Object.fromEntries(names.map(n => [n, path.resolve(hub, local[n])]));
+      out(inventory(dirs, { budget: num(opt.budget, DEFAULT_BUDGET), days: num(opt.days, DEFAULT_DAYS) }));
+      return 0;
+    }
+    if (sub === "set") {
+      const rule = need(pos[1], "rule id (<feature>/<rule>)");
+      const status = typeof opt.status === "string" ? opt.status : null;
+      const suspect = opt.suspect === undefined ? null : opt.suspect === "off" || opt.suspect === "false" ? false : true;
+      const note = typeof opt.note === "string" ? opt.note : null;
+      if (!status && suspect === null && !note) throw new Usage("knowledge set needs --status, --suspect on|off, or --note");
+      try { out(setRule(dir, rule, { status, suspect, note })); }
+      catch (e) { if (e instanceof KnowledgeError) { out({ error: e.message }); return 1; } throw e; }
+      redraw(hub);
+      return 0;
+    }
+    throw new Usage(`unknown knowledge command "${sub}"; use summary, inventory, check, or set`);
   },
 
   "hub-scan": ({ opt }) => {
@@ -648,6 +784,8 @@ export function main(argv) {
     return typeof code === "number" ? code : 0;
   } catch (e) {
     if (e instanceof Usage) { process.stderr.write(`usage: ${e.message}\n`); return 2; }
+    // An input that failed its shape check: the agent fixes it and runs the command again. Nothing was written.
+    if (e instanceof W.WriteError) { out({ ok: false, errors: [e.message] }); return 1; }
     process.stderr.write(`error: ${e.message}\n`);
     return 1;
   }

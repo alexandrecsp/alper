@@ -4,9 +4,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { git, branchExists, commitExists, currentBranch, head, isDirty, stagedFiles, isRepo } from "./git.mjs";
 import { readConfig, readProfiles, repoPath } from "./hub.mjs";
-import { loadSpec, loadMilestone, msRepos, LIMITS } from "./plan.mjs";
+import { loadSpec, loadMilestone, msRepos, LIMITS, needsTestPlan, testPlanErrors } from "./plan.mjs";
 import { formatMessage } from "./commit.mjs";
-import { setTicket, countAttempt, setMilestone } from "./ops.mjs";
+import { setTicket, countAttempt, setMilestone, markProven } from "./ops.mjs";
 import { updateDoc } from "./frontmatter.mjs";
 import { scanStaged, describeFindings } from "./secrets.mjs";
 
@@ -93,12 +93,14 @@ const tail = (s, n = 30) => s.split("\n").slice(-n).join("\n");
 
 // Commit the staged changes in one repo, after the check gate (brake 1).
 // With a ticket, a failed gate counts one attempt (brake 2), and a commit marks the ticket done.
-export function commit(hub, { spec: specId, repo, subject, body, type, ticket, skipChecks }) {
+// With no spec (a fix from diagnose), the key comes from `key`, and no ticket applies.
+export function commit(hub, { spec: specId, key = null, repo, subject, body, type, ticket, skipChecks }) {
   const config = readConfig(hub);
   const profile = readProfiles(hub)[repo];
   if (!profile) throw new GitOpError(`no profile for repo ${repo}`);
-  const spec = loadSpec(hub, specId);
-  const fm = formatMessage({ config, profile, key: spec.key, subject, body, type });
+  if (!specId && ticket) throw new GitOpError("--ticket needs --spec");
+  if (!specId && config.keyPattern && !key) return { ok: false, stage: "key", errors: [`the hub's keyPattern is ${config.keyPattern}: pass --key <key>, or --spec <spec>`] };
+  const fm = formatMessage({ config, profile, key: specId ? loadSpec(hub, specId).key : key, subject, body, type });
   if (!fm.ok) return { ok: false, stage: "message", errors: fm.errors };
   const dir = repoDir(hub, repo);
   const staged = stagedFiles(dir);
@@ -115,11 +117,10 @@ export function commit(hub, { spec: specId, repo, subject, body, type, ticket, s
     if (t.status === "done") throw new GitOpError(`${tId} is done; one ticket makes one commit`);
     if (t.status === "blocked") throw new GitOpError(`${tId} is blocked: ${t.stopReason}`);
     if (lacksTestCommand(profile, t)) return { ok: false, stage: "profile", errors: [testCommandError(repo)] };
-    // Brake 1 needs a plan to check against: one test plan row per clause, before the gate runs.
-    if (profile.testMode !== "no-tests" && t.kind !== "test-setup") {
-      if (!t.testPlan.length) return { ok: false, stage: "test-plan", errors: [`${tId} has no test plan rows; fill its Test plan table (one row for each clause of each acceptance criterion) before you commit`] };
-      const holes = t.testPlan.filter(r => !r.test || !r.assertion).map(r => r.clause || "(no clause)");
-      if (holes.length) return { ok: false, stage: "test-plan", errors: [`${tId} test plan rows lack a test or an assertion: ${holes.join("; ")}`] };
+    // Brake 1 needs a plan to check against: rows from alper plan that cover every criterion, before the gate runs.
+    if (needsTestPlan(profile, t)) {
+      const errors = testPlanErrors(t);
+      if (errors.length) return { ok: false, stage: "test-plan", errors };
     }
     const want = msBranch(specId, msId);
     if (currentBranch(dir) !== want) throw new GitOpError(`${repo} is on ${currentBranch(dir)}, not ${want}`);
@@ -161,7 +162,11 @@ export function commit(hub, { spec: specId, repo, subject, body, type, ticket, s
     return { ok: false, stage: "commit", errors: [res.err || res.out || "git made no commit"] };
   }
   const sha = head(dir);
-  if (t) setTicket(hub, specId, msId, t.id, { status: "done", commit: sha, stopReason: null });
+  if (t) {
+    setTicket(hub, specId, msId, t.id, { status: "done", commit: sha, stopReason: null });
+    // Only now, with a commit that passed the gate, do the criteria count as proven.
+    markProven(t.file, needsTestPlan(profile, t) ? t.testPlan.map(r => r.criterion) : null);
+  }
   return { ok: true, sha, message: fm.message };
 }
 

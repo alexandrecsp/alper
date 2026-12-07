@@ -14,10 +14,22 @@ bases: {}
 
 ## Diagrams
 
-### Repo map
+### Journey
+
+<!-- The user's path: a flowchart LR or a sequenceDiagram, new steps marked new (skills/spec/DIAGRAMS.md).
+     No user path: a line "None: <reason>". -->
 
 ```mermaid
 flowchart LR
+```
+
+### Module map
+
+<!-- The modules this spec builds or changes, marked new or changed, and the unmarked ones they call.
+     One subgraph for each touched repo when the map spans repos. -->
+
+```mermaid
+flowchart TD
 ```
 
 <!-- One sequence diagram for each flow that crosses repos. Optional: a state diagram for each entity
@@ -30,7 +42,7 @@ flowchart LR
 ## Implementation Decisions
 
 <!-- Modules, contracts, schema changes, ADR links.
-     Each changed contract: its provider and consumers, each consumer's check verdicts, and its new shape pinned
+     Each changed contract: its provider and consumers, each consumer's check results, and its new shape pinned
      (the route, event, message, or schema; each field with its type and whether it is optional; the shape it replaces). -->
 
 ### Pattern picks

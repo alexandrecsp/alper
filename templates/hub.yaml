@@ -6,6 +6,8 @@ keyPattern: '^FUNC-\d+$'
 keyFormat: '{key}: {subject}'
 # The most tickets in one milestone.
 ceiling: 6
+# The most builders that run at once, each in its own repo.
+maxParallelTracks: 3
 # Model overrides for each agent. No entry: the agent uses its own default.
 models: {}
 #  designer: opus

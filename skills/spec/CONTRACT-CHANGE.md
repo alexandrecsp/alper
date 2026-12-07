@@ -16,7 +16,7 @@ The main thread runs this check in `/alper:spec`, before the breakdown, for each
 
 > On branch `<the consumer's base>`, list each place this repo calls or reads `<the interface>`, with `repo:path:line`. Read the files with `git -C <path> show <base>:<file>`, because the working tree may hold another branch. For each place, say whether it works with `<the new shape>`: **works**, **breaks** (say how), or **unknown** (say what would tell).
 
-A consumer repo that the hub does not register cannot be checked. List it as **unchecked**. Done when each call site in each registered consumer has a verdict.
+A consumer repo that the hub does not register cannot be checked. List it as **unchecked**. Done when each call site in each registered consumer has a result.
 
 ## Pin the shape
 

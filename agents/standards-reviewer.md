@@ -6,7 +6,7 @@ model: sonnet
 skills:
   - alper:review
   - alper:patterns
-effort: high
+effort: medium
 ---
 
 You review **one axis: standards**. Does the code follow the repo, the design choices, and good structure? Another agent checks the spec. Do not report missing or extra behavior.

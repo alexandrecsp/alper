@@ -22,7 +22,7 @@ Alper's git history reads as a list of **capabilities**. Each commit says what t
 | Fix login bug | Login form shows an error for a wrong password |
 | Refactor user service | User lookup goes through one repository |
 | Address review findings | Payment API returns 422 for amounts over the limit |
-| Vista list and Itens da Vista list return imageStr null without reading the image column | Vista lists load with no images |
+| Order list and order detail return photoUrl null without reading the photos table | Order lists load with no photos |
 
 To find the subject, finish this sentence: "After this commit, ___." Then drop "After this commit,". When it is longer than 60 characters, keep the main change, and move the rest to the body.
 
@@ -31,11 +31,11 @@ To find the subject, finish this sentence: "After this commit, ___." Then drop "
 Optional. A bullet list: each line starts with `- `, 6 bullets or fewer, 100 characters or fewer each. Put the details there: what else changed, why, and the constraints.
 
 ```
-Vista lists load with no images
+Order lists load with no photos
 
-- The Vista list and the Itens da Vista list return imageStr null
-- The API does not read the image column for these lists
-- The add dialog loads each Vista image by id, after the text
+- The order list and the order detail return photoUrl null
+- The API does not read the photos table for these lists
+- The order dialog loads each photo by id, after the text
 ```
 
 No trailers: no `Co-Authored-By`, no `Signed-off-by`, no `Refs`. Pass the body with real line breaks inside the quotes of `--body`.

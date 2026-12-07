@@ -29,17 +29,23 @@ From a clone of this repo:
 /alper:setup                 # make the hub, register the repos
 /alper:brainstorm saved-card # grill: What, then How
 /alper:spec 001-saved-card   # write the spec, approve the breakdown
+/alper:spec 001-saved-card --amend  # change an approved spec; built work stays as it is
 /alper:build 001-saved-card  # build the next milestone without you
 /alper:status                # where is it?
 /alper:dashboard             # watch it in a local page
 /alper:hub-sanitization      # secrets in the hub, old specs, stale config
 /alper:handoff <focus>       # park a side task for a fresh session
+/alper:discover              # asks what you want: map the flows, discover some, review, propose
 /alper:pr feature/x develop  # PR body from any branch to any branch, then gh if you say yes
 ```
+
+`/alper:discover` asks your intent in a round, as brainstorm does, or takes it in words (`/alper:discover checkout and refund`). It writes the business rules of each flow as Gherkin in the hub's `knowledge/` folder, with the code each rule comes from, and flags rules that look like a bug. Several flows run in parallel, one `discoverer` agent each. The expert (a PO, an analyst, or anyone who knows how the product must behave) reads them in the dashboard's Knowledge view, and decides on the rules in a review round. A proposed rule is checked against the other rules and the code.
 
 `/alper:handoff` writes a side task that came up mid-phase into one file, so a fresh session picks it up with `/alper:handoff pickup` while this one goes on. `/alper:status` lists the pending ones.
 
 `/alper:pr` writes a PR body from any branch to any other branch into one markdown file: a visual Summary (a diagram, a call tree, or a shaped diff), Evidence as a before and an after, and the Merge Danger (a one-way or two-way door, and the blast radius). `alper pr check` refuses a body with a missing section, no door, or a secret. Then it asks whether to open the PR on GitHub with `gh`; once the PR is open, the file is deleted. A hub is optional: with one, the body uses the spec, the glossary, and the ADRs.
+
+`/alper:diagnose` finds the root cause of a hard bug or a slowdown. It builds one command that goes red on the bug, ranks 3 to 5 hypotheses that a test can prove false, changes one variable at a time, and fixes the bug with a regression test at a correct seam. When the failing path crosses repos, an `explorer` reads each other repo. The fix commits through `alper commit`, so the secret scan and the checks run; outside a spec, `--key` gives the commit key.
 
 `/alper:prototype` settles one UI or logic question at any time, for one spec. UI variants go on the app's real page, on a `prototype/` branch that never merges. A logic question becomes a state demo in the hub.
 
@@ -49,10 +55,11 @@ The **hub** is a git repo for one product. Run Alper from it.
 
 | Path | Versioned | Holds |
 |---|---|---|
-| `alper.yaml` | yes | The commit key rules (`keyPattern`, `keyFormat`), the milestone ceiling, model overrides, dashboard refresh, and optionally the provider, the budget, prices, and `secrets.allow` |
+| `alper.yaml` | yes | The commit key rules (`keyPattern`, `keyFormat`), the milestone ceiling, the parallel cap (`maxParallelTracks`, default 3), model overrides, dashboard refresh, and optionally the provider, the budget, prices, and `secrets.allow` |
 | `repos/<name>.yaml` | yes | One profile for each repo: remote, check commands, architecture, commit prefix, test mode |
 | `GLOSSARY.md` | yes | The product's words |
 | `docs/adr/` | yes | Cross-repo ADRs |
+| `knowledge/` | yes | One `.feature` file for each flow that `/alper:discover` inferred |
 | `.local/repos.yaml` | no | The local path of each repo on this machine |
 | `.local/specs/<id>/` | no | The spec, brainstorm record, prototype records, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
 | `.local/dashboard/` | no | The generated dashboard page |
@@ -81,13 +88,15 @@ The build runs without you after you approve the breakdown. These rules stop it:
 6. A failed acceptance check gets one fix round. A second failure stops the build.
 7. A milestone or a spec that costs more than its `budget:` in `alper.yaml` stops the build. This brake is off with no budget, or when the provider cannot measure cost.
 
+At the end of each milestone and of the spec, `alper decided` lists what the build decided without you: each judge verdict with its reason, and each acceptance check the tester picked. A builder decides nothing that the spec lacks (brake 4), so the list is complete. Revert any item you disagree with.
+
 Counters live in the ticket and milestone files, so a resume never resets a brake, and a stop stays until you clear it. To resume:
 
-1. Resolve the cause. For brakes 4 and 5, add the decision or the contract to the spec.
-2. Run `node scripts/alper.mjs unblock <spec> <T|M> --reason "<what you changed>"` (add `--budget +5` for brake 7).
-3. Run `/alper:build` again.
+1. Run `/alper:build <spec>`. It finds the cause of the stop (also from a pending handoff), and asks you one round of options.
+2. Pick an option. For brakes 4 and 5, the option holds the decision or the contract, and the build adds it to the spec.
+3. The build runs the commands of your option and `alper unblock` with your reason, then goes on. You type no shell command.
 
-Unblock resets only the counter of the brake that fired. It records your reason in the file, and the next builder reads it. For brakes 4 and 5 it refuses until `spec.md` changes. Resume stashes uncommitted work; it never discards it.
+Unblock runs only after you pick an option. It resets only the counter of the brake that fired. It records your reason in the file, and the next builder reads it. For brakes 4 and 5 it refuses until `spec.md` changes. Resume stashes uncommitted work; it never discards it.
 
 ## Secrets and old specs
 
@@ -111,7 +120,7 @@ Unblock resets only the counter of the brake that fired. It records your reason 
 
 | Agent | Job | Default model |
 |---|---|---|
-| `explorer` | Finds facts in repos, and the page that hosts a UI prototype | haiku |
+| `explorer` | Finds facts in repos, the page that hosts a UI prototype, and the flows of one inventory area | sonnet |
 | `architect` | Drafts "How" options, pattern picks, and the breakdown | opus |
 | `builder` | Builds one ticket in one repo with TDD. Applies fixes. | sonnet |
 | `tester` | Writes the milestone acceptance check from the spec, and runs it | sonnet |
@@ -119,6 +128,7 @@ Unblock resets only the counter of the brake that fired. It records your reason 
 | `standards-reviewer` | Diff against the repo profile, pattern picks, a security checklist, and a smell baseline | sonnet |
 | `judge` | Gives each finding a verdict: fix, defer, or reject | opus |
 | `designer` | Writes one piece of a prototype: a UI variant, the switcher, or a state demo | sonnet |
+| `discoverer` | Infers the business rules of one flow from the code, as one feature file. Runs in parallel with the other flows. | opus |
 
 Override a model in `alper.yaml`: `models: { designer: opus, judge: opus }`.
 

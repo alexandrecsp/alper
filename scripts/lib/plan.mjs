@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readDoc, section, replaceBlock, writeDoc } from "./frontmatter.mjs";
-import { specPaths, milestonePaths, readConfig, readProfiles } from "./hub.mjs";
+import { specPaths, milestonePaths, readConfig, readProfiles, DEFAULTS } from "./hub.mjs";
 import { checkKey } from "./commit.mjs";
+import { slotErrors, specDiagramErrors } from "./diagrams.mjs";
 
 export const TICKET_STATUS = ["todo", "in-progress", "done", "blocked"];
 export const PHASES = ["pending", "building", "accepting", "reviewing", "judging", "fixing", "squashing", "done"];
@@ -12,6 +13,33 @@ export const LIMITS = { attempts: 3, judgeRounds: 2, acceptanceFixRounds: 1 };
 
 const asList = v => (Array.isArray(v) ? v : v ? [v] : []).map(String);
 
+// One markdown table row to its cells. A cell may hold an escaped pipe (\|).
+export const splitCells = line => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|"));
+// One value to one table cell: one line, pipes escaped.
+export const cell = v => String(v ?? "").replace(/\s*\n\s*/g, " ").trim().replace(/\|/g, "\\|");
+
+// Does the ticket need a Test plan? Not in a no-tests repo, and not for a test-setup ticket.
+export const needsTestPlan = (profile, t) => (profile?.testMode || "default") !== "no-tests" && t.kind !== "test-setup";
+
+// The problems of a Test plan, as a list of errors. Empty when the plan can go to the gate.
+// rows: the rows to check (from the file, or about to be written).
+export function testPlanErrors(t, rows = t.testPlan, format = t.planFormat) {
+  const n = t.criteria.length;
+  if (!n) return [`${t.id} has no acceptance criteria`];
+  if (!rows.length) return [`${t.id} has no test plan rows; write them with alper plan (one row for each clause of each acceptance criterion) before you commit`];
+  if (format === "legacy") return [`${t.id}: the Test plan has no Criterion column; write it again with alper plan`];
+  const errors = [];
+  rows.forEach((r, i) => {
+    const where = `row ${i + 1}${r.clause ? ` ("${String(r.clause).slice(0, 60)}")` : ""}`;
+    if (!Number.isInteger(r.criterion) || r.criterion < 1 || r.criterion > n) errors.push(`${where}: criterion must be a number from 1 to ${n}`);
+    for (const k of ["clause", "test", "assertion"]) if (!String(r[k] ?? "").trim()) errors.push(`${where}: ${k} is empty`);
+  });
+  const covered = new Set(rows.map(r => r.criterion));
+  const missing = t.criteria.map((_, i) => i + 1).filter(i => !covered.has(i));
+  if (missing.length) errors.push(`no row proves criterion ${missing.join(", ")} (${missing.map(i => `"${t.criteria[i - 1][0].slice(0, 60)}"`).join("; ")})`);
+  return errors;
+}
+
 export function loadTicket(file) {
   const { data, body } = readDoc(file);
   const id = data.id || path.basename(file, ".md");
@@ -20,14 +48,25 @@ export function loadTicket(file) {
     const m = line.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)$/);
     if (m && m[2].trim()) crit.push([m[2].trim(), m[1] !== " " ? 1 : 0]);
   }
-  // Test plan rows: | Clause | Seam | Test | Assertion |, header and separator skipped.
+  // Test plan rows: | Criterion | Clause | Seam | Test | Assertion | (alper plan writes them).
+  // An older ticket has no Criterion column: its rows have criterion null, and planFormat "legacy".
   const plan = [];
+  let planFormat = null;
   for (const line of section(body, "Test plan").split("\n")) {
     if (!/^\s*\|/.test(line) || /^\s*\|[\s:|-]+\|\s*$/.test(line)) continue;
-    const cells = line.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
-    if (cells[0].toLowerCase() === "clause" || !cells.some(Boolean)) continue;
-    plan.push({ clause: cells[0] || "", seam: cells[1] || "", test: cells[2] || "", assertion: cells[3] || "" });
+    const cells = splitCells(line);
+    const first = cells[0].toLowerCase();
+    if (first === "criterion" || first === "clause") { planFormat = first === "criterion" ? "criterion" : "legacy"; continue; }
+    if (!cells.some(Boolean)) continue;
+    if ((planFormat || (cells.length >= 5 ? "criterion" : "legacy")) === "criterion") {
+      const [c, clause = "", seam = "", test = "", assertion = ""] = cells;
+      plan.push({ criterion: /^\d+$/.test(c) ? Number(c) : null, clause, seam, test, assertion });
+    } else {
+      const [clause = "", seam = "", test = "", assertion = ""] = cells;
+      plan.push({ criterion: null, clause, seam, test, assertion });
+    }
   }
+  if (plan.length && !planFormat) planFormat = plan[0].criterion === null ? "legacy" : "criterion";
   return {
     id,
     file,
@@ -43,6 +82,7 @@ export function loadTicket(file) {
     seam: data.seam || section(body, "Test seam") || "",
     criteria: crit,
     testPlan: plan,
+    planFormat,
     body,
     data,
   };
@@ -130,7 +170,6 @@ export function validateSpec(hub, specId) {
   for (const s of ["Problem Statement", "Solution", "User Stories", "Implementation Decisions", "Testing Decisions", "Out of Scope"]) {
     if (!section(spec.body, s)) errors.push(`spec.md has no "## ${s}" section`);
   }
-  if (!/```mermaid[\s\S]*?(flowchart|graph)\b/.test(spec.body)) errors.push("spec.md has no repo map (a mermaid flowchart)");
   if (!spec.milestones.length) errors.push("the spec has no milestones");
 
   const tickets = allTickets(spec);
@@ -146,11 +185,17 @@ export function validateSpec(hub, specId) {
     if (!m.title) errors.push(`${m.id} has no title`);
     if (!m.goal) errors.push(`${m.id} has no "## Goal" section`);
     if (!section(m.body, "Acceptance check")) errors.push(`${m.id} has no "## Acceptance check" section`);
+    // A milestone past pending is built or building: its files no longer change (amend freezes them).
+    const open = m.phase === "pending";
+    if (open) errors.push(...slotErrors(section(m.body, "Shape"), { what: `${m.id} "## Shape"` }));
     if (m.tickets.length > config.ceiling) errors.push(`${m.id} has ${m.tickets.length} tickets; the ceiling is ${config.ceiling}`);
     if (!m.tickets.length) errors.push(`${m.id} has no tickets`);
     for (const t of m.tickets) {
       if (!T_ID_RE.test(t.id)) errors.push(`${m.id}/${t.id}: ticket IDs look like T001`);
       if (!t.title) errors.push(`${t.id} has no title`);
+      if (!t.criteria.length) errors.push(`${t.id} has no acceptance criteria (a "- [ ] ..." line under "## Acceptance criteria")`);
+      else if (t.status === "todo" && t.criteria.some(c => c[1])) errors.push(`${t.id} has a criterion marked [x]; only alper commit marks a criterion`);
+      if (open) errors.push(...slotErrors(section(t.body || "", "Tracer bullet"), { what: `${t.id} "## Tracer bullet"`, marks: t.kind === "test-setup" || profiles[t.repo]?.testMode === "no-tests" ? [] : ["seam"] }));
       if (!t.repo) errors.push(`${t.id} has no repo`);
       else if (!profiles[t.repo]) errors.push(`${t.id}: repo "${t.repo}" has no profile in repos/`);
       else {
@@ -165,6 +210,7 @@ export function validateSpec(hub, specId) {
       if (profiles[t.repo]?.testMode !== "no-tests" && t.kind !== "test-setup" && !t.seam) warnings.push(`${t.id} has no test seam`);
     }
   });
+  errors.push(...specDiagramErrors(section(spec.body, "Diagrams"), [...touched]));
   const cycle = findCycle(tickets);
   if (cycle) errors.push(`blocking edges form a cycle: ${cycle.join(" -> ")}`);
   for (const r of touched) {
@@ -190,10 +236,12 @@ export function checkCeiling(hub, specId) {
 // -------------------------------------------------------------- frontier
 
 // The tickets that can start now: status todo, every blocker done, and no
-// other ticket of the same repo in progress. At most one for each repo.
-export function frontier(spec, msId) {
+// other ticket of the same repo in progress. At most one for each repo, and at
+// most `cap` tickets in progress at once (alper.yaml maxParallelTracks).
+export function frontier(spec, msId, { cap = DEFAULTS.maxParallelTracks } = {}) {
   const ms = spec.milestones.find(m => m.id === msId);
   if (!ms) throw new Error(`no milestone ${msId} in ${spec.id}`);
+  if (!(Number.isInteger(cap) && cap > 0)) throw new Error(`maxParallelTracks must be a whole number above 0, got ${JSON.stringify(cap)}; fix it with alper config-set`);
   const status = Object.fromEntries(allTickets(spec).map(t => [t.id, t.status]));
   const busy = new Set(ms.tickets.filter(t => t.status === "in-progress").map(t => t.repo));
   const ready = [], waiting = [];
@@ -201,6 +249,7 @@ export function frontier(spec, msId) {
     const open = t.blockedBy.filter(b => status[b] !== "done");
     if (open.length) { waiting.push({ id: t.id, repo: t.repo, waitingOn: open }); continue; }
     if (busy.has(t.repo)) { waiting.push({ id: t.id, repo: t.repo, waitingOn: [`repo ${t.repo} busy`] }); continue; }
+    if (busy.size >= cap) { waiting.push({ id: t.id, repo: t.repo, waitingOn: [`cap ${cap} reached`] }); continue; }
     busy.add(t.repo);
     ready.push({ id: t.id, repo: t.repo, title: t.title });
   }
@@ -209,7 +258,7 @@ export function frontier(spec, msId) {
   const done = ms.tickets.filter(t => t.status === "done").map(t => t.id);
   const complete = done.length === ms.tickets.length && ms.tickets.length > 0;
   const stuck = !complete && !ready.length && !running.length;
-  return { milestone: msId, ready, running, blocked, waiting, done, complete, stuck };
+  return { milestone: msId, cap, ready, running, blocked, waiting, done, complete, stuck };
 }
 
 // --------------------------------------------------------------- graph
