@@ -166,7 +166,8 @@ export function readState(hub, { git = true } = {}) {
           .filter(x => x.title || x.md)
         : null,
       brainstorm: readBrainstorm(hub, sp.brainstorm),
-      links: protoLinks(sp).map(l => ({ ...l, file: path.relative(hp.dashboard, l.file).replace(/\\/g, "/"), verdictFile: l.verdictFile && path.relative(hp.dashboard, l.verdictFile).replace(/\\/g, "/") })),
+      // Paths from the hub root. The dashboard server serves them under /h/<id>/f/.
+      links: protoLinks(sp).map(l => ({ ...l, file: path.relative(hub, l.file).replace(/\\/g, "/"), verdictFile: l.verdictFile && path.relative(hub, l.verdictFile).replace(/\\/g, "/") })),
       milestones: s.milestones.map(m => ({
         id: m.id,
         title: m.title || m.id,

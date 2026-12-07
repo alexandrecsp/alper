@@ -56,7 +56,7 @@ Write `key`, `bases` (a map of repo to branch), and `title` into the frontmatter
 
 ## 5. Show the breakdown and ask
 
-Show, for each milestone: its title and goal, its acceptance check, its tickets (ID, repo, title, blocked by), and its ticket graph (the mermaid block in `milestone.md`). Run `alper dashboard`, and give its `url`, or its `file` path when `url` is null.
+Show, for each milestone: its title and goal, its acceptance check, its tickets (ID, repo, title, blocked by), and its ticket graph (the mermaid block in `milestone.md`). Run `alper dashboard up`, and give its `url`.
 
 Then ask one question with three options:
 

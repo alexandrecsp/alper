@@ -42,8 +42,13 @@ test("dashboard server: serves many hubs, one page each, read only, and stops", 
     assert.equal(st.running, false);
     assert.deepEqual(st.hubs, []);
 
+    // An older version wrote the page into the hub: up removes that copy.
+    fs.mkdirSync(path.join(a.hub, ".local", "dashboard"), { recursive: true });
+    fs.writeFileSync(path.join(a.hub, ".local", "dashboard", "index.html"), "OLD");
     const upA = ok(alper(a.hub, "dashboard", "up", "--port", "0")).json;
     assert.equal(upA.server.started, true);
+    assert.equal(upA.removedOld, true);
+    assert.ok(!fs.existsSync(path.join(a.hub, ".local", "dashboard")));
     assert.equal(upA.hubs, 1);
     assert.match(upA.url, /^http:\/\/127\.0\.0\.1:\d+\/h\/[\w-]+\/$/);
     assert.ok(upA.next);
@@ -75,6 +80,20 @@ test("dashboard server: serves many hubs, one page each, read only, and stops", 
     assert.equal((await get(upA.url.replace(/\/$/, ""))).status, 301);
     assert.equal((await get(`${upA.url}mermaid.min.js`, { method: "HEAD" })).status, 200);
 
+    // A prototype file: served in a sandbox, and only from a spec's prototypes/ folder.
+    const sid = fs.readdirSync(path.join(a.hub, ".local", "specs"))[0];
+    const pdir = path.join(a.hub, ".local", "specs", sid, "prototypes", "pay");
+    fs.mkdirSync(pdir, { recursive: true });
+    fs.writeFileSync(path.join(pdir, "final.html"), "<p>variant B</p>");
+    const proto = await get(`${upA.url}f/.local/specs/${sid}/prototypes/pay/final.html`);
+    assert.equal(proto.status, 200);
+    assert.equal(proto.body, "<p>variant B</p>");
+    assert.match(proto.headers["content-type"], /^text.html/);
+    assert.match(proto.headers["content-security-policy"], /^sandbox /, "the prototype gets its own origin");
+    assert.equal((await get(`${upA.url}f/alper.yaml`)).status, 404, "a hub file outside prototypes/");
+    assert.equal((await get(`${upA.url}f/.local/specs/${sid}/spec.md`)).status, 404, "a spec file outside prototypes/");
+    assert.equal((await get(`${upA.url}f/.local/specs/${sid}/prototypes/pay/..%2F..%2F..%2F..%2Falper.yaml`)).status, 404, "dots cannot climb out");
+
     // A change to the hub shows on the next request, with no render.
     makeSpec(a, { key: "FUNC-9" });
     assert.equal(extractState((await get(upA.url)).body).specs.length, 2);
@@ -96,7 +115,7 @@ test("dashboard server: serves many hubs, one page each, read only, and stops", 
     assert.equal(st.running, true);
     assert.equal(st.hubs.find(h => h.id === g.id).found, false);
 
-    // The file render gives the url too, when the server serves the hub.
+    // Plain `dashboard` gives the hub's url when the server serves it.
     assert.equal(ok(alper(a.hub, "dashboard")).json.url, upA.url);
 
     // Forget: by id or by path. With one hub left, / goes to it.

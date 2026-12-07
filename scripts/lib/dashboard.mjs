@@ -1,12 +1,10 @@
-// The dashboard renderer: the state reader's object, as one static HTML page in
-// .local/dashboard/. No CDN: the page loads the plugin's own mermaid copy.
-// The dashboard server (server/) serves the same page from memory.
+// The dashboard page builder: the state reader's object, as one HTML page and its state.js.
+// Only the dashboard server (server/) serves it, from memory; nothing is written to a hub.
+// No CDN: the page loads the plugin's own mermaid copy from the server.
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readState, stamp } from "./state.mjs";
-import { hubPaths } from "./hub.mjs";
 import { renderMarkdown, inline, esc } from "./markdown.mjs";
 import { parseRoundLine, isOpen } from "./brainstorm.mjs";
 export { parseRoundLine };
@@ -14,7 +12,6 @@ export { parseRoundLine };
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TEMPLATE = path.join(HERE, "..", "dashboard", "template.html");
 export const MERMAID = path.join(HERE, "..", "..", "vendor", "mermaid", "mermaid.min.js");
-export const STATE_JS = "state.js";
 // The dashboard's own version: the meta tag in the template, apart from the plugin's version.
 export function dashboardVersion(html) {
   const m = html && html.match(/<meta name="alper-dashboard-version" content="([^"]+)">/);
@@ -185,8 +182,7 @@ export function extractState(html) {
   return m ? JSON.parse(m[1]) : null;
 }
 
-// The page and its state.js for one state, in memory. The file renderer and the
-// dashboard server (server/) both use it, so the two pages are the same.
+// The page and its state.js for one state, in memory. The dashboard server serves both.
 export function buildPage(state) {
   const tpl = fs.readFileSync(TEMPLATE, "utf8");
   const version = dashboardVersion(tpl) || "?";
@@ -196,35 +192,11 @@ export function buildPage(state) {
     .replaceAll("__ALPER_DASH_VERSION__", esc(version))
     .replace("/*__ALPER_STATE__*/null", () => json);
   // The open page loads state.js again on each refresh, so it gets new state with no reload
-  // and the live view keeps running. A browser lets a file:// page load a script, but not fetch a file.
+  // and the live view keeps running.
   const js = `window.__alperNext && window.__alperNext(${json}, ${JSON.stringify(version)});\n`;
   return { html, js, version };
 }
 
-// The state.js that tells an open page its state is old: { at, error }.
+// The state.js that tells an open page its state is old: { at, error }. The server sends it
+// when it cannot read the hub, so the page keeps its last state and says so.
 export const staleJs = mark => `window.__alperStale && window.__alperStale(${embedJson(mark)});\n`;
-
-export function renderDashboard(hub, opts = {}) {
-  const state = opts.state || readState(hub);
-  const { html, js, version } = buildPage(state);
-  const dir = hubPaths(hub).dashboard;
-  fs.mkdirSync(dir, { recursive: true });
-  const out = path.join(dir, "index.html");
-  const was = fs.existsSync(out) ? dashboardVersion(fs.readFileSync(out, "utf8")) : null;
-  fs.writeFileSync(out, html);
-  fs.writeFileSync(path.join(dir, STATE_JS), js);
-  const mm = path.join(dir, "mermaid.min.js");
-  if (fs.existsSync(MERMAID) && (!fs.existsSync(mm) || fs.statSync(mm).size !== fs.statSync(MERMAID).size)) fs.copyFileSync(MERMAID, mm);
-  return { file: out, version, was, state };
-}
-
-// A redraw failed: the open page keeps old state. Replace state.js with a stale mark, so
-// the page says so on its next refresh. index.html stays as it is. The next redraw that
-// works writes full state again, and that clears the mark.
-export function markStale(hub, error) {
-  const dir = hubPaths(hub).dashboard;
-  if (!fs.existsSync(path.join(dir, "index.html"))) return null;
-  const mark = { at: stamp(Date.now()), error: String(error && error.message || error).slice(0, 300) };
-  fs.writeFileSync(path.join(dir, STATE_JS), staleJs(mark));
-  return mark;
-}

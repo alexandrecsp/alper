@@ -7,7 +7,7 @@ import { modelFor } from "../scripts/lib/model.mjs";
 import { checkSlug } from "../scripts/lib/hub.mjs";
 import { renderMarkdown } from "../scripts/lib/markdown.mjs";
 import { normalizeProfile } from "../scripts/lib/hub.mjs";
-import { parseFinding, findingParts, markStale, parseRoundLine, roundsHtml } from "../scripts/lib/dashboard.mjs";
+import { parseFinding, findingParts, staleJs, parseRoundLine, roundsHtml } from "../scripts/lib/dashboard.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -165,18 +165,12 @@ test("markdown: an indented plain line under a list item continues the item and 
   assert.match(n, /<li>a more text<ul class="plain"><li>nested<\/li><\/ul><\/li><li>b<\/li>/);
 });
 
-test("dashboard: a failed redraw writes a stale mark to state.js and leaves index.html as it was", () => {
-  const hub = fs.mkdtempSync(path.join(os.tmpdir(), "alper-stale-"));
-  assert.equal(markStale(hub, new Error("x")), null, "no page yet: nothing to mark");
-  const dir = path.join(hub, ".local", "dashboard");
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "index.html"), "PAGE");
-  const mark = markStale(hub, new Error("Cannot read </script> 'match'"));
-  assert.match(mark.at, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
-  const js = fs.readFileSync(path.join(dir, "state.js"), "utf8");
-  assert.match(js, /^window\.__alperStale && window\.__alperStale\(\{"at":"[^"]+","error":"Cannot read \\u003c\/script> 'match'"\}\);\n$/);
-  assert.equal(fs.readFileSync(path.join(dir, "index.html"), "utf8"), "PAGE");
-  fs.rmSync(hub, { recursive: true, force: true });
+test("dashboard: the stale mark that the server sends is safe JSON in a script", () => {
+  const js = staleJs({ at: "2026-12-07 10:00:00", error: "Cannot read </script> 'match'" });
+  assert.ok(js.startsWith("window.__alperStale && window.__alperStale({") && js.endsWith("});\n"));
+  assert.ok(!js.includes("</script>"), "the error text cannot close the script");
+  const mark = JSON.parse(js.slice(js.indexOf("(", js.indexOf("&&")) + 1, js.lastIndexOf(")")));
+  assert.deepEqual(mark, { at: "2026-12-07 10:00:00", error: "Cannot read </script> 'match'" });
 });
 
 test("finding: a deferred standards finding splits into label, body, evidence, source, and reason", () => {

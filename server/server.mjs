@@ -4,8 +4,9 @@
 //
 //   /                  the list of hubs (with one hub: that hub's page)
 //   /hubs.json         the list of hubs, for the page's hub picker
-//   /h/<id>/           the hub's dashboard, the same page that `alper dashboard` writes
+//   /h/<id>/           the hub's dashboard
 //   /h/<id>/state.js   the hub's state, which the open page loads again on each refresh
+//   /h/<id>/f/<path>   a file of a spec's prototypes/ folder, which the page links to
 //
 // Each request reads the hub fresh from its files and git (the state reader). The server
 // writes nothing to a hub. It listens on 127.0.0.1 only, and refuses a request whose Host
@@ -19,7 +20,7 @@ import path from "node:path";
 import { readState, stamp } from "../scripts/lib/state.mjs";
 import { buildPage, staleJs, MERMAID } from "../scripts/lib/dashboard.mjs";
 import { esc } from "../scripts/lib/markdown.mjs";
-import { CONFIG_FILE } from "../scripts/lib/hub.mjs";
+import { CONFIG_FILE, SPECS_DIR } from "../scripts/lib/hub.mjs";
 import { readHubs, files, writeJson, ROOT, pluginVersion, DEFAULT_PORT, PORT_TRIES } from "./control.mjs";
 
 const arg = name => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -69,6 +70,17 @@ function read(hub) {
   return buildPage(readState(hub.path));
 }
 
+// A prototype file: only under <hub>/.local/specs/<spec>/prototypes/, never outside it.
+const TYPES = { ".html": HTML, ".htm": HTML, ".css": "text/css; charset=utf-8", ".js": JS, ".mjs": JS, ".json": JSON_T, ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
+function protoFile(hub, rel) {
+  const specs = path.resolve(hub.path, SPECS_DIR);
+  const inSpecs = path.relative(specs, path.resolve(hub.path, rel));
+  const parts = inSpecs.split(path.sep);
+  if (path.isAbsolute(inSpecs) || parts[0] === ".." || parts.length < 3 || parts[1] !== "prototypes") return null;
+  const file = path.join(specs, inSpecs);
+  return fs.existsSync(file) && fs.statSync(file).isFile() ? file : null;
+}
+
 let allowedHosts = new Set();
 
 function handle(req, res) {
@@ -85,10 +97,17 @@ function handle(req, res) {
   if (p === "/hubs.json") return send(res, 200, JSON_T, JSON.stringify(hubs.map(h => ({ id: h.id, name: h.name, path: h.path, found: fs.existsSync(path.join(h.path, CONFIG_FILE)) }))));
   if (p === "/health") return send(res, 200, JSON_T, JSON.stringify({ ok: true, pid: process.pid, root: ROOT, version: pluginVersion() }));
 
-  const m = p.match(/^\/h\/([^/]+)(\/[^/]*)?$/);
+  const m = p.match(/^\/h\/([^/]+)(\/.*)?$/);
   const hub = m && hubs.find(h => h.id === m[1]);
   if (!hub) return send(res, 404, TEXT, "No such hub. See / for the list.\n");
   const rest = m[2];
+  if (rest && rest.startsWith("/f/")) {
+    const file = protoFile(hub, rest.slice(3));
+    if (!file) return send(res, 404, TEXT, "Not found.\n");
+    // A sandbox gives the file its own origin, so a prototype's script cannot read the hubs.
+    const type = TYPES[path.extname(file).toLowerCase()] || TEXT;
+    return send(res, 200, type, req.method === "HEAD" ? "" : fs.readFileSync(file), { "content-security-policy": "sandbox allow-scripts allow-forms allow-popups" });
+  }
   if (rest === undefined) return send(res, 301, TEXT, "", { location: `/h/${encodeURIComponent(hub.id)}/` });
   if (rest === "/" || rest === "/index.html") {
     try { return send(res, 200, HTML, read(hub).html); } catch (e) { log(`${hub.id}: ${e.message}`); return send(res, 500, HTML, errorPage(hub, e)); }

@@ -51,7 +51,7 @@ The catalog answers "which flows does the product have, and where do we start?".
 
    Rank by the signals you saw, not by the flow's name. Check: each flow has a `why`.
 6. **Write the catalog.** Write `knowledge/flows.yaml`. In a re-catalog, keep each id that exists: the id names the flow's feature file. Run `alper knowledge check`. Check: `errors` is empty.
-7. **Show it.** Run `alper dashboard`. Show the flows by risk, in a table: id, name, risk, why. Tell the developer that the grouping is a judgment, and ask them to correct it.
+7. **Show it.** Run `alper dashboard up`. Show the flows by risk, in a table: id, name, risk, why. Tell the developer that the grouping is a judgment, and ask them to correct it.
 8. **Ask the next step.** Write `# Discover · Next` by ROUND-FORMAT.md, with one question: the flows to discover, as in [Intent](#intent) step 3. Recommend the 2 or 3 flows of highest risk. Tell the developer that a flow that nobody reviews stays `@inferred`, so pick only the flows that the expert will review. Offer to commit the catalog: `alper hub-commit --subject "<state sentence>" knowledge/flows.yaml`.
 
 ## Discover flows
@@ -75,14 +75,14 @@ One `discoverer` agent discovers one flow. They run in parallel. You own `knowle
    Check: each flow of the batch is `done`, or you told the developer why it stopped.
 6. **Merge the leads.** For each line under a return's LEADS, find the flow in `knowledge/flows.yaml` whose entry points or units hold that code. Add the line to that flow's `leads`. Take the leads that you passed in each brief out of that flow's `leads` list. When no flow holds a lead, keep it for step 8. A lead for a flow of this batch waits for that flow's next discovery: say so in step 8.
 7. **Check the files.** Run `alper knowledge check`. Check: `errors` is empty. When a feature has an error, fix it yourself by FLOW.md's [Rules](FLOW.md#rules), or start its agent again with the error.
-8. **Show it.** Run `alper dashboard`. For each flow, tell the developer, in this order:
+8. **Show it.** Run `alper dashboard up`. For each flow, tell the developer, in this order:
    - the number of rules and scenarios;
    - each suspect, in one line, with its rule id;
    - **for the developer:** each DEV line, with its rule id, apart from the expert's questions;
    - **for the expert:** each EXPERT line, with its rule id;
    - each lead that you added to another flow, and each lead that no flow holds.
 
-   Then give the dashboard `url` from `alper dashboard`, or the `file` path when `url` is null, with `#k` at the end, to open the Knowledge view. Offer [Review](#review) for these features. Offer to commit the files: `alper hub-commit --subject "<state sentence>" knowledge/<id>.feature ... knowledge/flows.yaml`. Commit only when the developer says yes.
+   Then give the dashboard `url` from `alper dashboard up`, with `#k` at the end, to open the Knowledge view. Offer [Review](#review) for these features. Offer to commit the files: `alper hub-commit --subject "<state sentence>" knowledge/<id>.feature ... knowledge/flows.yaml`. Commit only when the developer says yes.
 
 ## Review
 
@@ -120,4 +120,4 @@ The developer gives a rule in words, for a feature. Ask the feature or the rule 
    - `ambiguous`: the outcome depends on a decision that nobody made. Name the decision.
 3. **Compare it with the code.** Read the code units that the proposal would change. Add a `# evidence:` line with its `[unit]` for each, and say in its note whether the code already does it.
 4. **Write it.** Add the rule to `knowledge/<feature>.feature` with `@proposed`, one `# fit:` line for each fit, and its evidence. Run `alper knowledge check <feature>`. Check: `errors` is empty.
-5. **Show it.** Run `alper dashboard`. Tell the developer each fit in one line, and whether the code already does it.
+5. **Show it.** Run `alper dashboard up`. Tell the developer each fit in one line, and whether the code already does it.

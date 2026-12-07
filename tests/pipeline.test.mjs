@@ -7,7 +7,9 @@ import path from "node:path";
 import { makeProduct, makeSpec, alper, alperIn, change, git, CLI, TICKET_BODY, SHAPE } from "./fixture.mjs";
 import { spawnSync } from "node:child_process";
 import { readState, statusText, counts } from "../scripts/lib/state.mjs";
-import { extractState } from "../scripts/lib/dashboard.mjs";
+import { extractState, buildPage } from "../scripts/lib/dashboard.mjs";
+// The page that the dashboard server serves for a hub, built in memory.
+const page = hub => buildPage(readState(hub));
 import { loadSpec, loadMilestone, frontier } from "../scripts/lib/plan.mjs";
 import { readDoc } from "../scripts/lib/frontmatter.mjs";
 import { encodeProject } from "../scripts/lib/providers/claude-code.mjs";
@@ -725,19 +727,12 @@ describe("status and dashboard", () => {
       fs.writeFileSync(path.join(fx.hub, ".local", "specs", id, "milestones", "M001", "acceptance", "check.md"), "---\nkind: script\ncommand: node acceptance/run.mjs\n---\n\n## What it proves\n\nA card saves.\n");
       fs.writeFileSync(path.join(fx.hub, ".local", "specs", id, "milestones", "M001", "acceptance", "run.mjs"), "console.log('</script><b>x</b>')\n");
 
-      const first = JSON.parse(ok(alper(fx.hub, "dashboard")).out);
-      const file = first.file;
+      assert.ok(!fs.existsSync(path.join(fx.hub, ".local", "dashboard")), "commands write no page into the hub: the server builds it");
+      const first = page(fx.hub);
+      const html = first.html;
       assert.match(first.version, /^\d+\.\d+\.\d+$/);
-      assert.equal(first.changed, first.was !== first.version);
-      const again = JSON.parse(ok(alper(fx.hub, "dashboard")).out);
-      assert.deepEqual([again.was, again.changed], [first.version, false], "a second render finds the page on the current version");
-      assert.ok(file.endsWith(path.join(".local", "dashboard", "index.html")));
-      assert.ok(fs.existsSync(path.join(path.dirname(file), "mermaid.min.js")), "offline mermaid copy");
-      const html = fs.readFileSync(file, "utf8");
       assert.ok(html.includes(`v${first.version}</div>`) && !html.includes("__ALPER_"), "the sidebar shows the dashboard version");
-      fs.writeFileSync(file, html.replace(/(name="alper-dashboard-version" content=")[^"]+/, (_, a) => a + "0.0.1"));
-      const old = JSON.parse(ok(alper(fx.hub, "dashboard")).out);
-      assert.deepEqual([old.was, old.version, old.changed], ["0.0.1", first.version, true], "an old page is replaced and reported");
+      assert.ok(html.includes('<script src="mermaid.min.js">'), "mermaid comes from the server, not a CDN");
       assert.ok(!/cdn\.|https?:\/\/[^"'\s]*\.js/.test(html.replace(/https?:\/\/(www\.)?w3\.org[^"'\s]*/g, "")), "no CDN");
       assert.ok(!html.includes("console.log('</script>"), "embedded text cannot close the script");
 
@@ -762,7 +757,7 @@ describe("status and dashboard", () => {
       assert.deepEqual(t1.files, ["T001.txt"], "the live view gets the paths that a ticket commit touched");
       assert.deepEqual(t1.churn, { "T001.txt": 1 }, "and the changed lines of each path");
       assert.deepEqual(embedded.specs[0].milestones[0].tickets[1].files, [], "a ticket with no commit touched no files");
-      const stateJs = fs.readFileSync(path.join(path.dirname(file), "state.js"), "utf8");
+      const stateJs = first.js;
       assert.ok(stateJs.startsWith("window.__alperNext && window.__alperNext({") && stateJs.trimEnd().endsWith(`, "${first.version}");`), "the page reads new state from state.js, with no reload");
       assert.ok(!stateJs.includes("console.log('</script>"), "state.js uses the same safe JSON");
       assert.ok(embedded.specs[0].doc.some(s => s.title === "User Stories" && /<ol class="plain">/.test(s.html)));
@@ -779,7 +774,7 @@ describe("status and dashboard", () => {
         .replace("## Rounds\n", "## Rounds\n\n### What · Round 1\n- Q1 [Scope] Saved cards only · Options: A Yes; B No · Recommended: A · Answer: A\n")
         .replace("## Open questions\n", "## Open questions\n\n- Who owns refunds?\n");
       fs.writeFileSync(file, rec);
-      const b = extractState(fs.readFileSync(JSON.parse(ok(alper(fx.hub, "dashboard")).out).file, "utf8")).specs[0].brainstorm;
+      const b = extractState(page(fx.hub).html).specs[0].brainstorm;
       assert.deepEqual([b.phase, b.greenfield, b.whatConfirmed], ["what", false, false]);
       assert.deepEqual(b.sections.map(s => s.title), ["Rounds", "Open questions"], "sections with only template hints are left out");
       assert.deepEqual(b.stats, { rounds: 1, questions: 1, openAnswers: 0, openQuestions: 1 });
@@ -792,7 +787,7 @@ describe("status and dashboard", () => {
     const { fx, id } = approved();
     try {
       ok(alper(fx.hub, "config-set", "budget.milestone.usd=10", "budget.spec.usd=50"));
-      let embedded = extractState(fs.readFileSync(JSON.parse(ok(alper(fx.hub, "dashboard")).out).file, "utf8"));
+      let embedded = extractState(page(fx.hub).html);
       assert.equal(embedded.specs[0].cost, null, "never measured: no cost");
       assert.deepEqual(embedded.hub.budget, { milestoneUsd: 10, milestoneMinutes: null, specUsd: 50 });
       const at = "2026-12-01T10:00:00.000Z";
@@ -801,7 +796,7 @@ describe("status and dashboard", () => {
         total: { usd: 21, activeMinutes: 40 }, planning: { usd: 6 }, build: { usd: 15 },
         milestones: { M001: { total: { usd: 6.2, activeMinutes: 12 } } },
       }));
-      embedded = extractState(fs.readFileSync(JSON.parse(ok(alper(fx.hub, "dashboard")).out).file, "utf8"));
+      embedded = extractState(page(fx.hub).html);
       assert.deepEqual(embedded.specs[0].cost, {
         usd: 21, planningUsd: 6, buildUsd: 15, activeMinutes: 40, measuredAt: at, provider: "claude-code",
         milestones: { M001: { usd: 6.2, activeMinutes: 12 } },
@@ -813,7 +808,8 @@ describe("status and dashboard", () => {
     const fx = makeProduct();
     try {
       assert.match(ok(alper(fx.hub, "status")).out, /No specs/);
-      ok(alper(fx.hub, "dashboard"));
+      assert.ok(!page(fx.hub).html.includes("__ALPER_"));
+      assert.equal(ok(alper(fx.hub, "dashboard")).json.url, null, "no server serves the hub: no url");
     } finally { fx.cleanup(); }
   });
 });
@@ -987,7 +983,7 @@ describe("structured writes", () => {
       assert.match(readDoc(check).body, /pays once\.[\s\S]*- Result: fail/, "a rewrite keeps the Last run");
       ok(alperIn(fx.hub, "", "acceptance", id, "M001", "result", "pass"));
       assert.match(readDoc(check).body, /- Result: pass\n*$/);
-      ok(alper(fx.hub, "dashboard"));
+      assert.ok(!page(fx.hub).html.includes("__ALPER_"), "the page renders the check");
     } finally { fx.cleanup(); }
   });
 });

@@ -25,7 +25,7 @@ When the words fit no row, ask the developer which action they want, with the fo
 
 ## Up
 
-1. Run `alper dashboard up`. It adds the current hub to the server's list, and starts the server when it is not running. A second hub joins the running server. A server from an older plugin restarts. Outside a hub, it starts the server with the hubs already on the list, and `hub` is null: tell the developer to run `/alper:dashboard` inside a hub to add one. It prints JSON: `url`, `hub`, `hubs` (the number of hubs on the list), and `server` (`pid`, `port`, `savedPort`, `started`, `restarted`, `moved`).
+1. Run `alper dashboard up`. It adds the current hub to the server's list, and starts the server when it is not running. A second hub joins the running server. A server from an older plugin restarts. Outside a hub, it starts the server with the hubs already on the list, and `hub` is null: tell the developer to run `/alper:dashboard` inside a hub to add one. It prints JSON: `url`, `hub`, `hubs` (the number of hubs on the list), `removedOld` (true when it removed the page that older versions wrote to the hub's `.local/dashboard/`), and `server` (`pid`, `port`, `savedPort`, `started`, `restarted`, `moved`).
 2. Give the developer the `url`. Open it yourself only when they ask.
 3. When `server.restarted` is true, tell the developer to reload any open dashboard tab. When `server.moved` is true, tell them that the server moved to the new port, so the old URLs stop working.
 4. When `hubs` is more than 1, tell the developer that the header has a hub picker.
@@ -49,10 +49,10 @@ The server starts on the saved port, else 7480. When that port is busy, the serv
 
 ## The page
 
-- It is the same page that `alper dashboard` (no action) writes to the hub's `.local/dashboard/index.html`. Other skills run that command after a state write. It prints `url` when the server serves the hub, so they give the URL, else the file path.
-- The server reads the hub fresh from its files and git on each request. It writes nothing to a hub. It listens on 127.0.0.1 only, and answers only to `127.0.0.1` and `localhost`. It is never published or shared.
+- Only the server serves the page. No command writes a page into the hub. Other skills run `alper dashboard up` to give the developer the URL.
+- The server reads the hub fresh from its files and git on each request. It writes nothing to a hub. It also serves the files of each spec's `prototypes/` folder at `/h/<id>/f/<path>`, in a sandbox, so the Prototypes links open. It listens on 127.0.0.1 only, and answers only to `127.0.0.1` and `localhost`. It is never published or shared.
 - `/` lists the hubs. With one hub, it opens that hub.
-- The page loads its state again every 10 seconds (the hub's `dashboard.refresh`) and redraws in place, with no reload. The **Live** button pauses and resumes it. When a read fails, the button shows **Stale**, and the page keeps its last state. The selection lives in the URL hash, and the main panel keeps its scroll position.
+- The page loads its state again every 10 seconds (the hub's `dashboard.refresh`) and redraws in place, with no reload. The **Live** button pauses and resumes it. When a read fails or the server does not answer, the button shows **Stale**, and the page keeps its last state. The selection lives in the URL hash, and the main panel keeps its scroll position.
 - Shows a live view in the right sidebar: the selected spec as a turning ball of nodes (milestones, repos, branches, tickets, touched files, findings, follow-ups), with an event log below it. Small events glow in place. A stop, a blocked ticket, or a finished milestone turns the ball to bring its node to the front, one at a time. Click a node or a log line to go to it.
 - Shows its own version (the `alper-dashboard-version` meta tag in `scripts/dashboard/template.html`) at the bottom of the left sidebar. This version is apart from the plugin version. Bump it when the page changes. When the template version changes, an open page reloads itself.
 - Shows the spec's cost in the Overview tiles (total, planning and build, against `budget.spec.usd`) and each milestone's cost in its panel (against `budget.milestone.usd`). It is the last cost that `alper cost` wrote to `cost.json`, not a live number, so the tile shows when it was measured. The page never measures.

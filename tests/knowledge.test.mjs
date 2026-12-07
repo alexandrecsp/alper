@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseFeature, parseEvidence, parseVerdict, readKnowledge, buildGraph, summarize, KnowledgeError } from "../scripts/lib/knowledge.mjs";
 import { readState } from "../scripts/lib/state.mjs";
-import { renderDashboard, extractState } from "../scripts/lib/dashboard.mjs";
+import { buildPage, extractState } from "../scripts/lib/dashboard.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXAMPLES = path.join(ROOT, "mockups", "knowledge");
@@ -172,14 +172,14 @@ test("state: a hub with no knowledge folder has empty knowledge", () => {
 
 test("dashboard: one page holds both views; the knowledge rides in the same state", () => {
   const hub = hubWith({ "frete.feature": PT.replace("Frete pelo CEP", "Frete pelo CEP </script><b>x</b>") });
-  const r = renderDashboard(hub);
-  const html = fs.readFileSync(r.file, "utf8");
+  const r = buildPage(readState(hub));
+  const html = r.html;
   assert.ok(!html.includes("__ALPER_"), "every placeholder is filled, the version in both views too");
   assert.ok(['mode-hub', 'mode-ws', 'mode-kn'].every(id => html.includes(`id="${id}"`)), "the switch");
   assert.ok(!html.includes("CEP </script><b>"), "rule text cannot close the script");
   const st = extractState(html);
   assert.equal(st.knowledge.features[0].rules[0].name, "Frete pelo CEP </script><b>x</b>");
-  const js = fs.readFileSync(path.join(path.dirname(r.file), "state.js"), "utf8");
+  const js = r.js;
   assert.ok(js.includes('"knowledge":{'), "the refresh brings new knowledge with no reload");
 });
 

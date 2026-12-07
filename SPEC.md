@@ -245,7 +245,6 @@ flowchart TB
   - `specs/001-saved-card/milestones/M001/acceptance/` (the check that `tester` writes)
   - `specs/001-saved-card/milestones/M001/review.md` (findings and judge verdicts)
   - `specs/001-saved-card/milestones/M001/tickets/T001.md`
-  - `dashboard/index.html` and `dashboard/mermaid.min.js` (generated, see Dashboard)
   - `archive/001-saved-card/` (a spec that prune archived; see Prune)
   - `prs/<repo>--<branch>.md` (a PR body that `/alper:pull-request` wrote; deleted once the PR is open; see Pull request)
   - `specs/001-saved-card/handoffs/<date>-<slug>.md` (a handoff about this spec) and `handoffs/<date>-<slug>.md` (a handoff about other work, with `from` naming its origin spec; see Handoff)
@@ -415,7 +414,7 @@ gitGraph
 - The main thread is the orchestrator. It starts all agents. It never writes code.
 - Parallel across repos, sequential in one repo. No worktrees and no merge agent. `maxParallelTracks` in `alper.yaml` (default 3) caps the builders that run at once; `alper frontier` applies it.
 - Each ticket: `builder` builds with TDD at the spec's seams, runs the repo's check commands, and commits through the `commit` skill.
-- The deterministic logic is in scripts that the skills call: key validation, commit message format check, milestone ceiling, frontier calculation, ticket graph generation, resume reconciliation, the model lookup, the state reader, and the dashboard renderer.
+- The deterministic logic is in scripts that the skills call: key validation, commit message format check, milestone ceiling, frontier calculation, ticket graph generation, resume reconciliation, the model lookup, the state reader, and the dashboard page builder.
 
 **Brakes.** Each brake stops the build and writes its number and reason to `stopReason` (see State):
 
@@ -631,10 +630,9 @@ The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It use
 - One script, the **state reader**, reads the hub's `.local/` files and git. It has two outputs: text for `/alper:status`, and HTML for the dashboard. The two outputs always show the same data.
 - The dashboard is a read-only view. It never stores state and never writes to the hub.
 - The state reader also reads the hub's knowledge. The page has three views behind a switch in the header: **Hub** (the hub's repos with their branch, last commit, and check commands; its specs; its settings; its ADRs; its pending handoffs; and its glossary), **Workshop** (the pipeline), and **Knowledge** (features, rules, and code units as a force graph, a tree of rules, and the rule's scenarios). The hash says which view is on (`#h` for Hub, `#k` or `#k/<node id>` for Knowledge), and each view keeps its last hash. The Workshop sidebar and the spec title show each spec by its number only. The spec head groups the spec's repos by base branch, with each repo's ticket count, so many repos stay readable. The overview has one titled level for the spec, the milestone, and the milestone's tickets and review. The knowledge rides in `state.js`, so a new rule shows with no reload.
-- The renderer writes a static page to `.local/dashboard/index.html`. It renders the markdown of the spec, milestone, and ticket files to HTML, and embeds all data in the page. It also writes the same data to `.local/dashboard/state.js`, for an open page.
-- The plugin ships its own copy of mermaid. The renderer copies it to `.local/dashboard/`, so the page works offline. No CDN.
-- The orchestrator runs the renderer after each state write.
-- `alper dashboard` runs the renderer. It gives the path of the page, and the server URL of the hub when the server serves it.
+- Only the dashboard server serves the page (see Server). No command writes a page into the hub, so a state write costs no render. The page builder renders the markdown of the spec, milestone, and ticket files to HTML, and embeds all data in the page and in `state.js`, in memory.
+- The plugin ships its own copy of mermaid, and the server serves it, so the page works offline. No CDN.
+- `alper dashboard` gives the URL of the hub's page when the server serves it, else null. Skills run `alper dashboard up` to give the developer the URL.
 - The page stays on this machine. It is never published or shared.
 
 **Server**
@@ -642,13 +640,14 @@ The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It use
 - `/alper:dashboard` turns the dashboard server up or down. The server is one local process for the whole machine. It serves many hubs, one hub at a time, each at `/h/<id>/`. `/` lists the hubs; with one hub, it opens that hub. When the server serves two or more hubs, the page header has a hub picker.
 - The code is in `server/`: `server.mjs` is the process, and `control.mjs` keeps the list of hubs and starts and stops the process. The CLI commands are `alper dashboard up [--port N]`, `down`, `status`, and `forget [hub]`.
 - Its files are outside every hub and outside the plugin, because a plugin update replaces the plugin folder: `$ALPER_HOME/dashboard/`, else `~/.alper/dashboard/`. `hubs.json` is the list of hubs, `server.json` is the running process (pid, port, URL, plugin folder, plugin version), and `server.log` is its output, and `settings.json` holds the developer's port.
-- `up` adds the current hub to the list and starts the server when it is not running. A server from another plugin folder or version stops first, so the page always comes from the plugin that runs the command. `down` stops the process and keeps the list. A hub's id is its URL path, so it never changes once given.
-- On each request, the server reads the hub fresh from its files and git with the state reader, and builds the same page and `state.js` as the renderer, in memory. It writes nothing to a hub. A hub folder with no `alper.yaml` is an error, not an empty hub. A failed read gives the stale mark in `state.js`, so an open page keeps its last state.
+- `up` adds the current hub to the list and starts the server when it is not running. It removes the page that older versions wrote to the hub's `.local/dashboard/`. A server from another plugin folder or version stops first, so the page always comes from the plugin that runs the command. `down` stops the process and keeps the list. A hub's id is its URL path, so it never changes once given.
+- On each request, the server reads the hub fresh from its files and git with the state reader, and builds the page and `state.js` in memory. It writes nothing to a hub. A hub folder with no `alper.yaml` is an error, not an empty hub. A failed read gives the stale mark in `state.js`, so an open page keeps its last state. A server that does not answer gives the same mark on the page.
+- It serves the files of each spec's `prototypes/` folder at `/h/<id>/f/<path from the hub root>`, and no other hub file, so the Prototypes links open. Each such file has a `sandbox` Content-Security-Policy: it gets its own origin, so a prototype's script cannot read the hubs.
 - It listens on 127.0.0.1 only, takes only GET and HEAD, and refuses a request whose Host is not `127.0.0.1` or `localhost` with its port, so a web page cannot read a hub through DNS rebinding. The server starts on the saved port, else 7480; a busy port moves it to the next free one. `up --port N` saves the port for later starts and moves a running server to it. With no port, `up` leaves a running server on its port.
 
 **Behavior**
 
-- Every 10 seconds, the page loads `state.js` again as a script (a `file://` page can load a script but cannot fetch a file). From the server, `state.js` is fresh state on each load. If the data changed, the page redraws in place, with no reload, so the live view keeps running. If `state.js` names a new dashboard version, the page reloads. A "Live" button pauses and resumes the refresh.
+- Every 10 seconds, the page loads `state.js` again as a script. The server reads the hub fresh on each load. If the data changed, the page redraws in place, with no reload, so the live view keeps running. If `state.js` names a new dashboard version, the page reloads. A "Live" button pauses and resumes the refresh.
 - The URL hash holds the view and the selection, for example `#001-saved-card/M002/T006/~ticket`. They stay after a reload.
 - The page scrolls inside its panels, so the browser does not keep the scroll position on reload. The page saves the scroll position of each panel before a reload and restores it after. A change of view starts at the top.
 - Rendered mermaid diagrams are cached in the browser session, so a reload does not draw them again or change the page height.

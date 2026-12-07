@@ -14,7 +14,6 @@ import * as P from "./lib/plan.mjs";
 import * as O from "./lib/ops.mjs";
 import * as G from "./lib/gitops.mjs";
 import { readState, statusText } from "./lib/state.mjs";
-import { renderDashboard, markStale } from "./lib/dashboard.mjs";
 import * as D from "../server/control.mjs";
 import { knowledgeState, checkKnowledge, setRule, KnowledgeError } from "./lib/knowledge.mjs";
 import { head as gitHead } from "./lib/git.mjs";
@@ -65,15 +64,6 @@ function hubOf(opt) {
   return opt.hub ? path.resolve(opt.hub) : H.findHub();
 }
 
-// A failed redraw must not fail the command that changed the hub. The open page shows
-// a stale mark instead, so nobody reads old state as live.
-function redraw(hub) {
-  try { renderDashboard(hub); } catch (e) {
-    process.stderr.write(`dashboard not rendered: ${e.message}\n`);
-    try { markStale(hub, e); } catch { /* the hub has no dashboard folder */ }
-  }
-}
-
 // Brake 7: when the milestone or the spec is over its budget, stop the milestone and
 // print the brake. Returns the exit code, or null when the build may go on. With no
 // budget, or a provider that cannot measure cost, the brake is off.
@@ -81,7 +71,6 @@ function brake7(hub, id, ms) {
   const s = K.budgetStatus(hub, id, ms);
   if (!s.on || !s.over) return null;
   O.stopMilestone(hub, id, ms, 7, s.reasons.join("; "));
-  redraw(hub);
   out({ milestone: ms, brake: 7, reasons: s.reasons, used: s.used, limits: s.limits, ready: [], result: "BRAKE 7: over budget. Start no new ticket. Let the running builders finish, then stop." });
   return 3;
 }
@@ -148,7 +137,7 @@ Build
 
 Status
   status [spec] [--json]
-  dashboard                 write the hub's page to .local/dashboard/ (and its url when the server serves the hub)
+  dashboard                 the url of this hub's page (null when the server does not serve it)
   dashboard up [--port N]   add the hub to the dashboard server, and start the server (default port ${D.DEFAULT_PORT});
                             --port is saved for later starts, and moves a running server
   dashboard down            stop the dashboard server (the list of hubs stays)
@@ -288,7 +277,6 @@ const C = {
     const sp = H.specPaths(hub, id);
     fs.mkdirSync(sp.dir, { recursive: true });
     copyTemplate("brainstorm.md", sp.brainstorm, { id, date: new Date().toISOString().slice(0, 10) });
-    redraw(hub);
     out({ id, dir: sp.dir, brainstorm: sp.brainstorm });
   },
 
@@ -304,9 +292,9 @@ const C = {
     const id = H.resolveSpecId(hub, pos[0]);
     const sub = need(pos[1], "amend subcommand (start or check)");
     try {
-      if (sub === "start") { const r = A.startAmend(hub, id); redraw(hub); out(r); return 0; }
+      if (sub === "start") { const r = A.startAmend(hub, id); out(r); return 0; }
       if (sub === "check") { const r = A.checkAmend(hub, id); out(r); return r.ok ? 0 : 1; }
-      if (sub === "drop") { const r = A.dropOpen(hub, id, need(pos[2], "M003 or M002/T004")); redraw(hub); out(r); return 0; }
+      if (sub === "drop") { const r = A.dropOpen(hub, id, need(pos[2], "M003 or M002/T004")); out(r); return 0; }
     } catch (e) { if (e instanceof A.AmendError) { out({ ok: false, errors: [e.message] }); return 1; } throw e; }
     throw new Usage("amend takes start, check, or drop");
   },
@@ -323,7 +311,6 @@ const C = {
     }
     O.setSpecStage(hub, id, stage);
     if (amend && stage === "approved") A.finishAmend(hub, id);
-    redraw(hub);
     out({ ok: true, spec: id, stage });
   },
 
@@ -368,7 +355,6 @@ const C = {
     let rows;
     try { rows = JSON.parse(readInput(opt) || "null"); } catch (e) { out({ ok: false, errors: [`stdin is not JSON: ${e.message}`] }); return 1; }
     const r = O.writeTestPlan(hub, id, need(pos[1], "milestone ID"), need(pos[2], "ticket ID"), rows);
-    if (r.ok) redraw(hub);
     out(r);
     return r.ok ? 0 : 1;
   },
@@ -385,7 +371,6 @@ const C = {
     if (sub === "write") r = W.writeCheck(hub, dir, fields(pos.slice(3)), readInput(opt));
     else if (sub === "result") r = W.writeResult(dir, need(pos[3], "pass, fail, or unverified"), readInput(opt));
     else throw new Usage("acceptance takes write or result");
-    redraw(hub);
     out({ ok: true, ...r });
   },
 
@@ -410,7 +395,6 @@ const C = {
     const ids = pos[1] ? [pos[1]] : spec.milestones.map(m => m.id);
     const r = {};
     for (const m of ids) r[m] = P.writeTicketGraph(hub, id, m);
-    redraw(hub);
     out(pos[1] ? r[pos[1]] : r);
   },
 
@@ -435,7 +419,6 @@ const C = {
     const b = brake7(hub, id, ms);
     if (b !== null) return b;
     O.setPhase(hub, id, ms, need(pos[2], "phase"));
-    redraw(hub);
     out({ ok: true, milestone: ms, phase: pos[2] });
   },
 
@@ -448,7 +431,6 @@ const C = {
     const prof = H.readProfiles(hub)[t.repo];
     if (prof && G.lacksTestCommand(prof, t)) { out({ ok: false, ticket: t.id, error: G.testCommandError(t.repo) }); return 1; }
     O.setTicket(hub, id, pos[1], pos[2], { status: "in-progress" });
-    redraw(hub);
     out({ ok: true, ticket: pos[2], status: "in-progress" });
   },
 
@@ -456,7 +438,6 @@ const C = {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
     O.blockTicket(hub, id, need(pos[1], "milestone ID"), need(pos[2], "ticket ID"), need(pos[3], "brake number"), need(pos.slice(4).join(" "), "reason"));
-    redraw(hub);
     out({ ok: true, ticket: pos[2], status: "blocked" });
   },
 
@@ -464,7 +445,6 @@ const C = {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
     out(O.setTicket(hub, id, need(pos[1], "milestone ID"), need(pos[2], "ticket ID"), fields(pos.slice(3))));
-    redraw(hub);
   },
 
   "set-ms": ({ pos, opt }) => {
@@ -473,14 +453,12 @@ const C = {
     const f = fields(pos.slice(2));
     if ("phase" in f) throw new Usage("use the phase command to change the phase");
     out(O.setMilestone(hub, id, need(pos[1], "milestone ID"), f));
-    redraw(hub);
   },
 
   stop: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
     const r = O.stopMilestone(hub, id, need(pos[1], "milestone ID"), need(pos[2], "brake number"), need(pos.slice(3).join(" "), "reason"), opt.ticket);
-    redraw(hub);
     out({ ok: true, ...r });
     return 3;
   },
@@ -492,7 +470,6 @@ const C = {
     const kind = need(pos[2], "judge or acceptance");
     const r = kind === "judge" ? O.judgeRound(hub, id, ms) : kind === "acceptance" ? O.acceptanceRound(hub, id, ms, opt.evidence) : null;
     if (!r) throw new Usage("round takes judge or acceptance");
-    redraw(hub);
     out(r.brake ? { ...r, result: `BRAKE ${kind === "judge" ? 3 : 6}: the build stops` } : { ...r, result: "run the fix round" });
     return r.brake ? 3 : 0;
   },
@@ -508,7 +485,6 @@ const C = {
     if (typeof opt.spec !== "string" && typeof opt.key !== "string") throw new Usage("commit needs --spec <spec>, or --key <key> for a commit outside a spec");
     const spec = typeof opt.spec === "string" ? H.resolveSpecId(hub, opt.spec) : null;
     const r = G.commit(hub, { spec, key: typeof opt.key === "string" ? opt.key : null, repo: need(opt.repo, "--repo"), subject: need(opt.subject, "--subject"), body: opt.body === true ? "" : opt.body, type: opt.type, ticket: opt.ticket, skipChecks: !!opt["skip-checks"] });
-    redraw(hub);
     if (r.brake) { out({ ...r, result: `BRAKE ${r.brake}: ${opt.ticket} failed the gate (checks or secret scan) ${r.attempts}/${r.limit} times. Return blocked.` }); return 3; }
     out(r);
     return r.ok ? 0 : 1;
@@ -556,7 +532,6 @@ const C = {
     else if (sub === "fixed") r = O.setFix(hub, id, ms, need(pos[3], "finding ID"), need(pos[4], "fix SHA"));
     else if (sub === "list") r = O.readReview(H.milestonePaths(hub, id, ms).review);
     else throw new Usage("review takes add, add-json, verdict, fixed, or list");
-    if (sub !== "list") redraw(hub);
     out(r);
   },
 
@@ -564,7 +539,6 @@ const C = {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
     const r = G.squash(hub, { spec: id, ms: need(pos[1], "milestone ID"), repo: need(pos[2], "repo"), subject: opt.subject, body: opt.body === true ? "" : opt.body, type: opt.type });
-    redraw(hub);
     out(r);
     return r.ok ? 0 : 1;
   },
@@ -572,7 +546,6 @@ const C = {
   "finish-squash": ({ pos, opt }) => {
     const hub = hubOf(opt);
     const r = G.finishSquash(hub, H.resolveSpecId(hub, pos[0]), need(pos[1], "milestone ID"));
-    redraw(hub);
     out(r);
     return r.ok ? 0 : 1;
   },
@@ -589,7 +562,6 @@ const C = {
   resume: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const r = G.resume(hub, H.resolveSpecId(hub, pos[0]));
-    redraw(hub);
     out(r);
   },
 
@@ -614,7 +586,6 @@ const C = {
       if (!ms) throw new Usage(`no ticket ${target}`);
       r = O.unblockTicket(hub, id, ms.id, target, { reason, force: !!opt.force });
     } else throw new Usage("unblock takes a ticket ID (T001) or a milestone ID (M001)");
-    redraw(hub);
     out({ ok: true, ...r, next: `/alper:build ${id}` });
   },
 
@@ -629,7 +600,6 @@ const C = {
   cost: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const c = K.measure(hub, H.resolveSpecId(hub, pos[0]));
-    redraw(hub);
     out(opt.json ? c : K.costText(c));
   },
 
@@ -645,16 +615,15 @@ const C = {
     out(opt.json ? state : statusText(state, id));
   },
 
-  // The page as a file in the hub, or the dashboard server (server/), which serves many hubs.
+  // The dashboard server (server/): one local process that serves the page of many hubs.
+  // Nothing is written to a hub: the server reads each hub fresh on each request.
   dashboard: ({ pos, opt }) => {
-    const sub = pos[0] || "render";
+    const sub = pos[0] || "url";
     const home = D.homeDir();
-    const urlOf = hub => { const info = D.serverInfo(home), e = D.findHubEntry(home, hub); return info && e ? D.hubUrl(info, e.id) : null; };
-    if (sub === "render") {
-      const hub = hubOf(opt);
-      let r;
-      try { r = renderDashboard(hub); } catch (e) { try { markStale(hub, e); } catch { /* no dashboard folder */ } throw e; }
-      out({ file: r.file, version: r.version, was: r.was, changed: r.was !== r.version, url: urlOf(hub) });
+    if (sub === "url") {
+      const hub = hubOf(opt), info = D.serverInfo(home), e = D.findHubEntry(home, hub);
+      const url = info && e ? D.hubUrl(info, e.id) : null;
+      out({ url, running: !!info, served: !!e, next: url ? "Give the developer the url." : "Run `dashboard up` to serve this hub, then give the developer its url." });
       return;
     }
     if (sub === "up") {
@@ -663,10 +632,14 @@ const C = {
       let hub = null;
       try { hub = hubOf(opt); } catch (e) { if (!(e instanceof H.HubError)) throw e; }
       const entry = hub ? D.addHub(home, hub).entry : null;
+      // Older versions wrote the page into the hub. The server replaces it: remove the old copy.
+      const old = hub ? path.join(hub, H.OLD_DASHBOARD_DIR) : null;
+      const removedOld = !!old && fs.existsSync(old);
+      if (removedOld) fs.rmSync(old, { recursive: true, force: true });
       const s = D.up(home, { port });
       out({
         url: entry ? D.hubUrl(s, entry.id) : `${s.url}/`,
-        hub: entry, hubs: D.readHubs(home).length,
+        hub: entry, hubs: D.readHubs(home).length, removedOld,
         server: { pid: s.pid, port: s.port, savedPort: D.savedPort(home), started: s.started, restarted: s.restarted, moved: s.moved, home },
         next: entry ? "Give the developer the url. The page refreshes itself while the server runs."
           : "No hub here: the server serves only the hubs on its list. Run `dashboard up` inside a hub, or with --hub <path>, to add one.",
@@ -693,11 +666,11 @@ const C = {
       out({ removed, hubs: D.readHubs(home).length, next: removed ? "The server no longer serves this hub." : `The server's list has no hub "${ref}". Run \`dashboard status\` for the list.` });
       return removed ? 0 : 1;
     }
-    throw new Usage("dashboard [up [--port N] | down | status | forget [hub]]");
+    throw new Usage("dashboard [url | up [--port N] | down | status | forget [hub]]");
   },
 
   // The hub's knowledge (knowledge/*.feature): a summary, a check against the repos on this
-  // machine, or a change to one rule. Each write redraws the dashboard.
+  // machine, or a change to one rule.
   knowledge: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const dir = H.hubPaths(hub).knowledge;
@@ -736,7 +709,6 @@ const C = {
       if (!status && suspect === null && !note) throw new Usage("knowledge set needs --status, --suspect on|off, or --note");
       try { out(setRule(dir, rule, { status, suspect, note })); }
       catch (e) { if (e instanceof KnowledgeError) { out({ error: e.message }); return 1; } throw e; }
-      redraw(hub);
       return 0;
     }
     throw new Usage(`unknown knowledge command "${sub}"; use summary, inventory, check, or set`);
@@ -762,7 +734,6 @@ const C = {
       try { done.push(pruneSpec(hub, H.resolveSpecId(hub, ref), { force: !!opt.force })); }
       catch (e) { if (e instanceof PruneError || e instanceof H.HubError) errors.push(`${ref}: ${e.message}`); else throw e; }
     }
-    redraw(hub);
     out({ archived: done, errors });
     return errors.length ? 1 : 0;
   },

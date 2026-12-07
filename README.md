@@ -63,7 +63,6 @@ The **hub** is a git repo for one product. Run Alper from it.
 | `knowledge/` | yes | One `.feature` file for each flow that `/alper:discover` inferred |
 | `.local/repos.yaml` | no | The local path of each repo on this machine |
 | `.local/specs/<id>/` | no | The spec, brainstorm record, prototype records, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
-| `.local/dashboard/` | no | The generated dashboard page (the server serves the same page from memory) |
 | `.local/archive/<id>/` | no | Specs that `/alper:hub-sanitization` archived |
 | `.local/prs/` | no | PR bodies that `/alper:pull-request` wrote, until the PR is open on GitHub. Without a hub, the body goes to the repo root as `.alper-pr-<branch>.md`, and git ignores it there through `.git/info/exclude`. |
 | `.local/handoffs/` | no | Handoffs about work outside a spec (for example a plugin fix found in a build). A spec's own handoffs go in `.local/specs/<id>/handoffs/`. |
@@ -153,4 +152,4 @@ The tests run without a model. They build a fixture product (a hub and two git r
 
 Alper is inspired by [Matt Pocock's skills](https://github.com/mattpocock/skills): the idea → spec → build model, the grill rounds, prototypes (the variant switcher and the logic demo), tracer-bullet tickets, the two-axis review, the module design words in the `patterns` skill (deep modules, seams, the deletion test, and the dependency categories), and the rules for writing documents that agents read (the `writing-for-agents` skill) come from his work. Alper rebuilds these ideas from zero and does not copy his files.
 
-The dashboard ships a copy of [mermaid](https://github.com/mermaid-js/mermaid) (MIT) in [vendor/mermaid/](vendor/mermaid/), so the page works offline.
+The dashboard ships a copy of [mermaid](https://github.com/mermaid-js/mermaid) (MIT) in [vendor/mermaid/](vendor/mermaid/), and the dashboard server serves it, so the page works offline.

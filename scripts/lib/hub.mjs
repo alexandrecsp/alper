@@ -13,7 +13,7 @@ export const ADR_DIR = "docs/adr";
 export const LOCAL_DIR = ".local";
 export const LOCAL_REPOS_FILE = ".local/repos.yaml";
 export const SPECS_DIR = ".local/specs";
-export const DASHBOARD_DIR = ".local/dashboard";
+export const OLD_DASHBOARD_DIR = ".local/dashboard"; // the page that older versions wrote; `dashboard up` removes it
 export const ARCHIVE_DIR = ".local/archive";
 export const HANDOFFS_DIR = ".local/handoffs"; // handoffs not about one spec; a spec's own go in its folder, under handoffs/
 export const PRS_DIR = ".local/prs"; // PR bodies that /alper:pull-request wrote; deleted once the PR is open
@@ -65,7 +65,6 @@ export function hubPaths(hub) {
     local: path.join(hub, LOCAL_DIR),
     localRepos: path.join(hub, LOCAL_REPOS_FILE),
     specs: path.join(hub, SPECS_DIR),
-    dashboard: path.join(hub, DASHBOARD_DIR),
     handoffs: path.join(hub, HANDOFFS_DIR),
     prs: path.join(hub, PRS_DIR),
     knowledge: path.join(hub, KNOWLEDGE_DIR),
