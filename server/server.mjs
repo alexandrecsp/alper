@@ -3,9 +3,11 @@
 // at a time. Start and stop it with `alper dashboard up` and `alper dashboard down`.
 //
 //   /                  the list of hubs (with one hub: that hub's page)
-//   /hubs.json         the list of hubs, for the page's hub picker
+//   /hubs/             the list of hubs, always: the dashboard's logo opens it
+//   /hubs.json         the list of hubs, as JSON
 //   /h/<id>/           the hub's dashboard
 //   /h/<id>/state.js   the hub's state, which the open page loads again on each refresh
+//   /h/<id>/doc.json   ?k=<key>: one part of the state that a view loads when it opens (splitParts)
 //   /h/<id>/f/<path>   a file of a spec's prototypes/ folder, which the page links to
 //
 // Each request reads the hub fresh from its files and git (the state reader). The server
@@ -18,10 +20,13 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { readState, stamp } from "../scripts/lib/state.mjs";
-import { buildPage, staleJs, MERMAID } from "../scripts/lib/dashboard.mjs";
+import { buildPage, staleJs, sameJs, MERMAID } from "../scripts/lib/dashboard.mjs";
 import { esc } from "../scripts/lib/markdown.mjs";
 import { CONFIG_FILE, SPECS_DIR } from "../scripts/lib/hub.mjs";
-import { readHubs, files, writeJson, ROOT, pluginVersion, DEFAULT_PORT, PORT_TRIES } from "./control.mjs";
+import { readHubs, files, writeJson, ROOT, pluginVersion, codeHash, DEFAULT_PORT, PORT_TRIES } from "./control.mjs";
+
+// The hash of the code this process loaded. `up` compares it with the code on disk.
+const CODE = codeHash();
 
 const arg = name => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
 const home = path.resolve(arg("home") || ".");
@@ -34,31 +39,50 @@ function send(res, code, type, body, headers = {}) {
   res.end(body);
 }
 
-function hubsPage(hubs) {
+// The hub page: the list of hubs, in the dashboard's colors. The dashboard's logo opens it
+// with ?from=<id>, so the hub the developer came from shows as the open one.
+function hubsPage(hubs, from) {
   const rows = hubs.map(h => {
     const found = fs.existsSync(path.join(h.path, CONFIG_FILE));
-    return `<li><a href="/h/${encodeURIComponent(h.id)}/">${esc(h.name)}</a><span class="p">${esc(h.path)}</span>${found ? "" : `<span class="x">not found</span>`}</li>`;
+    const here = h.id === from;
+    return `<li${here ? ' class="here"' : ""}><a href="/h/${encodeURIComponent(h.id)}/"><span class="n">${esc(h.name)}</span>${here ? `<span class="t">open</span>` : ""}${found ? "" : `<span class="x">not found</span>`}<span class="p">${esc(h.path)}</span></a></li>`;
   }).join("");
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Alper · hubs</title>
 <style>
-  body { font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; color: #1d1d1b; background: #f6f5f1; margin: 0; padding: 48px; }
-  h1 { font-size: 12px; letter-spacing: .28em; font-weight: 600; margin: 0 0 24px; }
-  ul { list-style: none; padding: 0; margin: 0; max-width: 760px; }
-  li { display: flex; gap: 16px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid #dddbd3; }
-  a { color: inherit; font-weight: 600; }
-  .p { font: 12px ui-monospace, monospace; color: #77756e; }
-  .x { font-size: 12px; color: #b3412c; }
-  .none { color: #77756e; }
+  :root { color-scheme: dark; --page: #0d0b09; --surface: #15120f; --line: #2a251f; --line-2: #3a332a; --ink: #ece6da; --ink-2: #a89f90; --ink-3: #6e6556; --ver: #8f7d5a; --run: #9aa8ff; --stop: #f5c46a;
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif; --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--page); color: var(--ink); font: 13px/1.45 var(--sans); }
+  header { height: 48px; display: flex; align-items: center; padding: 0 20px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .28em; font-size: 12px; }
+  .brand i { width: 12px; height: 12px; background: var(--ink); display: inline-block; }
+  .brand-t { display: flex; flex-direction: column; line-height: 1.1; }
+  .brand-t small { font-size: 8.5px; font-weight: 400; letter-spacing: .38em; color: var(--ver); margin-top: 2px; }
+  main { max-width: 760px; margin: 40px auto; padding: 0 20px; }
+  .lb { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 12px; }
+  ul { list-style: none; border-top: 1px solid var(--line); }
+  li { border-bottom: 1px solid var(--line); }
+  li a { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 12px 14px; color: inherit; text-decoration: none; }
+  li a:hover, li a:focus-visible { background: var(--surface); outline: none; }
+  li.here a { box-shadow: inset 2px 0 0 var(--run); }
+  .n { font-weight: 600; font-size: 14px; }
+  .t { font: 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--run); }
+  .x { font: 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--stop); }
+  .p { flex-basis: 100%; font: 11.5px var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+  .none { color: var(--ink-2); }
 </style></head><body>
-<h1>ALPER · HUBS</h1>
+<header><div class="brand"><i></i><span class="brand-t">ALPER<small>HUBS</small></span></div></header>
+<main>
+<div class="lb">Hubs · ${hubs.length}</div>
 ${hubs.length ? `<ul>${rows}</ul>` : `<p class="none">No hub yet. Run /alper:dashboard inside a hub.</p>`}
+</main>
 </body></html>`;
 }
 
 function errorPage(hub, e) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Alper · ${esc(hub.name)}</title></head>
-<body style="font:14px/1.5 system-ui,sans-serif;padding:48px"><p><a href="/">All hubs</a></p>
+<body style="font:14px/1.5 system-ui,sans-serif;padding:48px"><p><a href="/hubs/">All hubs</a></p>
 <h1 style="font-size:16px">The dashboard of ${esc(hub.name)} could not be read</h1>
 <p style="font-family:monospace">${esc(hub.path)}</p><pre>${esc(e && e.message || e)}</pre></body></html>`;
 }
@@ -94,8 +118,10 @@ function handle(req, res) {
     if (hubs.length === 1) return send(res, 302, TEXT, "", { location: `/h/${encodeURIComponent(hubs[0].id)}/` });
     return send(res, 200, HTML, hubsPage(hubs));
   }
+  if (p === "/hubs") return send(res, 301, TEXT, "", { location: "/hubs/" });
+  if (p === "/hubs/") return send(res, 200, HTML, hubsPage(hubs, new URL(req.url, "http://x").searchParams.get("from")));
   if (p === "/hubs.json") return send(res, 200, JSON_T, JSON.stringify(hubs.map(h => ({ id: h.id, name: h.name, path: h.path, found: fs.existsSync(path.join(h.path, CONFIG_FILE)) }))));
-  if (p === "/health") return send(res, 200, JSON_T, JSON.stringify({ ok: true, pid: process.pid, root: ROOT, version: pluginVersion() }));
+  if (p === "/health") return send(res, 200, JSON_T, JSON.stringify({ ok: true, pid: process.pid, root: ROOT, version: pluginVersion(), code: CODE }));
 
   const m = p.match(/^\/h\/([^/]+)(\/.*)?$/);
   const hub = m && hubs.find(h => h.id === m[1]);
@@ -114,7 +140,20 @@ function handle(req, res) {
   }
   if (rest === "/state.js") {
     // A read that fails keeps the open page on its last state, with a stale mark.
-    try { return send(res, 200, JS, read(hub).js); } catch (e) { log(`${hub.id}: ${e.message}`); return send(res, 200, JS, staleJs({ at: stamp(Date.now()), error: String(e.message).slice(0, 300) })); }
+    // The page sends the tag of the state it has (?t=): when it is still the newest, a short
+    // "no change" answer, not the whole state again.
+    try {
+      const page = read(hub);
+      return send(res, 200, JS, page.tag === new URL(req.url, "http://x").searchParams.get("t") ? sameJs() : page.js);
+    } catch (e) { log(`${hub.id}: ${e.message}`); return send(res, 200, JS, staleJs({ at: stamp(Date.now()), error: String(e.message).slice(0, 300) })); }
+  }
+  if (rest === "/doc.json") {
+    // One part that the page fetches when a view needs it (splitParts): { tag, data }.
+    const k = new URL(req.url, "http://x").searchParams.get("k") || "";
+    let parts;
+    try { parts = read(hub).parts; } catch (e) { log(`${hub.id}: ${e.message}`); return send(res, 500, JSON_T, JSON.stringify({ error: String(e.message).slice(0, 300) })); }
+    if (!Object.hasOwn(parts, k)) return send(res, 404, JSON_T, JSON.stringify({ error: `No part "${k}".` }));
+    return send(res, 200, JSON_T, JSON.stringify(parts[k]));
   }
   if (rest === "/mermaid.min.js") {
     if (!fs.existsSync(MERMAID)) return send(res, 404, TEXT, "mermaid is missing from the plugin.\n");
@@ -147,7 +186,7 @@ function listen(port, triesLeft) {
     const bound = server.address().port;
     allowedHosts = new Set([`127.0.0.1:${bound}`, `localhost:${bound}`]);
     const url = `http://127.0.0.1:${bound}`;
-    writeJson(files(home).server, { pid: process.pid, port: bound, url, root: ROOT, version: pluginVersion(), started: stamp(Date.now()) });
+    writeJson(files(home).server, { pid: process.pid, port: bound, url, root: ROOT, version: pluginVersion(), code: CODE, started: stamp(Date.now()) });
     log(`serving ${url} (pid ${process.pid})`);
   });
 }

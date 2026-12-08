@@ -2,6 +2,7 @@
 // Only the dashboard server (server/) serves it, from memory; nothing is written to a hub.
 // No CDN: the page loads the plugin's own mermaid copy from the server.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -153,21 +154,29 @@ function md(text) {
 }
 
 // Add rendered HTML next to each markdown field. Returns a new object.
+// The page shows only the HTML of a section, so the Markdown source is dropped after it is
+// rendered: sending both made the page's state about 1 MB larger. The glossary keeps its
+// Markdown, which the page shows when the HTML is empty. readState (and /alper:status)
+// keeps the Markdown; only the page's copy loses it.
+const toHtml = (sec, render = md) => { sec.html = render(sec.md); delete sec.md; };
 export function withHtml(state) {
   const s = structuredClone(state);
   if (s.hub.glossary) s.hub.glossary.html = md(s.hub.glossary.md);
   for (const spec of s.specs) {
     spec.followUpsHtml = (spec.followUps || []).map(t => findingParts(t));
-    if (spec.doc) for (const sec of spec.doc) sec.html = md(sec.md);
+    if (spec.doc) for (const sec of spec.doc) toHtml(sec);
     if (spec.brainstorm) {
       const b = spec.brainstorm;
-      for (const sec of b.sections) sec.html = sec.title.toLowerCase() === "rounds" ? roundsHtml(sec.md).html : md(sec.md);
+      for (const sec of b.sections) toHtml(sec, sec.title.toLowerCase() === "rounds" ? x => roundsHtml(x).html : md);
     }
     for (const m of spec.milestones) {
-      for (const sec of m.sections) sec.html = md(sec.md);
+      for (const sec of m.sections) toHtml(sec);
       for (const r of m.review || []) r.html = findingParts(r.text, r.reason || "");
-      for (const f of m.acceptance.files) f.html = f.markdown ? md(f.text) : `<pre class="code">${esc(f.text)}</pre>`;
-      for (const t of m.tickets) for (const sec of t.sections) sec.html = md(sec.md);
+      for (const f of m.acceptance.files) {
+        f.html = f.markdown ? md(f.text) : `<pre class="code">${esc(f.text)}</pre>`;
+        delete f.text; delete f.markdown;
+      }
+      for (const t of m.tickets) for (const sec of t.sections) toHtml(sec);
     }
   }
   return s;
@@ -182,20 +191,49 @@ export function extractState(html) {
   return m ? JSON.parse(m[1]) : null;
 }
 
-// The page and its state.js for one state, in memory. The dashboard server serves both.
+// The parts of the page's state that a view needs only when it is open: each ticket's
+// sections, and each milestone's acceptance files. They are most of the state's size. They
+// leave the state, the state keeps a tag for each, and the page fetches a part from
+// doc.json?k=<key> when it shows it. A part's tag changes when its content changes, so the
+// page's state changes too, and the page fetches the part again.
+//   t/<spec>/<milestone>/<ticket>   the ticket's sections:  t.sectionsTag
+//   a/<spec>/<milestone>            the acceptance files:   m.acceptance.filesTag (files keep their names)
+const hash = s => crypto.createHash("sha256").update(s).digest("hex").slice(0, 12);
+export function splitParts(s) {
+  const parts = {};
+  const put = (key, data) => { const tag = hash(JSON.stringify(data)); parts[key] = { tag, data }; return tag; };
+  for (const spec of s.specs) for (const m of spec.milestones) {
+    m.acceptance.filesTag = put(`a/${spec.id}/${m.id}`, m.acceptance.files);
+    m.acceptance.files = m.acceptance.files.map(f => ({ name: f.name }));
+    for (const t of m.tickets) { t.sectionsTag = put(`t/${spec.id}/${m.id}/${t.id}`, t.sections); delete t.sections; }
+  }
+  return parts;
+}
+
+// The page and its state.js for one state, in memory, and the parts that the page fetches
+// when a view needs them. The dashboard server serves all three.
 export function buildPage(state) {
   const tpl = fs.readFileSync(TEMPLATE, "utf8");
   const version = dashboardVersion(tpl) || "?";
-  const json = embedJson(withHtml(state));
+  const page = withHtml(state);
+  const parts = splitParts(page);
+  const json = embedJson(page);
+  // The tag names this state and this template. The open page sends back the tag it has,
+  // and the server answers sameJs when nothing changed, not the whole state again.
+  const tag = crypto.createHash("sha256").update(version).update("\n").update(json).digest("hex").slice(0, 16);
   const html = tpl
     .replace("__ALPER_TITLE__", esc(state.hub.name))
     .replaceAll("__ALPER_DASH_VERSION__", esc(version))
+    .replace("__ALPER_STATE_TAG__", tag)
     .replace("/*__ALPER_STATE__*/null", () => json);
   // The open page loads state.js again on each refresh, so it gets new state with no reload
   // and the live view keeps running.
-  const js = `window.__alperNext && window.__alperNext(${json}, ${JSON.stringify(version)});\n`;
-  return { html, js, version };
+  const js = `window.__alperNext && window.__alperNext(${json}, ${JSON.stringify(version)}, ${JSON.stringify(tag)});\n`;
+  return { html, js, version, tag, parts };
 }
+
+// The state.js for an open page whose state is still the newest: no state, only "no change".
+export const sameJs = () => "window.__alperSame && window.__alperSame();\n";
 
 // The state.js that tells an open page its state is old: { at, error }. The server sends it
 // when it cannot read the hub, so the page keeps its last state and says so.

@@ -8,7 +8,7 @@ import { readConfig, readProfiles, readLocalRepos, listSpecIds, hubPaths, specPa
 import { loadSpec, LIMITS, PHASES, msRepos } from "./plan.mjs";
 import { readReview, readFollowUps } from "./ops.mjs";
 import { sections, readDoc } from "./frontmatter.mjs";
-import { commitExists, commitMessage, commitChurn, isRepo, head as gitHead, currentBranch, git as runGit } from "./git.mjs";
+import { commitFacts, isRepo, head as gitHead, currentBranch, git as runGit } from "./git.mjs";
 import { readCostFile, budgetLimits } from "./cost.mjs";
 import { listHandoffs } from "./handoff.mjs";
 import { knowledgeState } from "./knowledge.mjs";
@@ -145,8 +145,20 @@ export function readState(hub, { git = true } = {}) {
   const gitOk = {};
   const canGit = name => git && (gitOk[name] ??= !!repoDir(name) && fs.existsSync(repoDir(name)) && isRepo(repoDir(name)));
 
-  const specs = listSpecIds(hub).map(id => {
-    const s = loadSpec(hub, id);
+  // The commits of all tickets and squashes, read with one batch for each repo, not with
+  // git processes for each ticket: the dashboard server reads the state on each refresh.
+  const loaded = listSpecIds(hub).map(id => [id, loadSpec(hub, id)]);
+  const asked = {};
+  const ask = (repo, sha) => { if (sha && canGit(repo)) (asked[repo] ??= []).push(sha); };
+  for (const [, s] of loaded) for (const m of s.milestones) {
+    for (const [r, sha] of Object.entries(m.squash || {})) ask(r, sha);
+    for (const t of m.tickets) ask(t.repo, t.commit);
+  }
+  const facts = Object.fromEntries(Object.entries(asked).map(([r, shas]) => [r, commitFacts(repoDir(r), shas)]));
+  const factOf = (repo, sha) => (sha && facts[repo]?.get(sha)) || null;
+  const heads = Object.create(null);
+
+  const specs = loaded.map(([id, s]) => {
     const sp = specPaths(hub, id);
     return {
       id,
@@ -178,7 +190,7 @@ export function readState(hub, { git = true } = {}) {
         verified: m.verified,
         squash: m.squash || {},
         // The paths that each squash commit touched, with their changed lines, by repo. The live view in the dashboard draws them.
-        squashChurn: Object.fromEntries(Object.entries(m.squash || {}).map(([r, sha]) => [r, sha && canGit(r) ? commitChurn(repoDir(r), sha) : {}])),
+        squashChurn: Object.fromEntries(Object.entries(m.squash || {}).map(([r, sha]) => [r, factOf(r, sha)?.churn || {}])),
         stopReason: m.stopReason,
         unblocks: asList(m.data.unblocks),
         branch: `sdd/${id}/${m.id}`,
@@ -189,9 +201,10 @@ export function readState(hub, { git = true } = {}) {
         review: readReview(m.paths.review),
         tickets: m.tickets.map(t => {
           // After a squash, ticket commits live only on deleted branches. git may prune them; that is fine.
-          let ok = t.commit && canGit(t.repo) ? commitExists(repoDir(t.repo), t.commit) : null;
+          const f = factOf(t.repo, t.commit);
+          let ok = t.commit && canGit(t.repo) ? !!f : null;
           if (ok === false && m.phase === "done") ok = null;
-          const churn = ok ? commitChurn(repoDir(t.repo), t.commit) : {};
+          const churn = ok ? f.churn : {};
           return {
             id: t.id,
             repo: t.repo,
@@ -201,7 +214,7 @@ export function readState(hub, { git = true } = {}) {
             attempts: t.attempts,
             commit: t.commit,
             commitOk: ok,
-            commitMessage: ok ? commitMessage(repoDir(t.repo), t.commit) : null,
+            commitMessage: ok ? f.message : null,
             files: Object.keys(churn),
             churn,
             stash: t.stash,
@@ -244,7 +257,8 @@ export function readState(hub, { git = true } = {}) {
     handoffs: pendingHandoffs(hub, null),
     specs,
     // The behavior that /alper:discover inferred from the code: the dashboard's Knowledge view.
-    knowledge: knowledgeState(hp.knowledge, { head: name => (canGit(name) ? gitHead(repoDir(name)) : null) }),
+    // Each feature asks for its repo's head: one git call for each repo, not for each feature.
+    knowledge: knowledgeState(hp.knowledge, { head: name => (name in heads ? heads[name] : (heads[name] = canGit(name) ? gitHead(repoDir(name)) : null)) }),
   };
 }
 

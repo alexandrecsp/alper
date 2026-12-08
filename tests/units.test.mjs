@@ -248,3 +248,35 @@ Took the recommendation for Q1.
   assert.match(r.html, /bs-phase what[^]*bs-phase how/);
   assert.ok(!roundsHtml("- Q1 <script>x</script> · Answer: A").html.includes("<script>"), "text is escaped");
 });
+
+// ------------------------------------------------------------------ git: commit facts
+
+test("git: commitFacts reads many commits in one batch, and caches only the found ones", async () => {
+  const { commitFacts } = await import("../scripts/lib/git.mjs");
+  const { git } = await import("./fixture.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alper-facts-"));
+  try {
+    git(dir, "init", "-q");
+    git(dir, "config", "user.email", "t@t"); git(dir, "config", "user.name", "t");
+    fs.writeFileSync(path.join(dir, "a.txt"), "1\n2\n");
+    fs.writeFileSync(path.join(dir, "b.bin"), Buffer.from([0, 1, 2, 0]));
+    git(dir, "add", "."); git(dir, "commit", "-q", "-m", "First\n\nBody line");
+    const one = git(dir, "rev-parse", "HEAD").trim();
+    fs.writeFileSync(path.join(dir, "a.txt"), "1\n3\n");
+    git(dir, "commit", "-qam", "Second");
+    const two = git(dir, "rev-parse", "HEAD").trim();
+    const missing = "0".repeat(40);
+
+    const f = commitFacts(dir, [two, one.slice(0, 8), missing, one, null]);
+    assert.deepEqual(f.get(one.slice(0, 8)), { message: "First\n\nBody line", churn: { "a.txt": 2, "b.bin": 1 } }, "a short sha works; a binary file counts as 1 line");
+    assert.deepEqual(f.get(one), f.get(one.slice(0, 8)), "two spellings of one commit get the same facts");
+    assert.deepEqual(f.get(two), { message: "Second", churn: { "a.txt": 2 } });
+    assert.equal(f.has(missing), false, "a commit git cannot find has no entry");
+    assert.equal(commitFacts(dir, ["zzz"]).size, 0, "a bad sha is not an error");
+
+    // A found commit comes from the cache, even after git can no longer read it.
+    fs.renameSync(path.join(dir, ".git"), path.join(dir, ".git-off"));
+    assert.deepEqual(commitFacts(dir, [two]).get(two).message, "Second");
+    assert.equal(commitFacts(dir, [missing]).size, 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -17,7 +17,7 @@ const ok = r => { assert.equal(r.code, 0, r.err || r.out); return r; };
 function get(url, { method = "GET", host } = {}) {
   const u = new URL(url);
   return new Promise((resolve, reject) => {
-    const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname, method, headers: host ? { host } : {} }, res => {
+    const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method, headers: host ? { host } : {} }, res => {
       let body = "";
       res.setEncoding("utf8");
       res.on("data", c => { body += c; });
@@ -66,6 +66,13 @@ test("dashboard server: serves many hubs, one page each, read only, and stops", 
     const list = await get(`${base}/`);
     assert.equal(list.status, 200);
     for (const u of [upA, upB]) assert.ok(list.body.includes(`/h/${u.hub.id}/`));
+    // The hub page: always the list, even with one hub, and it marks the hub the logo came from.
+    const hp = await get(`${base}/hubs/?from=${upB.hub.id}`);
+    assert.equal(hp.status, 200);
+    for (const u of [upA, upB]) assert.ok(hp.body.includes(`/h/${u.hub.id}/`));
+    assert.match(hp.body, new RegExp(`<li class="here"><a href="/h/${upB.hub.id}/">`), "the hub the developer came from is marked");
+    assert.equal((await get(`${base}/hubs`)).status, 301);
+    assert.match((await get(upA.url)).body, /<a class="brand" id="brand" href="\/hubs\/"/, "the logo opens the hub page");
     const hubs = JSON.parse((await get(`${base}/hubs.json`)).body);
     assert.deepEqual(hubs.map(h => h.id), [upA.hub.id, upB.hub.id]);
     const page = await get(upA.url);
@@ -77,6 +84,21 @@ test("dashboard server: serves many hubs, one page each, read only, and stops", 
     const js = await get(`${upA.url}state.js`);
     assert.match(js.body, /^window\.__alperNext && window\.__alperNext\(/);
     assert.equal(js.headers["cache-control"], "no-store");
+    // The page's state tag: the same tag gets a short "no change"; another tag, the state.
+    const tag = page.body.match(/let STATE_TAG = "([0-9a-f]{16})";/)[1];
+    assert.ok(js.body.trimEnd().endsWith(`"${tag}");`), "state.js carries the tag of its state");
+    assert.equal((await get(`${upA.url}state.js?t=${tag}&n=1`)).body, "window.__alperSame && window.__alperSame();\n");
+    assert.match((await get(`${upA.url}state.js?t=0000000000000000&n=1`)).body, /^window\.__alperNext/);
+    // A part that a view loads when it opens: a ticket's sections, with the tag the state has.
+    const sp = state.specs[0], m0 = sp.milestones[0], t0 = m0.tickets[0];
+    const doc = await get(`${upA.url}doc.json?k=${encodeURIComponent(`t/${sp.id}/${m0.id}/${t0.id}`)}`);
+    assert.equal(doc.status, 200);
+    assert.match(doc.headers["content-type"], /application\/json/);
+    const dj = JSON.parse(doc.body);
+    assert.equal(dj.tag, t0.sectionsTag);
+    assert.ok(dj.data.length && dj.data.every(x => typeof x.html === "string"));
+    assert.equal((await get(`${upA.url}doc.json?k=nope`)).status, 404);
+    assert.equal((await get(`${upA.url}doc.json?k=__proto__`)).status, 404, "only the part keys");
     assert.equal((await get(upA.url.replace(/\/$/, ""))).status, 301);
     assert.equal((await get(`${upA.url}mermaid.min.js`, { method: "HEAD" })).status, 200);
 
@@ -125,6 +147,17 @@ test("dashboard server: serves many hubs, one page each, read only, and stops", 
     const one = await get(`${base}/`);
     assert.equal(one.status, 302);
     assert.equal(one.headers.location, `/h/${upA.hub.id}/`);
+
+    // A server that runs other code than the code on disk restarts on the next up.
+    const sf = D.files(dhome).server;
+    assert.equal(JSON.parse(fs.readFileSync(sf, "utf8")).code, D.codeHash(), "the server records the hash of the code it loaded");
+    const oldPid = JSON.parse(fs.readFileSync(sf, "utf8")).pid;
+    fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(fs.readFileSync(sf, "utf8")), code: "old" }));
+    const re = ok(alper(a.hub, "dashboard", "up")).json;
+    assert.equal(re.server.restarted, true);
+    assert.notEqual(re.server.pid, oldPid);
+    assert.equal(D.alive(oldPid), false);
+    assert.equal(ok(alper(a.hub, "dashboard", "up")).json.server.restarted, false, "same code: no restart");
 
     const down = ok(alper(a.hub, "dashboard", "down")).json;
     assert.equal(down.stopped, true);
@@ -204,4 +237,22 @@ test("dashboard server: --port is saved for later starts, and moves a running se
     fx.cleanup();
     fs.rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("dashboard server: the code hash changes with the server's code, and only with it", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "alper-code-"));
+  try {
+    fs.mkdirSync(path.join(root, "server"), { recursive: true });
+    fs.mkdirSync(path.join(root, "scripts", "lib", "providers"), { recursive: true });
+    fs.writeFileSync(path.join(root, "server", "server.mjs"), "a\n");
+    fs.writeFileSync(path.join(root, "scripts", "lib", "providers", "x.mjs"), "b\n");
+    const h = D.codeHash(root);
+    assert.match(h, /^[0-9a-f]{16}$/);
+    fs.writeFileSync(path.join(root, "server", "server.mjs"), "a\r\n");
+    assert.equal(D.codeHash(root), h, "line ends do not count");
+    fs.writeFileSync(path.join(root, "scripts", "lib", "notes.md"), "c");
+    assert.equal(D.codeHash(root), h, "only .mjs files count");
+    fs.writeFileSync(path.join(root, "scripts", "lib", "providers", "x.mjs"), "b2\n");
+    assert.notEqual(D.codeHash(root), h, "a file in a subfolder counts");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

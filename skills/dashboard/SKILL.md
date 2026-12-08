@@ -25,7 +25,7 @@ When the words fit no row, ask the developer which action they want, with the fo
 
 ## Up
 
-1. Run `alper dashboard up`. It adds the current hub to the server's list, and starts the server when it is not running. A second hub joins the running server. A server from an older plugin restarts. Outside a hub, it starts the server with the hubs already on the list, and `hub` is null: tell the developer to run `/alper:dashboard` inside a hub to add one. It prints JSON: `url`, `hub`, `hubs` (the number of hubs on the list), `removedOld` (true when it removed the page that older versions wrote to the hub's `.local/dashboard/`), and `server` (`pid`, `port`, `savedPort`, `started`, `restarted`, `moved`).
+1. Run `alper dashboard up`. It adds the current hub to the server's list, and starts the server when it is not running. A second hub joins the running server. A server that runs older code (another plugin folder, or changed server code) restarts. Outside a hub, it starts the server with the hubs already on the list, and `hub` is null: tell the developer to run `/alper:dashboard` inside a hub to add one. It prints JSON: `url`, `hub`, `hubs` (the number of hubs on the list), `removedOld` (true when it removed the page that older versions wrote to the hub's `.local/dashboard/`), and `server` (`pid`, `port`, `savedPort`, `started`, `restarted`, `moved`).
 2. Give the developer the `url`. Open it yourself only when they ask.
 3. When `server.restarted` is true, tell the developer to reload any open dashboard tab. When `server.moved` is true, tell them that the server moved to the new port, so the old URLs stop working.
 4. When `hubs` is more than 1, tell the developer that the header has a hub picker.

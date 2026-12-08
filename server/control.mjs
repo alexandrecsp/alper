@@ -4,11 +4,12 @@
 // The server is one process for the whole machine, not one for each hub. Its files live
 // outside every hub and outside the plugin (a plugin update replaces the plugin folder):
 //   <home>/hubs.json    the hubs it serves: [{ id, name, path, added }]
-//   <home>/server.json  the running process: { pid, port, url, root, version, started }
+//   <home>/server.json  the running process: { pid, port, url, root, version, code, started }
 //   <home>/server.log   the process's output
 //   <home>/settings.json  the developer's choices: { port }
 // <home> is $ALPER_HOME/dashboard, else ~/.alper/dashboard.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -29,6 +30,28 @@ export const files = home => ({ hubs: path.join(home, "hubs.json"), server: path
 
 export function pluginVersion() {
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, ".claude-plugin", "plugin.json"), "utf8")).version || null; } catch { return null; }
+}
+
+// A hash of the code that the server process loads: the .mjs files in server/ and
+// scripts/lib/. A running server whose hash differs runs old code, so `up` restarts it.
+// The plugin version cannot tell this: it does not change on each code change. The
+// template is not in the hash: the server reads it again on each request.
+export function codeHash(root = ROOT) {
+  const out = [];
+  const walk = dir => {
+    let names;
+    try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const d of names) {
+      const p = path.join(dir, d.name);
+      if (d.isDirectory()) walk(p);
+      else if (d.name.endsWith(".mjs")) out.push(path.relative(root, p).split(path.sep).join("/"));
+    }
+  };
+  walk(path.join(root, "server"));
+  walk(path.join(root, "scripts", "lib"));
+  const h = crypto.createHash("sha256");
+  for (const rel of out.sort()) h.update(`${rel}\n${fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n")}\n`);
+  return h.digest("hex").slice(0, 16);
 }
 
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
@@ -122,8 +145,9 @@ function logTail(home) {
   try { return fs.readFileSync(files(home).log, "utf8").trim().split(/\r?\n/).slice(-5).join("\n"); } catch { return ""; }
 }
 
-// Start the server when it is not running. A server from another plugin folder or version
-// stops first, so the page always comes from the plugin that runs the command.
+// Start the server when it is not running. A server from another plugin folder, or one
+// that runs other code (codeHash), stops first, so the page always comes from the plugin
+// that runs the command.
 // port: the developer's choice. It is saved for each later start, and a running server on
 // another port moves to it. With no port, the server starts on the saved port and a running
 // server stays where it is (a busy port moved it to the next free one).
@@ -132,7 +156,7 @@ export function up(home, { port } = {}) {
   if (port !== undefined) { fs.mkdirSync(home, { recursive: true }); writeJson(files(home).settings, { ...readSettings(home), port }); }
   const want = port ?? savedPort(home);
   let info = serverInfo(home), restarted = false, moved = false;
-  if (info && (!samePath(info.root, ROOT) || info.version !== pluginVersion())) { down(home); restarted = true; info = null; }
+  if (info && (!samePath(info.root, ROOT) || info.code !== codeHash())) { down(home); restarted = true; info = null; }
   else if (info && port !== undefined && port !== 0 && info.port !== port) { down(home); moved = true; info = null; }
   if (info) return { ...info, started: false, restarted, moved };
   fs.mkdirSync(home, { recursive: true });

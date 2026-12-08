@@ -33,6 +33,48 @@ export const commitChurn = (cwd, sha) => {
   return out;
 };
 
+// The message and the churn of many commits in one repo, with two git processes in all:
+// cat-file finds the commits that exist, and one log reads them. Returns a Map from each
+// asked sha (as given) to { message, churn }. A sha that git cannot find has no entry.
+// A commit never changes, so a found commit stays in a cache for the life of the process
+// (the dashboard server asks again on each refresh). A missing sha is not cached: a fetch
+// can bring it later.
+const factsCache = new Map();
+export function commitFacts(cwd, shas) {
+  const out = new Map();
+  const ask = [...new Set(shas.filter(Boolean))].filter(sha => {
+    const hit = factsCache.get(`${cwd}\0${sha}`);
+    if (hit) out.set(sha, hit);
+    return !hit;
+  });
+  if (!ask.length) return out;
+  const check = git(cwd, ["cat-file", "--batch-check"], { allowFail: true, input: ask.map(s => `${s}^{commit}`).join("\n") + "\n" });
+  if (!check.ok) return out;
+  // One line for each input line, in order: "<full sha> commit <size>", or "<input> missing".
+  const full = new Map();   // full sha -> the shas that asked for it
+  check.out.split("\n").forEach((line, i) => {
+    const m = line.match(/^([0-9a-f]{40,64}) commit \d+$/);
+    if (m && i < ask.length) full.set(m[1], [...(full.get(m[1]) || []), ask[i]]);
+  });
+  if (!full.size) return out;
+  const r = git(cwd, ["log", "--no-walk=unsorted", "--no-renames", "--numstat", "--format=%x00%x00%H%x00%B%x00", ...full.keys()], { allowFail: true });
+  if (!r.ok) return out;
+  for (const rec of r.out.split("\0\0").slice(1)) {
+    const [sha, body = "", stat = ""] = rec.split("\0");
+    const churn = {};
+    for (const line of stat.split("\n")) {
+      const m = line.match(/^(\d+|-)\t(\d+|-)\t(.+)$/);
+      if (m) churn[m[3]] = m[1] === "-" ? 1 : Number(m[1]) + Number(m[2]);
+    }
+    const facts = { message: body.trim(), churn };
+    for (const given of full.get(sha) || []) {
+      factsCache.set(`${cwd}\0${given}`, facts);
+      out.set(given, facts);
+    }
+  }
+  return out;
+}
+
 // The default branch: origin/HEAD if known, else the first of main/master/develop that exists, else HEAD.
 export function defaultBranch(cwd) {
   const o = git(cwd, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], { allowFail: true });

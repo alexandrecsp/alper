@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The dashboard's own version, apart from the plugin's. Bump it when this page changes. -->
-<meta name="alper-dashboard-version" content="1.16.1">
+<meta name="alper-dashboard-version" content="1.18.0">
 <title>Alper · __ALPER_TITLE__</title>
 <!-- Built by the Alper dashboard server on each request. Read-only. -->
 <script src="mermaid.min.js"></script>
@@ -52,13 +52,16 @@
   /* ---- Shell ---- */
   .app { display: grid; grid-template-rows: 48px 1fr; grid-template-columns: 148px 1fr 380px; height: 100vh; }
   header { grid-column: 1 / -1; display: flex; align-items: center; gap: 24px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--page); }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .28em; font-size: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .28em; font-size: 12px; color: inherit; text-decoration: none; }
+  a.brand, a.brand i, a.brand .brand-t small { transition: background-color .12s, color .12s; }
+  a.brand:hover, a.brand:focus-visible { color: var(--run); outline: none; }
+  a.brand:hover i, a.brand:focus-visible i { background: var(--run); }
+  a.brand:hover .brand-t small, a.brand:focus-visible .brand-t small { color: var(--run); }
   .brand i { width: 12px; height: 12px; background: var(--ink); display: inline-block; }
   .brand-t { display: flex; flex-direction: column; line-height: 1.1; }
   .brand-t small { font-size: 8.5px; font-weight: 400; letter-spacing: .38em; color: var(--ver); margin-top: 2px; }
   .crumb { color: var(--ink-2); }
   .crumb b { color: var(--ink); font-weight: 500; }
-  .hub-pick { font: inherit; font-size: 12px; color: var(--ink); background: transparent; border: 1px solid var(--line); padding: 2px 4px; margin-left: 2px; max-width: 220px; }
   .spacer { flex: 1; }
   .live { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); padding: 4px 10px; }
   .live .dot { width: 6px; height: 6px; background: var(--done); }
@@ -553,7 +556,7 @@
 <body>
 <div class="app">
   <header>
-    <div class="brand"><i></i><span class="brand-t">ALPER<small>MONITOR</small></span></div>
+    <a class="brand" id="brand" href="/hubs/" title="All hubs"><i></i><span class="brand-t">ALPER<small>MONITOR</small></span></a>
     <div class="crumb">hub <b class="mono" id="hubname"></b></div>
     <nav class="modes" title="Switch view"><button id="mode-hub">Hub</button><button id="mode-ws" class="on">Workshop</button><button id="mode-kn">Knowledge<span class="n" id="mode-kn-n"></span></button></nav>
     <div class="spacer"></div>
@@ -618,6 +621,8 @@
    The same object feeds /alper:status. This page never writes it.
    ============================================================ */
 const STATE = /*__ALPER_STATE__*/null;
+// The tag of the state this page shows. Each poll sends it, so the server can answer "no change".
+let STATE_TAG = "__ALPER_STATE_TAG__";
 let HUB, SPECS, REPOS, LIM, KNOW, HANDOFFS;
 // New state replaces the old one in place: the page does not reload, so the live view keeps running.
 function setState(s) { HUB = s.hub; SPECS = s.specs; REPOS = s.repos; LIM = HUB.limits; KNOW = s.knowledge; HANDOFFS = s.handoffs || []; }
@@ -1181,8 +1186,34 @@ function linksBlock(spec) {
     </span></li>`).join("")}</ul>`;
 }
 
+/* ---------------- Parts: loaded when a view shows them ---------------- */
+/* Ticket sections and acceptance files are not in the state: the server keeps them as parts,
+   and the state has a tag for each. A view asks for a part with its tag. The page fetches a
+   part once for each tag, and draws again when it comes. Until then the view shows the copy
+   it has, or "Loading". */
+const PARTS = new Map(), PART_ASKED = new Set();
+function part(key, tag) {
+  const have = PARTS.get(key);
+  if ((!have || have.tag !== tag) && !PART_ASKED.has(key + "@" + tag)) {
+    PART_ASKED.add(key + "@" + tag);
+    fetch("doc.json?k=" + encodeURIComponent(key), { cache: "no-store" })
+      .then(r => r.json().then(d => { if (!r.ok) throw new Error(d.error || "HTTP " + r.status); return d; }))
+      .then(d => PARTS.set(key, { tag: d.tag, data: d.data }))
+      .catch(e => { if (!PARTS.get(key)?.data) PARTS.set(key, { tag, error: String(e.message || e) }); })
+      .finally(() => render(false));
+  }
+  return have || null;
+}
+const partWait = p => !p ? `<div class="empty">Loading…</div>` : p.error ? `<div class="empty">Could not load: ${esc(p.error)}</div>` : "";
+
 /* ---------------- Milestone details (inside the milestone card) ---------------- */
 const MS_SKIP = ["goal", "ticket graph"];
+function accFiles(spec, ms) {
+  const acc = ms.acceptance, p = part(`a/${spec.id}/${ms.id}`, acc.filesTag);
+  if (!p || p.error) return partWait(p);
+  return p.data.map(f => `<figure class="dia"><figcaption><span class="lb mono">${esc(f.name)}</span><span class="lb faint">${esc(acc.kind || "")}</span></figcaption>
+        <div class="md wide" style="padding:14px 16px">${f.html}</div></figure>`).join("");
+}
 function msMore(spec, ms) {
   const acc = ms.acceptance;
   return `
@@ -1199,8 +1230,7 @@ function msMore(spec, ms) {
     ${ms.stopReason ? `<h2>Stop reason</h2><div class="reason">Brake ${esc(ms.stopReason.brake)} · ${esc(ms.stopReason.text)}</div>` : ""}
     ${ms.sections.filter(s => !MS_SKIP.includes(s.title.toLowerCase())).map(s => `<h2>${esc(s.title)}</h2><div class="md wide">${s.html}</div>`).join("")}
     <h2>Acceptance check files <span class="n">${acc.files.length}</span></h2>
-    ${acc.files.length ? acc.files.map(f => `<figure class="dia"><figcaption><span class="lb mono">${esc(f.name)}</span><span class="lb faint">${esc(acc.kind || "")}</span></figcaption>
-        <div class="md wide" style="padding:14px 16px">${f.html}</div></figure>`).join("") + `<div class="note">Written by <span class="mono">tester</span> from the spec, before the builders finished. Lives in the hub, not in a code repo.</div>`
+    ${acc.files.length ? accFiles(spec, ms) + `<div class="note">Written by <span class="mono">tester</span> from the spec, before the builders finished. Lives in the hub, not in a code repo.</div>`
       : `<div class="empty">Not written yet.</div>`}
     <h2>Tickets</h2>
     <div class="tbl"><table><thead><tr><th>Ticket</th><th>Repo</th><th>Behavior</th><th>Status</th><th>Seam</th></tr></thead>
@@ -1228,6 +1258,11 @@ function followUpsDoc({ spec }) {
 }
 
 /* ---------------- Ticket document ---------------- */
+function ticketSections(spec, ms, t) {
+  const p = part(`t/${spec.id}/${ms.id}/${t.id}`, t.sectionsTag);
+  if (!p || p.error) return partWait(p);
+  return p.data.map(x => `<h2>${esc(x.title)}${x.title.toLowerCase().startsWith("acceptance criteria") ? ` <span class="n">${t.criteria.filter(c => c[1]).length}/${t.criteria.length}</span>` : ""}</h2><div class="md">${x.html}</div>`).join("");
+}
 function ticketDoc({ spec, ms, t }) {
   const s = stOf(t.status);
   return `
@@ -1244,7 +1279,7 @@ function ticketDoc({ spec, ms, t }) {
     </div>
     ${t.stopReason ? `<h2>Stop reason</h2><div class="reason">${esc(t.stopReason)}</div>` : ""}
     ${t.stash ? `<h2>Stash</h2><p class="mono" style="font-size:12.5px">${esc(t.stash)}</p>` : ""}
-    ${t.sections.map(x => `<h2>${esc(x.title)}${x.title.toLowerCase().startsWith("acceptance criteria") ? ` <span class="n">${t.criteria.filter(c => c[1]).length}/${t.criteria.length}</span>` : ""}</h2><div class="md">${x.html}</div>`).join("")}
+    ${ticketSections(spec, ms, t)}
     <h2>Dependencies</h2>
     <div class="graph-head"><div class="lb">Blocked by → this ticket → blocks</div>
       <div class="legend">${Object.values(STATUS).map(s => `<span>${glyph(s.g)}${s.label}</span>`).join("")}</div></div>
@@ -2669,10 +2704,11 @@ function paintLive() {
 live.onclick = () => { paused = !paused; localStorage.setItem("alper.paused", paused ? "1" : "0"); paintLive(); };
 window.__alperStale = mark => { if (!stale || stale.at !== mark.at) { stale = mark; paintLive(); } };
 let curJson = JSON.stringify(STATE);
-window.__alperNext = (next, version) => {
+window.__alperNext = (next, version, tag) => {
   // A new template: only a reload runs its code.
   if (version && MY_VERSION && version !== MY_VERSION) { saveForReload(); location.reload(); return; }
   if (stale) { stale = null; paintLive(); }
+  if (tag) STATE_TAG = tag;
   const j = JSON.stringify(next);
   if (j === curJson) return;
   curJson = j;
@@ -2682,11 +2718,13 @@ window.__alperNext = (next, version) => {
   render(false);
   LIVE.emit(events, false);
 };
+// The server read the hub, and the state is the one this page has: only clear a stale mark.
+window.__alperSame = () => { if (stale) { stale = null; paintLive(); } };
 // The server is down: keep the last state, with a stale mark. The next answer clears it.
 const nowStamp = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
 function poll() {
   const sc = document.createElement("script");
-  sc.src = "state.js?" + Date.now();
+  sc.src = "state.js?t=" + encodeURIComponent(STATE_TAG) + "&n=" + Date.now();
   sc.onload = () => sc.remove();
   sc.onerror = () => { sc.remove(); if (!stale) window.__alperStale({ at: nowStamp(), error: "the dashboard server does not answer. Run /alper:dashboard to start it." }); };
   document.head.appendChild(sc);
@@ -2695,18 +2733,9 @@ function poll() {
 window.addEventListener("pagehide", saveForReload);
 window.addEventListener("hashchange", () => { applyMode(); render(false); });
 
-/* The dashboard server (`alper dashboard up`) serves each hub at /h/<id>/: the header picks
-   the hub. */
-fetch("/hubs.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(list => {
-  if (!Array.isArray(list) || list.length < 2) return;
-  const here = decodeURIComponent(location.pathname.split("/")[2] || "");
-  const sel = document.createElement("select");
-  sel.className = "hub-pick mono"; sel.title = "Switch hub";
-  sel.innerHTML = list.map(h => `<option value="${esc(h.id)}"${h.id === here ? " selected" : ""}>${esc(h.name)}${h.found ? "" : " (not found)"}</option>`).join("");
-  sel.onchange = () => { location.href = "/h/" + encodeURIComponent(sel.value) + "/" + (isKn() ? "#k" : isHub() ? "#h" : ""); };
-  $("hubname").hidden = true;
-  $("hubname").after(sel);
-}).catch(() => {});
+/* The dashboard server (`alper dashboard up`) serves each hub at /h/<id>/. The logo opens
+   the hub page, which marks this hub as the open one. */
+$("brand").href = "/hubs/?from=" + encodeURIComponent(decodeURIComponent(location.pathname.split("/")[2] || ""));
 paintLive();
 applyMode();
 const firstEvents = LIVE.diff(STATE);

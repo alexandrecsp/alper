@@ -739,7 +739,16 @@ describe("status and dashboard", () => {
       const embedded = extractState(html);
       const live = readState(fx.hub);
       const text = statusText(live);
-      const strip = s => JSON.parse(JSON.stringify(s, (k, v) => (/html$/i.test(k) || k === "updated" ? undefined : v)));
+      // The page's copy adds HTML, drops the Markdown it was rendered from, and moves ticket
+      // sections and acceptance files to parts (a tag stays); all else is the same state.
+      const strip = s => {
+        const o = JSON.parse(JSON.stringify(s, (k, v) => (/html$/i.test(k) || /^(updated|md|sectionsTag|filesTag)$/.test(k) ? undefined : v)));
+        for (const sp of o.specs) for (const m of sp.milestones) {
+          m.acceptance.files = m.acceptance.files.map(f => ({ name: f.name }));
+          for (const t of m.tickets) delete t.sections;
+        }
+        return o;
+      };
       assert.deepEqual(strip(embedded), strip(live));
       for (const spec of embedded.specs) {
         const c = counts(spec);
@@ -757,8 +766,24 @@ describe("status and dashboard", () => {
       assert.deepEqual(t1.files, ["T001.txt"], "the live view gets the paths that a ticket commit touched");
       assert.deepEqual(t1.churn, { "T001.txt": 1 }, "and the changed lines of each path");
       assert.deepEqual(embedded.specs[0].milestones[0].tickets[1].files, [], "a ticket with no commit touched no files");
+      // The page gets each section's HTML only, not its Markdown source too.
+      const m1 = embedded.specs[0].milestones[0];
+      const secs = [...embedded.specs[0].doc, ...m1.sections];
+      assert.ok(secs.length && secs.every(x => typeof x.html === "string" && !("md" in x)), "sections carry html, not md");
+      // Ticket sections and acceptance files are parts: the state has their tags, and the
+      // page fetches each one from doc.json when a view shows it.
+      assert.ok(m1.tickets.every(t => !("sections" in t) && /^[0-9a-f]{12}$/.test(t.sectionsTag)), "ticket sections are not in the state");
+      assert.deepEqual(m1.acceptance.files.map(f => Object.keys(f)), [["name"], ["name"]], "acceptance files keep only their names");
+      const tp = first.parts[`t/${id}/M001/T001`], ap = first.parts[`a/${id}/M001`];
+      assert.equal(tp.tag, m1.tickets[0].sectionsTag);
+      assert.ok(tp.data.length && tp.data.every(x => typeof x.html === "string" && !("md" in x)), "a ticket part carries html, not md");
+      assert.equal(ap.tag, m1.acceptance.filesTag);
+      assert.deepEqual(ap.data.map(f => f.name), ["check.md", "run.mjs"]);
+      assert.ok(ap.data.every(f => f.html && !("text" in f)), "acceptance files carry html, not text");
+      assert.match(ap.data[1].html, /&lt;\/script&gt;/, "a code file is escaped");
+      assert.ok(readState(fx.hub).specs[0].milestones[0].tickets[0].sections.every(x => typeof x.md === "string"), "readState keeps the Markdown");
       const stateJs = first.js;
-      assert.ok(stateJs.startsWith("window.__alperNext && window.__alperNext({") && stateJs.trimEnd().endsWith(`, "${first.version}");`), "the page reads new state from state.js, with no reload");
+      assert.ok(stateJs.startsWith("window.__alperNext && window.__alperNext({") && stateJs.trimEnd().endsWith(`, "${first.version}", "${first.tag}");`), "the page reads new state from state.js, with no reload");
       assert.ok(!stateJs.includes("console.log('</script>"), "state.js uses the same safe JSON");
       assert.ok(embedded.specs[0].doc.some(s => s.title === "User Stories" && /<ol class="plain">/.test(s.html)));
       assert.ok(embedded.specs[0].doc.some(s => /<pre class="mermaid"/.test(s.html)), "spec diagrams render as mermaid");
