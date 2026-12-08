@@ -1,6 +1,10 @@
 # language: pt
 # repos: api@3f2a91c web@8b04d11 payments@c71e0aa
 # inferred: 2026-12-04
+# port: out http POST /charges | api:src/checkout/totals.ts:80 [checkoutTotals]
+# port: in http POST /charges | payments:src/card/authorize.ts:63 [authorize]
+# port: out http POST /score @antifraude | payments:src/antifraud/client.ts:12 [antifraudClient]
+# port: out event pedido.aprovado | payments:src/card/authorize.ts:63 [authorize]
 Funcionalidade: Pagamento e aprovação do pedido
   O cliente paga com cartão ou Pix. O pedido só vai para a separação depois da aprovação.
 

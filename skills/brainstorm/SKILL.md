@@ -19,6 +19,8 @@ In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mj
 
 Read the hub's `GLOSSARY.md` and each repo profile (`alper config`). Decide greenfield (no product code yet) or brownfield, and record it. The cross-repo ADRs wait for "How".
 
+Run `alper knowledge`. When it lists features or flows, the hub has **knowledge**: rules that the product follows today, and ports where its flows meet. Read the knowledge by [Knowledge](#knowledge) in each round.
+
 Done when `brainstorm.md` exists and its `greenfield` field holds `true` or `false`.
 
 ## 2. Rounds
@@ -32,6 +34,7 @@ Each round:
    - Send the other fact questions to `explorer` (`task: facts`) in one background call. Ask the round while it works.
    - A question that a pending fact can settle waits for the next round. When every frontier question waits on a fact, wait for `explorer`.
    - When facts return, put them in `brainstorm.md` under Facts, with sources. Drop the questions that facts settle.
+   - When the hub has knowledge, run [Knowledge](#knowledge) on the parts of the product that the latest answers name.
 
    The step ends when the round holds no question that a pending fact can settle.
 4. Write the round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`: questions grouped under categories, each with its options and a recommended answer. Ask every frontier question in it.
@@ -57,11 +60,26 @@ Done when the developer confirmed the summary. Then set `whatConfirmed: true` an
 1. Read the cross-repo ADRs in the hub's `docs/adr/`. Then start `architect` with `task: how` (model from `alper model architect`). Brief: `cli`, `hub`, `spec`, `brainstorm`, `profiles`, and `repos`.
 2. Ask its decisions as rounds, with the parked questions in the first one: each module's and each contract's pattern pick (or `none`, the default) with its reason, the cross-repo contracts, the test seams, and the base branch rules. Its options and recommendations become the round's options and recommendations.
 3. **Design it twice.** Before you ask a question about a module's interface or a cross-repo contract, and the developer has not named its shape, run `${CLAUDE_PLUGIN_ROOT}/skills/patterns/DESIGN-TWICE.md`. Its designs become that question's options.
-4. **Each changed contract** gets a question: do its consumers change too, or does the contract stay compatible (an additive change)? Name the consumers in the question.
+4. **Each changed contract** gets a question: do its consumers change too, or does the contract stay compatible (an additive change)? Name the consumers in the question. When the hub has knowledge, run `alper knowledge impact "<kind> <name>"` for the contract's port: its `in` and `out` lists name the flows on each side.
 5. A pick that changes a brownfield repo's architecture needs an ADR in that repo. No ADR, no change.
 6. Record the answers under How decisions, Contracts, and Test seams.
 
 Done when each module has a row in How decisions, each cross-repo flow has a contract, and each repo has a test seam.
+
+## Knowledge
+
+The knowledge says what the product does today. Use it as facts, never as decisions.
+
+1. **Find what the change touches.** Run `alper knowledge impact <target> ...` with each file, code unit (`repo:path [Unit]`), or port (`<kind> <name>`) that the answers or the facts name. Follow its `next` line.
+2. **Read each rule it returns** in its `knowledge/<feature>.feature`. Put each rule under Facts in `brainstorm.md`, with its id, its status, and one line on what it says.
+3. **Turn the rules into questions.** Each of these goes into the next "What" round:
+   - a `confirmed` rule that the change would change: the expert decided it. Ask the developer to keep it or change it, and name the rule id;
+   - a `wrong` or `@suspect` rule in the touched code: ask whether this spec fixes it;
+   - a port with flows on its other side: ask whether those flows change too;
+   - a feature in `stale`: say that its rules may no longer hold.
+4. **Say what it does not cover.** When `uncovered` is not empty, write under Facts that no knowledge covers those parts.
+
+Check: each rule that `impact` returned is under Facts, and each confirmed rule that the change would change has a question.
 
 ## 5. Write the decisions down
 

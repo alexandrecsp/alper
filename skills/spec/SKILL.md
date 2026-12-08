@@ -28,6 +28,7 @@ The spec holds:
 
 - Problem Statement, Solution, User Stories (numbered), Implementation Decisions (with the pattern pick and reason for each module, the contracts, and links to ADRs), Testing Decisions (with the test seams and prior art), Out of Scope, Further Notes.
 - **Contracts:** pin the new shape of each changed contract by `${CLAUDE_PLUGIN_ROOT}/skills/spec/CONTRACT-CHANGE.md`'s **Pin the shape**.
+- **Rules:** when `brainstorm.md`'s Facts name rules of the hub's knowledge, add `### Rules` under Implementation Decisions. List each rule id that the spec changes, with its new behavior, and each `confirmed` rule that the spec must keep. A rule that the developer did not decide to change or keep is a gap.
 - **Diagrams**, in mermaid, by `${CLAUDE_PLUGIN_ROOT}/skills/spec/DIAGRAMS.md`, under `## Diagrams`:
   - Required: `### Journey`, the user's path through the feature, or a line `None: <reason>` when the work has no user path.
   - Required: `### Module map`, the modules the spec builds or changes, with one `subgraph` for each touched repo when it spans repos.

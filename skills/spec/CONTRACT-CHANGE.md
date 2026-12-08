@@ -12,7 +12,10 @@ A change that every consumer already accepts needs only the expand step. An exam
 
 ## Consumer check
 
-The main thread runs this check in `/alper:spec`, before the breakdown, for each contract that the spec changes. Send `explorer` (`task: facts`) one question for each consumer repo, all in one call:
+The main thread runs this check in `/alper:spec`, before the breakdown, for each contract that the spec changes.
+
+1. **Ask the knowledge.** Run `alper knowledge impact "<kind> <name>"` for the contract's port. Each flow in its `in` and `out` lists is a consumer or a provider, and its `evidence` is a call site to give `explorer`. A consumer that the knowledge does not name can still exist: the knowledge covers only the discovered flows.
+2. **Check each consumer.** Send `explorer` (`task: facts`) one question for each consumer repo, all in one call:
 
 > On branch `<the consumer's base>`, list each place this repo calls or reads `<the interface>`, with `repo:path:line`. Read the files with `git -C <path> show <base>:<file>`, because the working tree may hold another branch. For each place, say whether it works with `<the new shape>`: **works**, **breaks** (say how), or **unknown** (say what would tell).
 

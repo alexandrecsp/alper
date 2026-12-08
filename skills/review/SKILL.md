@@ -21,7 +21,7 @@ One finding is one problem, with evidence. Write it so that the judge can check 
 {"axis": "spec", "text": "wrong: Saved card list shows expired cards as selectable (spec: story 3; evidence: web:src/checkout/CardPicker.tsx:42)"}
 ```
 
-- `spec` kinds: `missing`, `extra`, `wrong`. Each cites a story, decision, or ticket criterion.
+- `spec` kinds: `missing`, `extra`, `wrong`. Each cites a story, decision, ticket criterion, or rule id from the spec's `### Rules`.
 - `standards` rules: the profile, a pattern pick, an ADR, a repo standard, a security item (`security: <item>`), or a smell name. Each cites `repo:path:line`.
 - No style nits that a linter could catch. The check gate already ran the linter.
 

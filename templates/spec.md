@@ -45,6 +45,11 @@ flowchart TD
      Each changed contract: its provider and consumers, each consumer's check results, and its new shape pinned
      (the route, event, message, or schema; each field with its type and whether it is optional; the shape it replaces). -->
 
+### Rules
+
+<!-- Only when the hub has knowledge (knowledge/*.feature) that the spec touches.
+     Changes: <feature>/<rule> -> the new behavior. Keeps: <feature>/<rule> (each confirmed rule in the touched code). -->
+
 ### Pattern picks
 
 | Module | Repo | Pick | Reason |

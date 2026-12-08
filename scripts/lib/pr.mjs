@@ -66,6 +66,9 @@ export function prContext({ hub = null, repo = null, head }) {
     glossary: hub ? existing(hp.glossary) : null,
     adr: hub ? existing(hp.adr) : null,
     repoAdr: existing(path.join(r.dir, "docs", "adr")),
+    // The hub's knowledge: the rules and ports that the diff touches come from
+    // `knowledge impact --repo <name> --diff <base>...<head>`, which needs the repo's hub name.
+    knowledge: hub && r.name ? existing(hp.knowledge) : null,
   };
 }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The dashboard's own version, apart from the plugin's. Bump it when this page changes. -->
-<meta name="alper-dashboard-version" content="1.19.0">
+<meta name="alper-dashboard-version" content="1.20.0">
 <title>Alper · __ALPER_TITLE__</title>
 <!-- Built by the Alper dashboard server on each request. Read-only. -->
 <script src="mermaid.min.js"></script>
@@ -35,6 +35,7 @@
     --k-proposed:  #c7a6f5;
     --k-code:      #7a7264;
     --k-flow:      #4f483e;   /* a flow of the catalog that nobody discovered yet */
+    --k-port:      #b3a58c;   /* a port: a route, an event, or a call where a flow meets another */
     --k-dev:       #e39a6f;   /* a finding for the developer, not the expert */
     --k-given: #a9b6c9; --k-when: #d9b88a; --k-then: #9fd3b5;
     --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -607,6 +608,7 @@
         <span><i style="background:var(--k-dev);width:6px;height:6px"></i>for the developer</span>
         <span><i style="background:var(--k-code);width:6px;height:6px"></i>code</span>
         <span><i style="background:var(--k-flow)"></i>flow not discovered</span>
+        <span><i style="background:var(--k-port);width:7px;height:7px;transform:rotate(45deg)"></i>port</span>
       </div>
       <div class="k-hint" id="kn-hint">scroll to zoom · drag to move · click to open</div>
     </div>
@@ -1934,18 +1936,18 @@ const KN = (() => {
   const GLYPH = { inferred: "◌", confirmed: "●", wrong: "✕", proposed: "✚" };
   const CSS = getComputedStyle(document.documentElement);
   const C = Object.fromEntries([["ink", "ink"], ["ink2", "ink-2"], ["ink3", "ink-3"], ["page", "page"], ["line2", "line-2"], ["suspect", "stop"],
-    ["inferred", "k-inferred"], ["confirmed", "k-confirmed"], ["wrong", "k-wrong"], ["proposed", "k-proposed"], ["code", "k-code"], ["flow", "k-flow"], ["dev", "k-dev"]].map(([k, v]) => [k, CSS.getPropertyValue("--" + v).trim()]));
+    ["inferred", "k-inferred"], ["confirmed", "k-confirmed"], ["wrong", "k-wrong"], ["proposed", "k-proposed"], ["code", "k-code"], ["flow", "k-flow"], ["port", "k-port"], ["dev", "k-dev"]].map(([k, v]) => [k, CSS.getPropertyValue("--" + v).trim()]));
   const SANS = CSS.getPropertyValue("--sans");
   const WORDS = {
     en: { scenario: "Scenario", outline: "Scenario Outline", background: "Background", examples: "Examples" },
     pt: { scenario: "Cenário", outline: "Esquema do Cenário", background: "Contexto", examples: "Exemplos" },
   };
   const VERDICT = { breaks: "Breaks a rule", fits: "Fits a rule", new: "New rule", ambiguous: "Ambiguous" };
-  const LINK_LEN = { holds: 70, uses: 52, breaks: 150, fits: 150, touches: 60 };
+  const LINK_LEN = { holds: 70, uses: 52, breaks: 150, fits: 150, touches: 60, in: 64, out: 64 };
   const RISK_R = { high: 7.5, medium: 6, low: 4.5 };
 
   let D = { features: [], flows: [], graph: { nodes: [], links: [] }, summary: {}, errors: [] };
-  let FLOWS = new Map();
+  let FLOWS = new Map(), PORTS = new Map();
   let FEATS = new Map(), RULES = new Map(), CODES = new Map(), N = [], NI = new Map(), L = [];
   let visN = [], visL = [], visSet = new Set();
   const V = { statuses: new Set(STATUSES), flagOnly: false, flows: true, code: true, local: false, sphere: localStorage.getItem("alper.kn.flat") !== "1", q: "", sel: null, hover: null, tab: "rules", collapsed: new Set() };
@@ -1963,6 +1965,16 @@ const KN = (() => {
     FEATS = new Map(); RULES = new Map(); CODES = new Map();
     D.flows = D.flows || [];
     FLOWS = new Map(D.flows.map(w => [w.id, w]));
+    // Each port with the flows on each side. A discovered flow's feature file wins over its catalog entry.
+    PORTS = new Map();
+    const putPort = (owner, p) => {
+      if (!p.key || !p.dir) return;
+      if (!PORTS.has(p.key)) PORTS.set(p.key, { key: p.key, kind: p.kind, name: p.name, system: p.system, in: [], out: [] });
+      PORTS.get(p.key)[p.dir].push({ ...owner, ev: p.evidence });
+    };
+    const known = new Set(D.features.map(f => f.id));
+    for (const f of D.features) for (const p of f.ports || []) putPort({ go: "f:" + f.id, name: f.name }, p);
+    for (const w of D.flows) if (!known.has(w.id)) for (const p of w.ports || []) putPort({ go: "w:" + w.id, name: w.name, grey: true }, p);
     for (const w of D.flows) for (const e of w.entries) if (e.code && !CODES.has(e.code)) CODES.set(e.code, { code: e.code, repo: e.repo, path: e.path, symbol: e.symbol, uses: [] });
     for (const f of D.features) {
       FEATS.set(f.id, f);
@@ -1988,8 +2000,9 @@ const KN = (() => {
     L = D.graph.links.map(l => ({ ...l, s: NI.get(l.source), t: NI.get(l.target) })).filter(l => l.s && l.t);
     for (const l of L) { l.s.deg++; l.t.deg++; l.s.nb.add(l.t); l.t.nb.add(l.s); }
     for (const n of N) {
-      n.r = n.kind === "feature" ? 8 + Math.sqrt(n.deg) * 1.6 : n.kind === "rule" ? 5 + Math.sqrt(n.deg) * 0.9 : n.kind === "flow" ? RISK_R[n.risk] || 5 : 2 + Math.sqrt(n.deg) * 0.6;
-      n.charge = n.kind === "feature" ? 900 : n.kind === "rule" ? 380 : n.kind === "flow" ? 300 : 180;
+      n.r = n.kind === "feature" ? 8 + Math.sqrt(n.deg) * 1.6 : n.kind === "rule" ? 5 + Math.sqrt(n.deg) * 0.9 : n.kind === "flow" ? RISK_R[n.risk] || 5 : n.kind === "port" ? 3.2 + Math.sqrt(n.deg) * 0.9 : 2 + Math.sqrt(n.deg) * 0.6;
+      n.charge = n.kind === "feature" ? 900 : n.kind === "rule" ? 380 : n.kind === "flow" ? 300 : n.kind === "port" ? 260 : 180;
+      if (n.kind === "port") n.port = PORTS.get(n.ref);
       if (n.kind === "flow") n.flow = FLOWS.get(n.ref);
       if (n.kind === "rule") n.rule = RULES.get(n.ref);
       if (n.kind === "feature") n.feat = FEATS.get(n.ref);
@@ -2032,6 +2045,8 @@ const KN = (() => {
       if (n.kind === "feature") vis.add(n);
       if (n.kind === "code" && V.code && [...n.nb].some(r => vis.has(r))) vis.add(n);
     }
+    // A port shows with the features and flows that it links.
+    for (const n of N) if (n.kind === "port" && [...n.nb].some(m => vis.has(m))) vis.add(n);
     if (V.local && V.sel && NI.has(V.sel)) {
       const start = NI.get(V.sel), keep = new Set([start]);
       let front = [start];
@@ -2168,15 +2183,18 @@ const KN = (() => {
     const f = focusNode();
     if (f && visSet.has(f) && (n === f || f.nb.has(n))) return 1;
     if (V.q && matches(n)) return 1;
-    const start = n.kind === "feature" ? 0.3 : n.kind === "rule" || n.kind === "flow" ? 0.85 : 1.5;
+    const start = n.kind === "feature" ? 0.3 : n.kind === "rule" || n.kind === "flow" ? 0.85 : n.kind === "port" ? 1.1 : 1.5;
     return Math.max(0, Math.min(1, (scale() - start) / 0.35));
   }
-  const nodeColor = n => n.kind === "feature" ? C.ink : n.kind === "code" ? C.code : n.kind === "flow" ? C.flow : C[n.status];
+  const nodeColor = n => n.kind === "feature" ? C.ink : n.kind === "code" ? C.code : n.kind === "flow" ? C.flow : n.kind === "port" ? C.port : C[n.status];
 
   // One node on the screen at (x, y), radius r in pixels. u: the zoom, for the rings and dots.
   function drawNode(n, x, y, r, u, fade) {
     ctx.globalAlpha = Math.max(0.1, n.hl) * fade * kindFade(n);
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+    ctx.beginPath();
+    // A port is a diamond: it is a place between flows, not a piece of one.
+    if (n.kind === "port") { const d = r * 1.25; ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y); ctx.closePath(); }
+    else ctx.arc(x, y, r, 0, TAU);
     if (n.kind === "rule" && n.status === "proposed") { ctx.fillStyle = C.page; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.proposed; ctx.stroke(); }
     else { ctx.fillStyle = nodeColor(n); ctx.fill(); }
     if (n.kind === "rule" && n.flagged) {
@@ -2203,6 +2221,8 @@ const KN = (() => {
     holds:   { dash: [],     w: 1,   dim: 0.3,  lit: 0.7 },
     uses:    { dash: [],     w: 0.8, dim: 0.08, lit: 0.4 },
     touches: { dash: [2, 4], w: 1,   dim: 0.18, lit: 0.5 },
+    in:      { dash: [],     w: 1,   dim: 0.22, lit: 0.6 },
+    out:     { dash: [],     w: 1,   dim: 0.22, lit: 0.6 },
     breaks:  { dash: [6, 5], w: 1.6, dim: 0.6,  lit: 0.8 },
     fits:    { dash: [6, 5], w: 1.6, dim: 0.6,  lit: 0.8 },
   };
@@ -2210,6 +2230,7 @@ const KN = (() => {
     if (l.kind === "holds") return C[l.t.status] || C.ink3;
     if (l.kind === "uses") return C[l.s.status] || C.code;
     if (l.kind === "touches") return C.flow;
+    if (l.kind === "in" || l.kind === "out") return C.port;
     return l.kind === "breaks" ? C.wrong : C.confirmed;
   }
   function linkStyle(l, al, lit) {
@@ -2238,7 +2259,7 @@ const KN = (() => {
         placed.push(box);
       }
       ctx.globalAlpha = a * kindFade(n); ctx.lineWidth = 3; ctx.strokeStyle = C.page; ctx.strokeText(t, x, y);
-      ctx.fillStyle = n === focus || n.kind === "feature" ? C.ink : n.kind === "code" || n.kind === "flow" ? C.ink3 : C.ink2;
+      ctx.fillStyle = n === focus || n.kind === "feature" ? C.ink : n.kind === "code" || n.kind === "flow" || n.kind === "port" ? C.ink3 : C.ink2;
       ctx.fillText(t, x, y);
     }
     ctx.globalAlpha = 1; ctx.setLineDash([]);
@@ -2398,6 +2419,7 @@ const KN = (() => {
     if (n.kind === "rule") { const r = n.rule; h = `<div class="k">${kesc(r.status)}${r.flag ? ' · <span class="bang">suspect</span>' : ""} · ${kesc(r.feature.name)}</div>${kesc(r.name)}`; }
     else if (n.kind === "feature") h = `<div class="k">feature · ${n.feat.rules.length} rules${n.feat.stale && n.feat.stale.length ? ' · <span class="stale">stale</span>' : ""}</div>${kesc(n.label)}`;
     else if (n.kind === "flow") h = `<div class="k">flow · not discovered · risk ${kesc(n.flow.risk)}</div>${kesc(n.label)}`;
+    else if (n.kind === "port") { const p = n.port; h = `<div class="k">${kesc(p.kind)} port · ${p.out.length} out · ${p.in.length} in${p.system ? " · @" + kesc(p.system) : ""}</div><span class="mono">${kesc(p.name)}</span>`; }
     else { const c = CODES.get(n.ref); h = `<div class="k">code · used by ${new Set(c.uses.map(u => u.rule)).size} rules</div><span class="mono">${kesc(codeName(c))}</span><div class="faint mono" style="font-size:11px">${kesc(c.repo)}:${kesc(c.path)}</div>`; }
     tip.innerHTML = h; tip.style.display = "block";
     tip.style.left = Math.min(p.x + 14, W - tip.offsetWidth - 8) + "px";
@@ -2555,6 +2577,7 @@ const KN = (() => {
     if (f.flow) h += `<div class="k-meta"><span class="risk ${kesc(f.flow.risk)}">risk ${kesc(f.flow.risk)}</span>${f.flow.why ? `<span>${kesc(f.flow.why)}</span>` : ""}</div>`;
     if (f.stale && f.stale.length) h += `<div class="call suspect"><span class="lb">Stale</span>The code moved on since these rules were inferred: ${f.stale.map(x => `${kesc(x.repo)} ${kesc(x.was)} → ${kesc(x.now)}`).join(", ")}. The rules may no longer hold. Run ${cmd("/alper:discover " + f.id)} again.</div>`;
     if (f.meta.repos.length || f.meta.inferred) h += `<h2>Inferred from</h2><div class="k-repos">${f.meta.repos.map(x => `${kesc(x.repo)}@${kesc(x.sha || "?")}`).join(" · ")}${f.meta.inferred ? `<br><span class="faint">on ${kesc(f.meta.inferred)}</span>` : ""}</div>`;
+    if (f.ports && f.ports.length) h += `<h2>Ports</h2>${portList(f.ports)}`;
     if (f.background) h += `<h2>Background</h2>${scenarioHtml(f.background, f.lang)}`;
     h += `<h2>Rules</h2>` + f.rules.map(r => `<button class="rule-li" data-go="r:${kesc(r.id)}">${ruleGlyph(r)}<span class="nm">${kesc(r.name)}${bang(r)}</span></button>`).join("");
     return h;
@@ -2568,11 +2591,28 @@ const KN = (() => {
     h += `<div class="rid"><code>${kesc(w.id)}</code><button class="copy" data-copy="${kesc(w.id)}">copy id</button></div>`;
     if (w.why) h += `<div class="call note"><span class="lb">Why this risk</span>${kesc(w.why)}</div>`;
     h += `<h2>Entry points</h2>${evList(w.entries)}`;
+    if (w.ports && w.ports.length) h += `<h2>Ports</h2>${portList(w.ports)}`;
     if (w.leads && w.leads.length) h += `<h2>Leads</h2><p class="muted" style="font-size:12px;margin-bottom:6px">Found while another flow was discovered. The discovery of this flow checks each one.</p>${evList(w.leads, false)}`;
     const near = new Map();
     for (const e of w.entries) if (e.code && CODES.has(e.code)) for (const u of CODES.get(e.code).uses) near.set(u.rule, (near.get(u.rule) || 0) + 1);
     if (near.size) h += `<h2>Shares code with</h2>` + [...near.keys()].map(o => `<button class="share" data-go="r:${kesc(o.id)}"><div class="t">${ruleGlyph(o)}<span>${kesc(o.name)}${bang(o)}</span></div></button>`).join("");
     h += `<h2>Discover it</h2><div class="howto">In Claude Code, in the hub, run ${cmd("/alper:discover " + w.id)}</div>`;
+    return h;
+  }
+  // A flow's ports: each one opens the port, which lists the flows on its other side.
+  function portList(ports) {
+    return ports.filter(p => p.key).map(p => { const e = PORTS.get(p.key), other = e ? e[p.dir === "in" ? "out" : "in"].length : 0;
+      return `<button class="share" data-go="p:${kesc(p.key)}"><div class="t"><span class="kg" style="color:var(--k-port)">◆</span><span class="mono">${kesc(p.dir)} ${kesc(p.kind)} ${kesc(p.name)}${p.system ? " @" + kesc(p.system) : ""}</span></div><div class="x">${p.system ? "outside the hub" : other ? `${other} flow${other === 1 ? "" : "s"} on the other side` : "no known peer in the hub"}</div></button>`; }).join("");
+  }
+  function portDetail(p) {
+    if (!p) return overview();
+    let h = `<div class="d-kind"><span class="lb">Port</span><span class="faint mono">${kesc(p.kind)}${p.system ? " · @" + kesc(p.system) : ""}</span></div><h1 class="mono" style="font-size:15px;word-break:break-all">${kesc(p.name)}</h1>`;
+    const side = (title, list, none) => `<h2>${title}</h2>` + (list.length ? list.map(o => `<button class="share" data-go="${kesc(o.go)}"><div class="t"><span class="kg ${o.grey ? "k-flow" : ""}">${o.grey ? "●" : "◆"}</span><span>${kesc(o.name)}</span></div>${o.ev ? `<div class="x mono">${kesc(o.ev.ref)}${o.ev.symbol ? " [" + kesc(o.ev.symbol) + "]" : ""}</div>` : ""}</button>`).join("") : `<p class="muted" style="font-size:12px">${none}</p>`);
+    const send = p.kind === "event" ? "Publish it" : p.kind === "job" ? "Enqueue it" : "Call it";
+    const take = p.kind === "event" ? "Consume it" : p.kind === "job" ? "Run it" : "Serve it";
+    h += `<p class="muted" style="font-size:12px;margin-top:8px">A change to its shape reaches each flow on both sides.</p>`;
+    h += side(send, p.out, p.system ? "A system outside the hub." : "No discovered flow in the hub. A client outside the hub, or a flow not discovered yet.");
+    h += side(take, p.in, p.system ? `@${kesc(p.system)}, outside the hub.` : "No discovered flow in the hub. A flow not discovered yet, or nobody.");
     return h;
   }
   function codeDetail(id) {
@@ -2616,7 +2656,7 @@ const KN = (() => {
   let lastDetail = "";
   function renderDetail() {
     const id = V.sel, el = $k("detail");
-    const html = !id ? overview() : id.startsWith("r:") ? ruleDetail(RULES.get(id.slice(2))) : id.startsWith("f:") ? featureDetail(FEATS.get(id.slice(2))) : id.startsWith("w:") ? flowDetail(FLOWS.get(id.slice(2))) : codeDetail(id.slice(2));
+    const html = !id ? overview() : id.startsWith("r:") ? ruleDetail(RULES.get(id.slice(2))) : id.startsWith("f:") ? featureDetail(FEATS.get(id.slice(2))) : id.startsWith("w:") ? flowDetail(FLOWS.get(id.slice(2))) : id.startsWith("p:") ? portDetail(PORTS.get(id.slice(2))) : codeDetail(id.slice(2));
     const key = id || "";
     const keep = key === lastDetail ? el.scrollTop : 0;
     el.innerHTML = html; el.scrollTop = keep; lastDetail = key;
