@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The dashboard's own version, apart from the plugin's. Bump it when this page changes. -->
-<meta name="alper-dashboard-version" content="1.16.0">
+<meta name="alper-dashboard-version" content="1.16.1">
 <title>Alper · __ALPER_TITLE__</title>
 <!-- Built by the Alper dashboard server on each request. Read-only. -->
 <script src="mermaid.min.js"></script>
@@ -179,8 +179,8 @@
   .lvl .tabs { margin-bottom: 10px; }
 
   /* ---- Milestone tabs + panel ---- */
-  .tabs { display: flex; border: 1px solid var(--line); width: max-content; }
-  .tab { padding: 9px 16px; display: flex; align-items: center; gap: 8px; border-right: 1px solid var(--line); color: var(--ink-2); }
+  .tabs { position: relative; display: flex; border: 1px solid var(--line); width: max-content; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+  .tab { flex: none; white-space: nowrap; padding: 9px 16px; display: flex; align-items: center; gap: 8px; border-right: 1px solid var(--line); color: var(--ink-2); }
   .tab:last-child { border-right: 0; }
   .tab:hover { color: var(--ink); background: var(--surface); }
   .tab.on { color: var(--ink); background: var(--surface-2); box-shadow: inset 0 -2px 0 var(--ink); }
@@ -1275,6 +1275,11 @@ function bindMain(r) {
   };
   main.querySelectorAll("[data-nav]").forEach(b => b.onclick = navs[b.dataset.nav]);
   main.querySelectorAll("[data-ms]").forEach(b => b.onclick = () => go(spec, spec.milestones.find(m => m.id === b.dataset.ms)));
+  // A render rebuilds the tab strip at scroll 0: scroll it so the open milestone shows.
+  main.querySelectorAll(".tabs").forEach(s => {
+    const on = s.querySelector(".tab.on");
+    if (on && on.offsetLeft + on.offsetWidth > s.clientWidth) s.scrollLeft = on.offsetLeft - (s.clientWidth - on.offsetWidth) / 2;
+  });
   main.querySelectorAll("[data-msdoc]").forEach(b => b.onclick = () => openMs(spec, spec.milestones.find(m => m.id === b.dataset.msdoc)));
   main.querySelectorAll("[data-msjump]").forEach(b => b.onclick = () => openMs(spec, spec.milestones.find(m => m.id === b.dataset.msjump)));
   main.querySelectorAll("[data-tdoc]").forEach(b => b.onclick = () => go(spec, ms, ms.tickets.find(x => x.id === b.dataset.tdoc), "ticket"));
