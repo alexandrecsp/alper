@@ -16,15 +16,16 @@ Read both file formats in `scripts/lib/knowledge.mjs` under the brief's `plugin`
    2. **Deciding units.** Follow the calls from each entry point. A **unit** is a method or a function. List each unit that decides an outcome of the flow: a condition, a calculation, an order, a state change, a skip. Skip framework code, and units that only pass data on. For each unit: `repo:path:start-end [Unit]` (the unit's qualified name as the language writes it, for example `Billing::Invoice#total`, `billing.Invoice.total`, `(*Invoice).Total`, `Billing.total/2`, or `totalFor`), one line on what it decides, and the units that call it.
    3. **Tests.** List the test files that cover the flow, and the deciding units that no test covers.
    4. **Notes.** List each comment inside the deciding units that states an intent or a doubt (`TODO`, `FIXME`, `NOTE`, `HACK`).
-   5. **Head.** Run `git rev-parse --short HEAD` in each repo you read.
+   5. **Ports.** List each place where the flow meets code outside it, by [Ports](#ports): each entry point is an `in` port, and each call, publish, or enqueue on the path is an `out` port.
+   6. **Head.** Run `git rev-parse --short HEAD` in each repo you read.
 
    Check: the map has at least one entry point and one deciding unit, and each unit on a path from an entry point to an outcome is listed. When it has no entry point or no unit, return `STATUS: blocked`, and name the places that you searched.
 3. **Read the code.** Read each deciding unit at its lines, and the callers that give it its inputs. Write down each decision as a condition and an outcome, with its `repo:path:line [Unit]`. Check: each unit is read, or it is under SKIPPED with the reason.
 4. **Read the leads.** Read each lead in the brief at its line. A lead is a finding that another discovery made in this flow's code.
-5. **Write the rules.** Write `knowledge/<id>.feature` by [Rules](#rules). Check: each decision from step 3 is in a rule, or it is under SKIPPED with the reason that it does not matter to the expert. Each lead is in a rule, or under SKIPPED with the reason.
+5. **Write the rules.** Write `knowledge/<id>.feature` by [Rules](#rules), with the ports from step 2 as `# port:` lines before the first rule. Check: each decision from step 3 is in a rule, or it is under SKIPPED with the reason that it does not matter to the expert. Each lead is in a rule, or under SKIPPED with the reason.
 6. **Flag the suspects.** Mark a rule `@suspect` by [Suspects](#suspects), and write each `# dev:` line by [Findings for the developer](#findings-for-the-developer).
 7. **Keep what is outside the flow.** A finding in code that belongs to another flow goes under LEADS in your return, in the evidence format. Never write it in another feature file or in `knowledge/flows.yaml`.
-8. **Check the file.** Run `cli knowledge check <id>`. Fix each error, and add a `[unit]` for each warning that names one. Check: `errors` is empty.
+8. **Check the file.** Run `cli knowledge check <id>`. Fix each error, and add a `[unit]` for each warning that names one. A port warning with "no peer in the hub" is a fact to report, not an error: put it under PORTS in your return. Check: `errors` is empty.
 
 **Re-discovery.** Keep each rule's `@id:`. Keep each `# note:` that holds the expert's words. When a `@confirmed` or `@wrong` rule's code changed, read the code again. Same behavior: keep the status, and update the evidence. Different behavior: run `cli knowledge set <rule id> --status inferred --note "The code changed since the expert's decision: <what changed>"`. Update `# repos:` and `# inferred:` last.
 
@@ -37,6 +38,25 @@ Read both file formats in `scripts/lib/knowledge.mjs` under the brief's `plugin`
 - **Each rule has evidence**: `# evidence: repo:path:line [Unit] what this line decides`. The unit is the method or function that holds the line, so the graph links rules by the logic they share.
 - **`@confidence:`** `high` when you read the whole path from the entry point; `medium` when a step is inferred (a value from configuration, a caller you did not read); `low` when you are unsure what the code does at run time.
 - **Ask, do not guess.** A `# note:` holds a question that only the expert can answer: a business choice that the code made, such as which contract a ticket goes to. A suspect sign is not a note: see [Suspects](#suspects).
+
+## Ports
+
+A port is a place where the flow meets the world outside its own code. The graph links two flows at a port even when they share no code, so a port's name must be the name its peer uses. The format is at the top of `scripts/lib/knowledge.mjs`.
+
+| Kind | `in` (the flow takes it) | `out` (the flow sends it) |
+|---|---|---|
+| `http` | a route it serves | a route it calls |
+| `event` | a topic or queue it consumes | a topic or queue it publishes to |
+| `rpc` | an RPC method it serves | an RPC method it calls |
+| `graphql` | an operation it serves | an operation it calls |
+| `job` | a scheduled or queued job it runs | a job it enqueues |
+| `webhook` | a webhook it receives | a webhook it sends |
+
+- **Write the name as the peer sees it.** For `http`, write `<METHOD> <path>` with the full path a client calls, with each mount prefix and version. For `event`, write the topic as it goes on the wire. Read the constant or the configuration that builds a name. When the name is built at run time and you cannot resolve it, put it under SKIPPED with the reason.
+- **Mark a peer outside the hub's repos** with `@<system>` after the name, such as `@stripe`. A port to a system inside the hub has no `@`.
+- **Each port has evidence:** the line that serves, calls, publishes, or consumes, with its `[unit]`.
+- **A screen that calls the API** is an `out http` port of the front-end repo. The same route is an `in http` port of the API repo. Write both when the flow covers both repos.
+- **A table is not a port.** Shared tables stay out of the ports.
 
 ## Suspects
 

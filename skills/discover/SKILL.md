@@ -41,7 +41,7 @@ The catalog answers "which flows does the product have, and where do we start?".
 1. **Read the hub.** Read `GLOSSARY.md`, and run `alper config`. When `knowledge/flows.yaml` exists, this is a **re-catalog**.
 2. **Cut the product into areas.** Run `alper knowledge inventory`. It cuts each repo's logic files into areas that one explorer can read: each entry in `areas` has an `id`, a `repo`, its `paths`, and its `files` and `lines`. With more than 8 areas, tell the developer the count, and ask in one line whether to run them all at once.
 3. **List the entry points.** Start one `explorer` with `task: catalog` for each area, all in one message. Brief: `repos` (the area's repo and its absolute local path), `area` (its id, its paths, and its file count), and `known` (the ids and entry points of the flows in `flows.yaml` in that repo, or none). Get the model with `alper model explorer`. Check: each area has at least one `GROUP` or a `NOT FOUND` that names the places searched, and a `COVERAGE` line.
-4. **Cut the flows.** A **flow** is one job that a user or the business cares about, from its trigger to its outcome, across repos (a screen, the API it calls, the job that finishes the work). Start from the explorers' groups. First merge the groups that have the same name in different areas. Then merge or split them until each flow is one such job. Name each flow in the glossary's words, and give it an id (`a-z`, `0-9`, `-`). Give it up to 5 entry points from the explorer's facts, each with its `[unit]`. Check: each `GROUP` is in a flow, or you wrote down why it holds no business rule (a health check, an admin tool, a technical job).
+4. **Cut the flows.** A **flow** is one job that a user or the business cares about, from its trigger to its outcome, across repos (a screen, the API it calls, the job that finishes the work). Start from the explorers' groups. First merge the groups that have the same name in different areas. Then merge or split them until each flow is one such job. Name each flow in the glossary's words, and give it an id (`a-z`, `0-9`, `-`). Give it up to 5 entry points from the explorer's facts, each with its `[unit]`, and the `in` port of each entry point under `ports`. Check: each `GROUP` is in a flow, or you wrote down why it holds no business rule (a health check, an admin tool, a technical job).
 5. **Rank the risk.** Give each flow `high`, `medium`, or `low`, and write in `why` the signals that you saw:
    - the outcome matters to a user or the business: money, access, data that cannot be undone, a state the user sees;
    - deciding code with few or no tests;
@@ -80,7 +80,8 @@ One `discoverer` agent discovers one flow. They run in parallel. You own `knowle
    - each suspect, in one line, with its rule id;
    - **for the developer:** each DEV line, with its rule id, apart from the expert's questions;
    - **for the expert:** each EXPERT line, with its rule id;
-   - each lead that you added to another flow, and each lead that no flow holds.
+   - each lead that you added to another flow, and each lead that no flow holds;
+   - each port under PORTS: a port with no peer in the hub, and the flow that would hold its peer when the catalog names one.
 
    Then give the dashboard `url` from `alper dashboard up`, with `#k` at the end, to open the Knowledge view. Offer [Review](#review) for these features. Offer to commit the files: `alper hub-commit --subject "<state sentence>" knowledge/<id>.feature ... knowledge/flows.yaml`. Commit only when the developer says yes.
 

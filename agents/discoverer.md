@@ -36,13 +36,15 @@ Return only this block. Put each line in the words that the main thread can show
 ```
 STATUS: done | blocked
 FEATURE: <id>
-RULES: <count>   SCENARIOS: <count>
+RULES: <count>   SCENARIOS: <count>   PORTS: <count>
 SUSPECTS:
 - <rule id> | <the harm: who loses what>
 DEV:
 - <rule id> | <what the code does> | <the harm>
 EXPERT:
 - <rule id> | <the question for the expert>
+PORTS:
+- <dir> <kind> <name> | no peer in the hub      (only the ports that `knowledge check` warns about)
 LEADS:
 - "repo:path:line [Unit] what looks wrong"
 SKIPPED:

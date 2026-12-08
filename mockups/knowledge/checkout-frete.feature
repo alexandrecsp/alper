@@ -1,6 +1,9 @@
 # language: pt
 # repos: api@3f2a91c web@8b04d11
 # inferred: 2026-12-04
+# port: in http POST /api/cart/quote | api:src/shipping/quote.ts:18 [quoteShipping]
+# port: out http POST /api/cart/quote | web:src/cart/ShippingBox.tsx:31 [ShippingBox]
+# port: out http GET /v2/rates @transportadora | api:src/shipping/carrier-table.ts:5 [carrierTable]
 Funcionalidade: Frete no checkout
   O cliente vê o valor do frete no resumo do carrinho, antes de pagar.
   O frete depende do CEP, do peso total e do subtotal do pedido.

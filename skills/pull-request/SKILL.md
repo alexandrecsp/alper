@@ -31,6 +31,7 @@ Run `alper pr context <head> --repo <repo folder>`. It prints `file` (where the 
 - `glossary`: read it before step 6. Write the body in its words.
 - `profile`: the repo's check commands, for step 4.
 - `adr` and `repoAdr`: list the file names. Read an ADR when its title names a part that the diff touches.
+- `knowledge`: the hub has a knowledge folder, and the repo has a hub name. Step 5 reads it.
 
 Without a hub, the file goes to the repo root, and the CLI adds its pattern to `.git/info/exclude`, so it never reaches a commit.
 
@@ -70,7 +71,13 @@ A spec decision or an ADR that calls a change one-way wins over this list. When 
 
 **Blast radius.** One word for what can break, for example `checkout`, `consumers`, `layout`. Under it, name each consumer: other repos of the hub that call the changed contract, screens, jobs, and clients.
 
-Done when you have the door with its reason, and the blast radius with its consumers.
+**Knowledge.** When `knowledge` is not null, run `alper knowledge impact --repo <repo name> --diff <base ref>...<head ref>`, and follow its `next` line:
+
+- For each rule with `match: line` or `match: unit`, and each rule with `match: file` whose unit the diff changes, read the rule. A `confirmed` rule whose behavior changes goes under the blast radius with its id. When the spec's `### Rules` lists it as a change, say so.
+- For each port in `ports`, add the flows on the other side to the blast radius. A changed shape of a port with flows on its other side is a one-way door.
+- When `uncovered` is not empty, add one line under the blast radius: the knowledge does not cover those files.
+
+Done when you have the door with its reason, and the blast radius with its consumers. With knowledge, each rule and port that `impact` returned is in the blast radius, or you read it and found that the diff leaves it as it is.
 
 ## 6. Write the body
 
