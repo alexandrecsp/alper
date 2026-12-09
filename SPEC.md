@@ -2,7 +2,7 @@
 
 Alper is a Claude Code plugin that works as a software workshop. It takes a product from idea to spec to built code, across many repos, through one pipeline.
 
-Alper is inspired by Matt Pocock's skills (grill, prototype, to-spec, to-tickets, implement, tdd, code-review). It does not call or copy them. It is rebuilt from zero, and the README credits him.
+Alper is inspired by Matt Pocock's skills (grill, prototype, to-spec, to-tickets, implement, tdd, code-review, improve-codebase-architecture). It does not call or copy them. It is rebuilt from zero, and the README credits him.
 
 ## Glossary
 
@@ -212,6 +212,12 @@ flowchart TB
 67j1. As a developer, I want each flow's ports (the routes it serves and calls, the events it publishes and consumes, the jobs and webhooks) in the knowledge, so that I see which flows meet at a contract even when they share no code.
 67j2. As a developer, I want brainstorm, spec, and pull request to read the rules and ports that a change touches, so that a change to a confirmed rule or to a contract with consumers is a question before the build, and a line in the PR's blast radius.
 
+### Improve codebase
+
+67m. As a developer, I want `/alper:improve-codebase` to show me where shallow modules could become deep ones, in the code that changes most or in the area I name, so that I fix the structure where it pays back.
+67n. As a developer, I want each candidate as a card with a before and an after diagram, in a page that opens offline, so that I pick one in minutes, with no design questions before I pick.
+67o. As a developer, I want the candidate I pick to become a spec with a handoff for the brainstorm, and a candidate I reject for a lasting reason to become an ADR, so that the refactor goes through the normal pipeline and the next survey does not suggest it again.
+
 ### Pull request
 
 67k. As a developer, I want `/alper:pull-request` to write the body of a PR from any branch to any other branch, with or without a hub, so that every PR I open has the same shape.
@@ -249,6 +255,7 @@ flowchart TB
   - `specs/001-saved-card/milestones/M001/tickets/T001.md`
   - `archive/001-saved-card/` (a spec that prune archived; see Prune)
   - `prs/<repo>--<branch>.md` (a PR body that `/alper:pull-request` wrote; deleted once the PR is open; see Pull request)
+  - `reports/<kind>-<stamp>.html`, with `reports/mermaid.min.js` when a page draws mermaid (a page that `alper html build` wrote; see HTML documents)
   - `specs/001-saved-card/handoffs/<date>-<slug>.md` (a handoff about this spec) and `handoffs/<date>-<slug>.md` (a handoff about other work, with `from` naming its origin spec; see Handoff)
 
 ### Repo profile
@@ -561,6 +568,7 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 - The hub config's `models` map overrides the default. Each time the main thread starts an agent, a script gives it the model: the map entry, or nothing if the agent has no entry. The main thread passes that model in the call. With nothing, the agent uses its default.
 - An agent that always applies a skill preloads it with the `skills` field of its file: `builder` (tdd, commit, patterns), `architect` (patterns, writing-for-agents), `spec-reviewer` (review), `standards-reviewer` (review, patterns), and `judge` (judge-rules). Its brief does not repeat the skill's path.
 - Five agents set `effort: medium`: `architect`, `judge`, `spec-reviewer`, `standards-reviewer`, and `discoverer`. The others take the session's effort.
+- `architect` also surveys one focus area for `/alper:improve-codebase` (`task: survey`): it reads the code and returns deepening candidates, and writes nothing.
 - Only `builder` writes product code. `tester` writes only acceptance checks, and only in the hub. `designer` writes only prototype code, on a prototype branch or in the hub; that code never merges. `discoverer` writes only its own feature file in the hub's `knowledge/`. `explorer` writes nothing.
 - `standards-reviewer` checks each trust boundary in the diff against the security checklist, and the diff against the smell baseline (Fowler, _Refactoring_, ch. 3). Both lists live in the `review` skill. The checklist is part of the standards axis, not a third axis, so the review stays at two agents. The judge leans to `fix` for a security finding with evidence.
 
@@ -598,6 +606,25 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 - Any head, any base, in any git repo. A hub is optional. With a hub, `alper pr context` puts the body in `.local/prs/`, and points to the spec (when the head is `sdd/<spec>/...`), the repo profile, the glossary, and the ADRs. Without a hub, the body goes to the repo root as `.alper-pr-<branch>.md`, and the CLI adds that pattern to `.git/info/exclude`, which is local and never versioned.
 - `alper pr check` refuses a missing section, the wrong order, a door that is not one-way or two-way, an empty blast radius, and a secret (the same rules as the commit scan). A PR body is public on GitHub, so the scan runs before `gh`.
 - The skill writes only the file until the developer answers one question: open, open as a draft, update the open PR, or keep only the file. One yes covers the push of the head and `gh pr create`. It never force-pushes; a remote that is ahead or diverged stops it. When `gh` exits 0, the file is deleted. The build still never pushes or opens a PR: only the developer starts `/alper:pull-request`.
+
+### Improve codebase (`improve-codebase` skill)
+
+- A survey for **deepening candidates**: places where shallow modules could become one deep module, by the words and the deletion test of the `patterns` skill's MODULES.md (with **locality** and **leverage**). The idea and the report's shape come from Matt Pocock's `improve-codebase-architecture`.
+- It changes no code and asks no design question before the developer picks. Its one decision is which candidate goes into a brainstorm. (Users of the original found its grill too eager: one idea, then many questions. Here the grill is the brainstorm, which the developer starts.)
+- **Focus.** A direction from the developer wins. A spec ID makes the focus the modules that the spec changes. With neither, `alper hotspots` ranks the logic files and folders by their commits in 90 days (tests, docs, and dot folders left out), because a deeper module pays back where the code keeps changing.
+- **Survey.** One `architect` (`task: survey`) for each focus area, in parallel. Each returns candidates with their facts, the deletion test's result, a dependency category, and a strength. The main thread merges, drops, keeps 3 to 6, and picks the top recommendation.
+- **Report.** One HTML page of kind `architecture-review` (see HTML documents): a card for each candidate with a before and an after diagram, and the top recommendation.
+- **Pick.** One round (`alper ask --title "Improve · Pick"`): which candidate goes into a brainstorm, and which candidates the developer rejects for good. A rejection with a reason that a later survey needs becomes an ADR.
+- **Hand off.** With a hub, the picked candidate's `id` becomes a new spec (`alper spec-new`), with a pending handoff (`--phase improve`) that `/alper:brainstorm` offers. The brainstorm's "What" settles which behavior stays the same, and its "How" designs the deeper interface twice. With no hub, the skill shows the candidate in chat and offers `/alper:setup`.
+- A hub is optional for the survey and the report, as for `/alper:pull-request`.
+
+### HTML documents (`html` skill)
+
+- A page that a person reads, such as the architecture review. The model writes only the body (sections, cards, diagrams) by the `html` skill's components and the template of its kind. `alper html build <kind> --title T` checks the body, wraps it in the page shell (`templates/html-shell.html`), and writes it.
+- The page works offline, by double-click: no CDN, like the dashboard. Users of the original report saw it break with no error when a hook or a proxy blocked its CDN. When the body draws mermaid, the CLI copies the plugin's own mermaid next to the page.
+- The CLI owns the fixed parts: the shell and its CSS (the dashboard's colors), the header and the legend, each candidate's strength badge (a glyph and a label, never color alone), and the path: `.local/reports/<kind>-<stamp>.html`, or the OS temp folder with no hub.
+- It refuses, and writes nothing: a script, a `<link>`, a frame, or a form; an event handler; a `src` or CSS `url()` that is not a `data:` URL; an `@import`; a secret (the commit scan's rules); and each part that the kind needs. For `architecture-review`: the candidates section, each candidate's slug `id`, title, strength, files, before, after, problem, solution, and wins, and exactly one top link to a candidate.
+- Kinds: `architecture-review`, and `doc` (no fixed parts) for any other page. A new kind adds its checks to `scripts/lib/html.mjs` and its template to the `html` skill.
 
 ### Knowledge (`discover` skill)
 
@@ -720,13 +747,14 @@ The status colors pass the color-blind separation and contrast checks on the sur
 
 ### Skills
 
-- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`, `/alper:hub-sanitization`, `/alper:handoff`, `/alper:discover`, `/alper:pull-request`, `/alper:diagnose`.
-- **Internal:** `commit`, `tdd`, `patterns`, `review`, `judge-rules`, `writing-for-agents`.
+- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`, `/alper:hub-sanitization`, `/alper:handoff`, `/alper:discover`, `/alper:pull-request`, `/alper:diagnose`, `/alper:improve-codebase`.
+- **Internal:** `commit`, `tdd`, `patterns`, `review`, `judge-rules`, `writing-for-agents`, `html`.
 
 ## Testing Decisions
 
 - A good test checks external behavior through a module's interface, not its implementation details.
 - Alper's deterministic logic must be testable without a model: commit key validation, commit message format, the milestone ceiling, ticket graph generation, frontier calculation, resume reconciliation, the state reader, the secret scan, and prune.
+- `alper hotspots` and `alper html build` must be testable without a model: the ranking of changed files, and each check, path, and rendered part of a page.
 - The variant joiner must also be testable without a model. Its test fixtures follow the contracts in [agents/designer.md](agents/designer.md).
 - The model script needs a test: with an entry in `models`, it returns that model. Without an entry, or with no `models` map, it returns nothing.
 - The state reader needs tests on the fixture product: the status text and the data embedded in the dashboard must match for the same hub state.

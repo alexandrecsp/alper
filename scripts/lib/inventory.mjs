@@ -115,3 +115,36 @@ export function inventory(repoDirs, { budget = DEFAULT_BUDGET, days = DEFAULT_DA
   }
   return { budget, days, repos, areas };
 }
+
+// Hot spots for /alper:improve-codebase: the logic files and folders that changed most in the
+// last `days` days. A deeper module pays back where the code keeps changing, so the survey
+// looks there first. `changes` counts commits per file; a folder sums its files' counts, so
+// one commit that touches 3 files of a folder counts 3 there.
+export const DEFAULT_TOP = 15;
+const TOP_FOLDERS = 5;
+
+export function hotspots(repoDirs, { days = DEFAULT_DAYS, top = DEFAULT_TOP } = {}) {
+  const repos = [];
+  for (const [repo, dir] of Object.entries(repoDirs)) {
+    const count = git(dir, ["rev-list", "--count", `--since=${days}.days`, "HEAD"], { allowFail: true });
+    const commits = count.ok ? Number(count.out) || 0 : 0;
+    const changed = scanRepo(dir, { days }).files.filter(f => f.commits > 0 && isLogic(f.path));
+    const byChange = (a, b) => b.changes - a.changes || b.lines - a.lines || a.path.localeCompare(b.path);
+    const files = changed.map(f => ({ path: f.path, changes: f.commits, lines: f.lines })).sort(byChange).slice(0, top);
+    const folders = new Map();
+    for (const f of changed) {
+      const d = path.posix.dirname(f.path);
+      const e = folders.get(d) || { path: d === "." ? "." : d + "/", changes: 0, files: 0, lines: 0 };
+      e.changes += f.commits; e.files++; e.lines += f.lines;
+      folders.set(d, e);
+    }
+    repos.push({ repo, commits, changedFiles: changed.length, files, folders: [...folders.values()].sort(byChange).slice(0, TOP_FOLDERS) });
+  }
+  const quiet = repos.every(r => !r.changedFiles);
+  return {
+    days, top, repos,
+    next: quiet
+      ? `No logic file changed in ${days} days. Run again with a larger --days, or ask the developer for a direction.`
+      : "Pick 1 to 4 focus areas from the folders with the most changes. A direction from the developer wins over this list.",
+  };
+}

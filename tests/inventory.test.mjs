@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { git } from "../scripts/lib/git.mjs";
-import { isTest, isLogic, cutAreas, inventory } from "../scripts/lib/inventory.mjs";
+import { isTest, isLogic, cutAreas, inventory, hotspots } from "../scripts/lib/inventory.mjs";
 
 test("inventory: test files in many languages' conventions", () => {
   for (const p of ["spec/models/user_spec.rb", "src/a/__tests__/x.tsx", "pkg/quote_test.go", "app/test_quote.py",
@@ -62,4 +62,27 @@ test("inventory: a repo's tracked files, cut into areas, with doubts and recent 
   assert.equal(billing.doubts, 1);
   assert.ok(r.areas.every(a => /^A\d+$/.test(a.id)));
   assert.equal(r.areas.reduce((n, a) => n + a.files, 0), repo.logicFiles);
+});
+
+test("hotspots: logic files and folders ranked by recent changes; tests and docs left out", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alper-hot-"));
+  const put = (p, s) => { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), s); };
+  git(dir, ["init", "-q"]);
+  git(dir, ["config", "user.email", "t@t"]); git(dir, ["config", "user.name", "t"]);
+  put("src/orders/intake.ts", "a\n"); put("src/orders/price.ts", "a\n"); put("src/auth/login.ts", "a\n");
+  put("src/orders/intake.test.ts", "t\n"); put("README.md", "# x\n");
+  git(dir, ["add", "-A"]); git(dir, ["commit", "-q", "-m", "one"]);
+  for (const n of [2, 3]) {
+    put("src/orders/intake.ts", `a${n}\n`); put("src/orders/intake.test.ts", `t${n}\n`); put("README.md", `# ${n}\n`);
+    git(dir, ["commit", "-q", "-am", `c${n}`]);
+  }
+  put("src/orders/price.ts", "b\n"); git(dir, ["commit", "-q", "-am", "c4"]);
+
+  const r = hotspots({ api: dir }, { top: 2 });
+  const repo = r.repos[0];
+  assert.equal(repo.commits, 4);
+  assert.equal(repo.changedFiles, 3, "the test and the README are not logic");
+  assert.deepEqual(repo.files.map(f => [f.path, f.changes]), [["src/orders/intake.ts", 3], ["src/orders/price.ts", 2]]);
+  assert.deepEqual(repo.folders[0], { path: "src/orders/", changes: 5, files: 2, lines: 2 });
+  assert.match(r.next, /focus areas/);
 });

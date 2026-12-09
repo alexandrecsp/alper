@@ -8,7 +8,7 @@ user-invocable: false
 
 Each module and each cross-repo contract in a spec gets a **pattern pick**: one entry from [CATALOG.md](CATALOG.md), or `none`. The picks go in the spec's Pattern picks table, one row each.
 
-Read [MODULES.md](MODULES.md) first. This skill uses its words: module, interface, seam, port, adapter, depth, and contract.
+Read [MODULES.md](MODULES.md) first. This skill uses its words: module, interface, seam, port, adapter, depth, locality, leverage, and contract.
 
 When the shape of an interface or a contract is still open in "How", brainstorm designs it twice, by [DESIGN-TWICE.md](DESIGN-TWICE.md).
 

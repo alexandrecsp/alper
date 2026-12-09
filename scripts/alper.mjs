@@ -16,8 +16,9 @@ import * as G from "./lib/gitops.mjs";
 import { readState, statusText } from "./lib/state.mjs";
 import * as D from "../server/control.mjs";
 import { knowledgeState, checkKnowledge, setRule, knowledgeImpact, parseDiff, KnowledgeError } from "./lib/knowledge.mjs";
-import { head as gitHead, git as runGit } from "./lib/git.mjs";
-import { inventory, DEFAULT_BUDGET, DEFAULT_DAYS } from "./lib/inventory.mjs";
+import { head as gitHead, git as runGit, isRepo } from "./lib/git.mjs";
+import { inventory, hotspots, DEFAULT_BUDGET, DEFAULT_DAYS, DEFAULT_TOP } from "./lib/inventory.mjs";
+import * as HT from "./lib/html.mjs";
 import { joinVariants } from "./lib/proto.mjs";
 import { detectRepo } from "./lib/detect.mjs";
 import * as K from "./lib/cost.mjs";
@@ -190,6 +191,15 @@ Handoff
 Pull request (a hub is optional)
   pr context <head> [--repo NAME|PATH]             where the body goes, and the spec, profile, glossary, and ADRs to read
   pr check <file>                                  the sections, a door, a blast radius, and no secret (exit 1 on a problem)
+
+Improve codebase (a hub is optional)
+  hotspots [repo...] [--days N] [--top N]          the logic files and folders that changed most (default ${DEFAULT_DAYS} days, top ${DEFAULT_TOP});
+                                                   with no hub, the git repo of the current folder
+
+HTML documents (a hub is optional)
+  html build <kind> --title T [--open]             body on stdin (or --input FILE); kinds: ${Object.keys(HT.KINDS).join(", ")};
+                                                   refuses a script, a network load, a secret, or a missing part, and then writes
+                                                   nothing; writes .local/reports/<kind>-<stamp>.html (no hub: the OS temp folder)
 
 Prototype
   join <out.html> <variant.html>... [--question TEXT]
@@ -849,6 +859,47 @@ const C = {
     } catch (e) {
       if (!(e instanceof PR.PrError)) throw e;
       out({ error: e.message });
+      return 1;
+    }
+  },
+
+  hotspots: ({ pos, opt }) => {
+    let hub = null;
+    try { hub = hubOf(opt); } catch (e) { if (!(e instanceof H.HubError)) throw e; }
+    const num = (k, d) => {
+      if (opt[k] === undefined) return d;
+      const n = Number(opt[k]);
+      if (!Number.isInteger(n) || n < 1) throw new Usage(`--${k} takes a whole number above 0`);
+      return n;
+    };
+    let dirs;
+    if (hub) {
+      const local = H.readLocalRepos(hub);
+      const names = pos.length ? pos : Object.keys(local);
+      for (const n of names) if (!local[n]) throw new Usage(`no local path for repo "${n}"; known: ${Object.keys(local).join(", ") || "none"}`);
+      dirs = Object.fromEntries(names.map(n => [n, path.resolve(hub, local[n])]));
+    } else {
+      const dir = path.resolve(pos[0] || ".");
+      if (!isRepo(dir)) throw new Usage(`${dir} is not a git repo, and no hub was found`);
+      const top = runGit(dir, ["rev-parse", "--show-toplevel"]).out;
+      dirs = { [path.basename(top)]: path.resolve(top) };
+    }
+    out({ hub, ...hotspots(dirs, { days: num("days", DEFAULT_DAYS), top: num("top", DEFAULT_TOP) }) });
+  },
+
+  html: ({ pos, opt }) => {
+    const sub = need(pos[0], "html build");
+    if (sub !== "build") throw new Usage(`unknown html command "${sub}"; use build`);
+    let hub = null;
+    try { hub = hubOf(opt); } catch (e) { if (!(e instanceof H.HubError)) throw e; }
+    try {
+      const r = HT.buildHtml({ hub, kind: need(pos[1], "kind"), title: typeof opt.title === "string" ? opt.title : "", body: readInput(opt) });
+      if (r.ok && opt.open) r.opened = HT.openFile(r.file);
+      out(r);
+      return r.ok ? 0 : 1;
+    } catch (e) {
+      if (!(e instanceof HT.HtmlError)) throw e;
+      out({ ok: false, errors: [e.message] });
       return 1;
     }
   },

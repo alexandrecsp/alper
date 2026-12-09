@@ -10,6 +10,8 @@ The words and rules for the shape of a module. `architect` uses them to pick, `b
 | **Interface** | All that a caller must know to use the module: the types, and also the order of calls, the errors, the config it needs, and how fast it is. |
 | **Implementation** | The code inside the module. |
 | **Depth** | How much behavior a caller gets for each thing it learns about the interface. A **deep** module hides much behavior behind a small interface. A **shallow** module has an interface almost as large as its code. |
+| **Locality** | How much of one change, one bug, or one concept sits in one module. With good locality, a fix lands in one place, and its tests are there too. |
+| **Leverage** | How many callers a module's interface serves. One deep interface with many call sites gives each caller the module's behavior for one thing learned. |
 | **Seam** | A place where you can change behavior without an edit at that place. A module's interface sits at a seam. Where the seam goes is a decision of its own. |
 | **Port** | An interface that the module owns at a seam. A **driven** port is one the module needs: a store, a gateway, a clock. A **driving** port is one the module offers to its callers. |
 | **Adapter** | A thing that fills a port: a Postgres store, an HTTP client, an in-memory fake. |

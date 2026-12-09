@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="alper html build">
+<meta name="alper-html-kind" content="{{kind}}">
+<title>{{title}}</title>
+<style>
+  /* Alper's page shell. The colors are the dashboard's (scripts/dashboard/template.html).
+     The classes below are the ones that skills/html/COMPONENTS.md uses. */
+  :root {
+    color-scheme: dark;
+    --page: #0d0b09; --surface: #15120f; --surface-2: #1b1814;
+    --line: #2a251f; --line-2: #3a332a;
+    --ink: #ece6da; --ink-2: #a89f90; --ink-3: #6e6556;
+    --todo: #7a7264; --run: #9aa8ff; --done: #7fd9c4; --stop: #f5c46a;
+    --leak: #ef8f8f;
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0; }
+  body { background: var(--page); color: var(--ink); font: 15px/1.55 var(--sans); }
+  main { max-width: 1080px; margin: 0 auto; padding: 48px 24px 96px; }
+  a { color: var(--run); }
+  code, .mono, .files { font-family: var(--mono); font-size: 13px; }
+  .lb { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+  .muted { color: var(--ink-2); }
+  .faint { color: var(--ink-3); }
+  h1 { font-size: 28px; font-weight: 500; margin: 6px 0 10px; }
+  h2 { font-size: 20px; font-weight: 500; }
+  h3 { font-size: 15px; font-weight: 600; margin: 18px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 20px; }
+  section { margin-top: 48px; }
+  section > h2 { margin-bottom: 16px; }
+
+  /* Header */
+  .doc-head { border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+  .legend { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 18px; margin-top: 12px; font-size: 12px; color: var(--ink-2); }
+  .legend li { display: flex; align-items: center; gap: 8px; }
+  .legend span { display: inline-block; width: 22px; height: 14px; }
+  .lg-mod { border: 1px solid var(--line-2); }
+  .lg-deep { border: 3px solid var(--ink-2); background: var(--surface-2); }
+  .lg-seam { border-top: 2px dashed var(--ink-2); height: 0 !important; }
+  .lg-leak { border-top: 2px solid var(--leak); height: 0 !important; }
+
+  /* Card */
+  .card, article.candidate { background: var(--surface); border: 1px solid var(--line); padding: 24px; margin-top: 24px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+  .badge { font: 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; border: 1px solid var(--line-2); padding: 2px 8px; color: var(--ink-2); }
+  .s-strong { color: var(--done); border-color: var(--done); }
+  .s-worth-exploring { color: var(--run); border-color: var(--run); }
+  .s-speculative { color: var(--todo); }
+  .files { list-style: none; padding: 0; color: var(--ink-2); }
+  .files li::before { content: "› "; color: var(--ink-3); }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin-top: 16px; }
+  .facts > .lb { padding-top: 3px; }
+  .wins { margin: 0; }
+  .callout { border-left: 3px solid var(--stop); background: var(--surface-2); padding: 10px 14px; margin-top: 16px; font-size: 14px; }
+  .callout::before { content: "▲ "; color: var(--stop); }
+  .top { border: 1px solid var(--line-2); border-left: 3px solid var(--done); background: var(--surface-2); padding: 24px; }
+
+  /* Before / after */
+  .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+  .ba > div { border: 1px solid var(--line); background: var(--page); padding: 14px; min-height: 240px; max-height: 360px; overflow: auto; }
+  .ba > div > .lb:first-child { display: block; margin-bottom: 10px; }
+  @media (max-width: 760px) { .ba { grid-template-columns: 1fr; } }
+
+  /* Diagram parts */
+  .diagram { position: relative; }
+  .diagram svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .diagram svg text { fill: var(--ink-2); font: 11px var(--mono); }
+  .mod { border: 1px solid var(--line-2); background: var(--surface); padding: 8px 10px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+  .mod.deep { border: 3px solid var(--ink-2); background: var(--surface-2); color: var(--ink); padding: 14px; }
+  .mod.ghost { border-style: dashed; color: var(--ink-3); background: transparent; }
+  .mod .inner { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .mod .inner .mod { font-size: 10px; padding: 4px 6px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: stretch; }
+  .row > * { flex: 1; }
+  .seam { stroke: var(--ink-2); stroke-dasharray: 4 4; fill: none; }
+  .wire { stroke: var(--line-2); stroke-width: 1.5; fill: none; }
+  .leak { stroke: var(--leak); stroke-width: 2; fill: none; }
+  .leak-text { color: var(--leak); }
+  .band { border-left: 4px solid var(--line-2); background: var(--surface); padding: 6px 10px; font-size: 12px; color: var(--ink-2); }
+  .band.thick { border-left-color: var(--ink-2); background: var(--surface-2); color: var(--ink); padding: 26px 12px; }
+  .mass { display: flex; gap: 18px; height: 220px; }
+  .mass .col { flex: 1; display: flex; flex-direction: column; gap: 6px; text-align: center; }
+  .mass .bars { flex: 1; display: flex; gap: 10px; align-items: flex-end; padding-top: 18px; }
+  .mass .bar { flex: 1; position: relative; border: 1px solid var(--line-2); }
+  .mass .bar::before { position: absolute; bottom: 100%; left: 0; right: 0; padding-bottom: 3px; font: 10px var(--mono); color: var(--ink-3); }
+  .mass .iface { background: var(--surface-2); border-color: var(--ink-2); }
+  .mass .iface::before { content: "interface"; }
+  .mass .impl { background: var(--surface); }
+  .mass .impl::before { content: "implementation"; }
+
+  /* Mermaid sits in a frame like the other diagrams. */
+  pre.mermaid { background: transparent; border: 0; text-align: center; font-family: var(--sans); }
+
+  /* Plain tables */
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: 14px; }
+  th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--surface-2); font-weight: 500; }
+
+  @media print {
+    :root { color-scheme: light; --page: #fff; --surface: #fff; --surface-2: #f4f2ee; --ink: #111; --ink-2: #444; --ink-3: #777; --line: #ccc; --line-2: #999; }
+    .card, article.candidate { break-inside: avoid; }
+  }
+</style>
+<!-- mermaid --><script src="mermaid.min.js"></script>
+<script>
+  if (typeof mermaid !== "undefined") mermaid.initialize({
+    startOnLoad: true, theme: "base", securityLevel: "strict",
+    fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+    themeVariables: {
+      darkMode: true, background: "#0d0b09", fontSize: "13px",
+      primaryColor: "#1b1814", primaryBorderColor: "#463d32", primaryTextColor: "#ece6da",
+      secondaryColor: "#15120f", tertiaryColor: "#15120f",
+      lineColor: "#867c6c", textColor: "#d4ccbe", edgeLabelBackground: "#0d0b09",
+      clusterBkg: "#15120f", clusterBorder: "#3a332a",
+      actorBkg: "#1b1814", actorBorder: "#463d32", actorTextColor: "#ece6da", actorLineColor: "#3a332a",
+      signalColor: "#a89f90", signalTextColor: "#ece6da",
+      noteBkgColor: "#15120f", noteBorderColor: "#463d32", noteTextColor: "#d4ccbe"
+    }
+  });
+</script><!-- /mermaid -->
+</head>
+<body>
+<main>
+<header class="doc-head">
+  <div class="lb">{{label}} · {{date}}</div>
+  <h1>{{title}}</h1>
+  {{legend}}
+</header>
+{{body}}
+</main>
+</body>
+</html>

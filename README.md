@@ -38,6 +38,7 @@ From a clone of this repo:
 /alper:handoff <focus>       # park a side task for a fresh session
 /alper:discover              # asks what you want: map the flows, discover some, review, propose
 /alper:pull-request feature/x develop  # PR body from any branch to any branch, then gh if you say yes
+/alper:improve-codebase      # deepening candidates as an offline HTML review; the one you pick becomes a spec
 ```
 
 `/alper:discover` asks your intent in a round, as brainstorm does, or takes it in words (`/alper:discover checkout and refund`). It writes the business rules of each flow as Gherkin in the hub's `knowledge/` folder, with the code each rule comes from, and flags rules that look like a bug. Several flows run in parallel, one `discoverer` agent each. The expert (a PO, an analyst, or anyone who knows how the product must behave) reads them in the dashboard's Knowledge view, and decides on the rules in a review round. A proposed rule is checked against the other rules and the code.
@@ -45,6 +46,8 @@ From a clone of this repo:
 `/alper:handoff` writes a side task that came up mid-phase into one file, so a fresh session picks it up with `/alper:handoff pickup` while this one goes on. `/alper:status` lists the pending ones.
 
 `/alper:pull-request` writes a PR body from any branch to any other branch into one markdown file: a visual Summary (a diagram, a call tree, or a shaped diff), Evidence as a before and an after, and the Merge Danger (a one-way or two-way door, and the blast radius). `alper pr check` refuses a body with a missing section, no door, or a secret. Then it asks whether to open the PR on GitHub with `gh`; once the PR is open, the file is deleted. A hub is optional: with one, the body uses the spec, the glossary, and the ADRs.
+
+`/alper:improve-codebase` surveys the code that changes most, or the area you name, for shallow modules that could become one deep module. One `architect` reads each focus area. The candidates come as one HTML page that opens offline: a card for each, with a before and an after diagram, a strength, and a top recommendation. It changes no code and asks no design question until you pick. The candidate you pick becomes a new spec with a handoff, so `/alper:brainstorm` designs the deeper interface. A candidate you reject for a lasting reason becomes an ADR. A hub is optional for the review.
 
 `/alper:diagnose` finds the root cause of a hard bug or a slowdown. It builds one command that goes red on the bug, ranks 3 to 5 hypotheses that a test can prove false, changes one variable at a time, and fixes the bug with a regression test at a correct seam. When the failing path crosses repos, an `explorer` reads each other repo. The fix commits through `alper commit`, so the secret scan and the checks run; outside a spec, `--key` gives the commit key.
 
@@ -64,6 +67,7 @@ The **hub** is a git repo for one product. Run Alper from it.
 | `.local/repos.yaml` | no | The local path of each repo on this machine |
 | `.local/specs/<id>/` | no | The spec, brainstorm record, prototype records, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
 | `.local/archive/<id>/` | no | Specs that `/alper:hub-sanitization` archived |
+| `.local/reports/` | no | HTML pages that `alper html build` wrote, such as the architecture review. Without a hub, they go to the OS temp folder. |
 | `.local/prs/` | no | PR bodies that `/alper:pull-request` wrote, until the PR is open on GitHub. Without a hub, the body goes to the repo root as `.alper-pr-<branch>.md`, and git ignores it there through `.git/info/exclude`. |
 | `.local/handoffs/` | no | Handoffs about work outside a spec (for example a plugin fix found in a build). A spec's own handoffs go in `.local/specs/<id>/handoffs/`. |
 
@@ -150,6 +154,6 @@ The tests run without a model. They build a fixture product (a hub and two git r
 
 ## Credits
 
-Alper is inspired by [Matt Pocock's skills](https://github.com/mattpocock/skills): the idea → spec → build model, the grill rounds, prototypes (the variant switcher and the logic demo), tracer-bullet tickets, the two-axis review, the module design words in the `patterns` skill (deep modules, seams, the deletion test, and the dependency categories), and the rules for writing documents that agents read (the `writing-for-agents` skill) come from his work. Alper rebuilds these ideas from zero and does not copy his files.
+Alper is inspired by [Matt Pocock's skills](https://github.com/mattpocock/skills): the idea → spec → build model, the grill rounds, prototypes (the variant switcher and the logic demo), tracer-bullet tickets, the two-axis review, the module design words in the `patterns` skill (deep modules, seams, the deletion test, and the dependency categories), the architecture review of `/alper:improve-codebase` (from his `improve-codebase-architecture`), and the rules for writing documents that agents read (the `writing-for-agents` skill) come from his work. Alper rebuilds these ideas from zero and does not copy his files.
 
 The dashboard ships a copy of [mermaid](https://github.com/mermaid-js/mermaid) (MIT) in [vendor/mermaid/](vendor/mermaid/), and the dashboard server serves it, so the page works offline.
