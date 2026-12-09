@@ -37,8 +37,8 @@ Each round:
    - When the hub has knowledge, run [Knowledge](#knowledge) on the parts of the product that the latest answers name.
 
    The step ends when the round holds no question that a pending fact can settle.
-4. Write the round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`: questions grouped under categories, each with its options and a recommended answer. Ask every frontier question in it.
-5. Read the developer's reply by ROUND-FORMAT.md's **Reading the answers**. Record each answer in `brainstorm.md`.
+4. Write the round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`: questions grouped under categories, each with its options and a recommended answer. Ask every frontier question in it. Send it through `alper ask --spec <id>`, which numbers the questions and records the round.
+5. Read the developer's reply by ROUND-FORMAT.md's **Reading the answers**. Record it with `alper answer --spec <id> <token>...`.
 6. When an answer is not clear, ask again in the next round.
 
 **What, then How.** A "What" decision leaves the implementation open: two different builds could both satisfy it. A "How" decision picks between builds. During "What", **park** each "How" question: write it under Parked for How in `brainstorm.md`, and keep it out of the round. During "How", a gap in "What" goes into the next round with the `(What)` tag. Hold back the "How" questions that depend on it until it is answered.

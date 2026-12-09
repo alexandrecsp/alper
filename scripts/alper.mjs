@@ -28,6 +28,7 @@ import * as PR from "./lib/pr.mjs";
 import { pruneCandidates, pruneSpec, publicCandidates, PruneError, DEFAULT_IDLE_DAYS } from "./lib/prune.mjs";
 import * as W from "./lib/write.mjs";
 import * as A from "./lib/amend.mjs";
+import * as R from "./lib/rounds.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TEMPLATES = path.join(ROOT, "templates");
@@ -82,6 +83,18 @@ const plusNumber = (v, what) => {
   return n;
 };
 
+// Add ".local/" to the hub's .gitignore. Returns true when it added the line.
+function ignoreLocal(hub) {
+  const gi = path.join(hub, ".gitignore");
+  const cur = fs.existsSync(gi) ? fs.readFileSync(gi, "utf8") : "";
+  if (cur.split(/\r?\n/).includes(H.LOCAL_DIR + "/")) return false;
+  fs.appendFileSync(gi, (cur && !cur.endsWith("\n") ? "\n" : "") + H.LOCAL_DIR + "/\n");
+  return true;
+}
+
+// The record of the rounds asked outside a brainstorm, in the hub's git-ignored .local/.
+const roundLog = hub => path.join(hub, H.LOCAL_DIR, "rounds.md");
+
 function copyTemplate(name, dest, vars = {}) {
   let t = fs.readFileSync(path.join(TEMPLATES, name), "utf8");
   for (const [k, v] of Object.entries(vars)) t = t.split(`{{${k}}}`).join(v);
@@ -106,6 +119,14 @@ Hub and repos
 Spec and breakdown
   spec-id <slug>        next free spec ID          spec-new <slug>   create the spec folder
   key-check <value>     stage <spec> <brainstorm|spec|approved>
+  ask [--spec S] [--title T]                       a question round: questions as JSON on stdin, with no numbers; numbers them,
+                                                   renders the round, and records it: with --spec in brainstorm.md, else (--title)
+                                                   in the hub's .local/rounds.md (no hub yet: renders only)
+                                                   ({categories: [{name, questions: [{key?, title, text, options?, recommend,
+                                                   reason, tags?: What|Prototype|several, onlyIf?: {q: key, answer: letter}, prereq?}]}]})
+  answer [--spec S] <token>...                     record the reply to the last round of brainstorm.md, or of .local/rounds.md
+                                                   with no --spec: ok, 2B, 2ACD, "2=<words>", 2? (ask again);
+                                                   a question the reply does not name takes its recommendation
   new-milestone <spec> <M> --title T [--stdin]     body on stdin: ## Goal, ## Acceptance check
   new-ticket <spec> <M> <T> --repo R --title T [--kind test-setup] [--blocked-by T1,T2] [--seam S] [--stdin]
                                                    body on stdin: ## What to build, ## Test seam, ## Acceptance criteria ("- [ ]" lines), ## Context
@@ -197,9 +218,7 @@ const C = {
     }
     for (const d of [hp.profiles, hp.adr, hp.specs]) if (!fs.existsSync(d)) { fs.mkdirSync(d, { recursive: true }); made.push(path.relative(hub, d) + "/"); }
     if (!fs.existsSync(hp.glossary)) { copyTemplate("GLOSSARY.md", hp.glossary); made.push(H.GLOSSARY_FILE); }
-    const gi = path.join(hub, ".gitignore");
-    const cur = fs.existsSync(gi) ? fs.readFileSync(gi, "utf8") : "";
-    if (!cur.split(/\r?\n/).includes(H.LOCAL_DIR + "/")) { fs.appendFileSync(gi, (cur && !cur.endsWith("\n") ? "\n" : "") + H.LOCAL_DIR + "/\n"); made.push(".gitignore"); }
+    if (ignoreLocal(hub)) made.push(".gitignore");
     out({ hub, created: made });
   },
 
@@ -287,6 +306,44 @@ const C = {
     const r = checkKey(H.readConfig(hubOf(opt)), pos[0] || "");
     out(r);
     return r.ok ? 0 : 1;
+  },
+
+  // A question round. The CLI numbers the questions, so a number always names the question the developer saw.
+  ask: ({ opt }) => {
+    let input;
+    try { input = JSON.parse(readInput(opt) || "null"); } catch (e) { out({ ok: false, errors: [`stdin is not JSON: ${e.message}`] }); return 1; }
+    const title = typeof opt.title === "string" ? opt.title : null;
+    try {
+      if (opt.spec !== undefined) {
+        const hub = hubOf(opt);
+        const sp = H.specPaths(hub, H.resolveSpecId(hub, need(opt.spec, "--spec value")));
+        const r = R.askRound(sp.brainstorm, input, { title });
+        out({ ok: true, ...r, record: sp.brainstorm, next: "Show text to the developer exactly as it is. Then run alper answer with the reply." });
+      } else {
+        const heading = R.headingOf(need(title, "--title (or --spec for a brainstorm round)"));
+        let hub = null;
+        if (typeof opt.hub === "string") hub = path.resolve(opt.hub);
+        else try { hub = H.findHub(); } catch (e) { if (!(e instanceof H.HubError)) throw e; }
+        if (hub && fs.existsSync(hub)) {
+          const r = R.askRound(roundLog(hub), input, { title: heading, log: true });
+          ignoreLocal(hub);
+          out({ ok: true, ...r, record: roundLog(hub), next: "Show text to the developer exactly as it is. Then run alper answer with the reply." });
+        } else {
+          const qs = R.planRound(input);
+          out({ ok: true, heading, questions: qs.map(q => ({ n: q.n, key: q.key, title: q.title })), text: R.renderRound(heading, qs), record: null, next: "No hub yet, so nothing is recorded. Show text to the developer exactly as it is. Read the reply by ROUND-FORMAT.md." });
+        }
+      }
+    } catch (e) { if (e instanceof R.RoundError) { out({ ok: false, errors: [e.message] }); return 1; } throw e; }
+  },
+
+  answer: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const file = opt.spec !== undefined ? H.specPaths(hub, H.resolveSpecId(hub, need(opt.spec, "--spec value"))).brainstorm : roundLog(hub);
+    try {
+      const r = R.answerRound(file, pos);
+      const next = (r.note ? "Show note above the next round. " : "") + (r.again.length ? `Put ${r.again.join(", ")} in the next round. ` : "") + "Then build the next frontier.";
+      out({ ok: true, ...r, next });
+    } catch (e) { if (e instanceof R.RoundError) { out({ ok: false, errors: [e.message] }); return 1; } throw e; }
   },
 
   // Amend an approved spec: start freezes the milestones that started; check refuses a change to them.
