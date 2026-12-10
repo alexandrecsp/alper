@@ -4,7 +4,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { makeProduct, makeSpec, alper, alperIn, change, git, CLI, TICKET_BODY, SHAPE } from "./fixture.mjs";
+import { makeProduct, makeSpec, alper, alperIn, change, git, CLI, TICKET_BODY, SHAPE, SPEC_BODY } from "./fixture.mjs";
 import { spawnSync } from "node:child_process";
 import { readState, statusText, counts } from "../scripts/lib/state.mjs";
 import { extractState, buildPage } from "../scripts/lib/dashboard.mjs";
@@ -151,6 +151,86 @@ describe("spec and breakdown", () => {
       assert.equal(ok(alper(fx.hub, "spec-id", "audit-log")).out, "002-audit-log");
       assert.equal(alper(fx.hub, "spec-id", "Bad_Slug").code, 1);
       assert.equal(alper(fx.hub, "spec-id", "much-too-long-slug").code, 1);
+    } finally { fx.cleanup(); }
+  });
+
+  test("what-confirm: needs numbered user stories, then records whatConfirmed and phase how", () => {
+    const fx = makeProduct();
+    try {
+      const id = alper(fx.hub, "spec-new", "saved-card").json.id;
+      const bf = path.join(fx.hub, ".local", "specs", id, "brainstorm.md");
+      let r = alper(fx.hub, "what-confirm", id);
+      assert.equal(r.code, 1, "a template-only summary is empty");
+      assert.ok(r.json.errors.some(e => /What summary/.test(e)), r.out);
+      fs.writeFileSync(bf, fs.readFileSync(bf, "utf8").replace(/## What summary\n/, "## What summary\n\nGoal: customers pay faster.\n"));
+      r = alper(fx.hub, "what-confirm", id);
+      assert.equal(r.code, 1);
+      assert.ok(r.json.errors.some(e => /numbered user stories/.test(e)), r.out);
+      assert.deepEqual([readDoc(bf).data.whatConfirmed, readDoc(bf).data.phase], [false, "what"]);
+      fs.writeFileSync(bf, fs.readFileSync(bf, "utf8").replace("Goal: customers pay faster.", "Goal: customers pay faster.\n\n1. As a customer, I want to save a card, so that I pay faster."));
+      r = ok(alper(fx.hub, "what-confirm", id));
+      assert.match(r.json.next, /step 4/);
+      assert.deepEqual([readDoc(bf).data.whatConfirmed, readDoc(bf).data.phase], [true, "how"]);
+    } finally { fx.cleanup(); }
+  });
+
+  test("spec-confirm: checks spec.md, records the confirmation, and gates the breakdown", () => {
+    const fx = makeProduct();
+    try {
+      const id = alper(fx.hub, "spec-new", "saved-card").json.id;
+      const sf = path.join(fx.hub, ".local", "specs", id, "spec.md");
+      const head = (bases = "{ api: main, web: main }") => `---\nid: ${id}\ntitle: Customers pay with a saved card\nkey: FUNC-1234\nstage: spec\nbases: ${bases}\n---\n`;
+      const check = () => alper(fx.hub, "spec-confirm", id, "--check").json;
+      const newMs = () => alperIn(fx.hub, `## Goal\n\nIt works.\n\n${SHAPE}\n\n## Acceptance check\n\nA script.\n`, "new-milestone", id, "M001", "--title", "Customers save a card");
+
+      // The What is not confirmed yet: check sends the developer back to the brainstorm.
+      fs.writeFileSync(sf, head() + SPEC_BODY);
+      assert.match(alper(fx.hub, "spec-confirm", id, "--check").json.next, /brainstorm/);
+      const bf = path.join(fx.hub, ".local", "specs", id, "brainstorm.md");
+      fs.writeFileSync(bf, fs.readFileSync(bf, "utf8").replace(/## What summary\n/, "## What summary\n\n1. As a customer, I want to save a card, so that I pay faster.\n"));
+      ok(alper(fx.hub, "what-confirm", id));
+
+      // A spec with no bases or no diagrams is refused, and nothing is recorded.
+      fs.writeFileSync(sf, head("{}") + SPEC_BODY);
+      let r = alper(fx.hub, "spec-confirm", id);
+      assert.equal(r.code, 1);
+      assert.ok(r.json.errors.some(e => /no bases/.test(e)), r.out);
+      fs.writeFileSync(sf, head() + SPEC_BODY.replace(/## Diagrams[\s\S]*?(?=\n## )/, ""));
+      r = alper(fx.hub, "spec-confirm", id);
+      assert.equal(r.code, 1);
+      assert.ok(r.json.errors.some(e => /Diagrams/.test(e)), r.out);
+      assert.equal(readDoc(sf).data.confirmed, undefined);
+
+      // Not confirmed: check names step 4, and the breakdown is refused.
+      fs.writeFileSync(sf, head() + SPEC_BODY);
+      assert.equal(check().confirmed, "no");
+      r = newMs();
+      assert.equal(r.code, 1);
+      assert.match(r.out, /not confirmed/);
+      assert.ok(!fs.existsSync(path.join(fx.hub, ".local", "specs", id, "milestones", "M001")));
+
+      // Confirmed: the breakdown starts, and a frontmatter write does not make it stale.
+      ok(alper(fx.hub, "spec-confirm", id));
+      let c = check();
+      assert.equal(c.confirmed, "yes");
+      assert.match(c.next, /step 5/);
+      fs.writeFileSync(sf, fs.readFileSync(sf, "utf8").replace("title: Customers", "title: All customers"));
+      assert.equal(check().confirmed, "yes");
+
+      // A body change after the confirmation is stale, and check names step 4 again.
+      fs.appendFileSync(sf, "\nOne more note.\n");
+      c = check();
+      assert.equal(c.confirmed, "stale");
+      assert.match(c.next, /step 4/);
+
+      // With milestones, check names the breakdown review.
+      ok(alper(fx.hub, "spec-confirm", id));
+      ok(newMs());
+      assert.match(check().next, /step 6|steps 5\.4 and 6/);
+
+      // An approved spec takes no confirmation.
+      fs.writeFileSync(sf, fs.readFileSync(sf, "utf8").replace("stage: spec", "stage: approved"));
+      assert.equal(alper(fx.hub, "spec-confirm", id).code, 1);
     } finally { fx.cleanup(); }
   });
 

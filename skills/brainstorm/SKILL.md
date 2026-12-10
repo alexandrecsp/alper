@@ -53,7 +53,7 @@ Settle the product, not the code: the goal, the users, their main jobs, the user
 
 When the "What" frontier is empty, write the **What summary** in `brainstorm.md`: goal, users, numbered user stories ("As a <actor>, I want <feature>, so that <benefit>."), rules, out of scope, and, last, the Parked for How list. Show it and wait for the developer to confirm it. A change goes back into the rounds. The parked questions go into the first "How" frontier.
 
-Done when the developer confirmed the summary. Then set `whatConfirmed: true` and `phase: how` in `brainstorm.md`.
+When the developer confirms it, run `alper what-confirm <id>`. It checks that the summary has numbered user stories, and records `whatConfirmed: true` and `phase: how`. When it fails, fix the summary, show it again, and ask again. Done when `alper what-confirm <id>` exits 0.
 
 ## 4. "How"
 

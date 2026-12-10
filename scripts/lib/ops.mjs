@@ -4,9 +4,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { readDoc, updateDoc, writeDoc, updateBody, setChecks, setSection } from "./frontmatter.mjs";
+import { readDoc, updateDoc, writeDoc, updateBody, setChecks, setSection, section } from "./frontmatter.mjs";
 import { milestonePaths, ticketPath, specPaths } from "./hub.mjs";
-import { PHASES, TICKET_STATUS, LIMITS, loadMilestone, testPlanErrors, cell as planCell } from "./plan.mjs";
+import { PHASES, TICKET_STATUS, LIMITS, loadMilestone, testPlanErrors, checkSpecDoc, cell as planCell } from "./plan.mjs";
 
 export class OpError extends Error {}
 
@@ -327,6 +327,46 @@ export function decidedText(items) {
     lines.push(`- ${DECIDED_LINE[i.kind](i)}`);
   }
   return lines.join("\n");
+}
+
+// The developer's confirmation of the brainstorm's What summary (main thread, on the developer's pick).
+// It needs a What summary with numbered user stories, and moves the record to phase how.
+export function confirmWhat(hub, specId) {
+  const file = specPaths(hub, specId).brainstorm;
+  if (!fs.existsSync(file)) return { ok: false, errors: [`brainstorm.md not found: ${file}`] };
+  const { body } = readDoc(file);
+  const summary = (section(body, "What summary") || "").replace(/<!--[\s\S]*?-->/g, "").trim();
+  const errors = [];
+  if (!summary) errors.push('brainstorm.md has no "## What summary", or it is empty');
+  else if (!/^\s*\d+\.\s+\S/m.test(summary)) errors.push('the What summary has no numbered user stories ("1. As a <actor>, I want ...")');
+  if (errors.length) return { ok: false, errors };
+  updateDoc(file, { whatConfirmed: true, phase: "how" });
+  return { ok: true };
+}
+
+// The developer's confirmation of spec.md before the breakdown (main thread, on the developer's pick).
+// `confirmedHash` fingerprints the body only, so a later frontmatter write does not make it stale.
+const bodyHash = file => crypto.createHash("sha256").update(readDoc(file).body.replace(/\r\n/g, "\n").trim()).digest("hex").slice(0, 12);
+
+export function confirmSpec(hub, specId) {
+  const file = specPaths(hub, specId).spec;
+  need(file, "spec");
+  const v = checkSpecDoc(hub, specId);
+  if (!v.ok) return v;
+  const { data } = readDoc(file);
+  if ((data.stage || "spec") !== "spec") return { ok: false, errors: [`the spec is in stage ${data.stage}; only a spec in stage spec takes a confirmation`] };
+  const confirmed = new Date().toISOString().slice(0, 10);
+  updateDoc(file, { confirmed, confirmedHash: bodyHash(file) });
+  return { ok: true, confirmed };
+}
+
+// "yes": confirmed, and the body has not changed since. "stale": confirmed, then changed. "no": never confirmed.
+export function specConfirmState(hub, specId) {
+  const file = specPaths(hub, specId).spec;
+  if (!fs.existsSync(file)) return "no";
+  const { data } = readDoc(file);
+  if (!data.confirmed) return "no";
+  return data.confirmedHash === bodyHash(file) ? "yes" : "stale";
 }
 
 // Spec stage (main thread): brainstorm -> spec -> approved.

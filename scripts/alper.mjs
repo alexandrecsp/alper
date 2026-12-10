@@ -128,7 +128,11 @@ Spec and breakdown
   answer [--spec S] <token>...                     record the reply to the last round of brainstorm.md, or of .local/rounds.md
                                                    with no --spec: ok, 2B, 2ACD, "2=<words>", 2? (ask again);
                                                    a question the reply does not name takes its recommendation
-  new-milestone <spec> <M> --title T [--stdin]     body on stdin: ## Goal, ## Acceptance check
+  what-confirm <spec>                              record the developer's confirmation of the What summary (needs numbered
+                                                   user stories): whatConfirmed true, phase how
+  spec-confirm <spec> [--check]                    record the developer's confirmation of spec.md (checks its sections,
+                                                   diagrams, key, and bases); --check: yes, stale, or no, and the next step
+  new-milestone <spec> <M> --title T [--stdin]     body on stdin: ## Goal, ## Acceptance check; refuses an unconfirmed spec
   new-ticket <spec> <M> <T> --repo R --title T [--kind test-setup] [--blocked-by T1,T2] [--seam S] [--stdin]
                                                    body on stdin: ## What to build, ## Test seam, ## Acceptance criteria ("- [ ]" lines), ## Context
   validate <spec>   ceiling <spec>   graph <spec> [M]
@@ -371,6 +375,42 @@ const C = {
     throw new Usage("amend takes start, check, or drop");
   },
 
+  // The developer's confirmation of the brainstorm's What summary: whatConfirmed true, phase how.
+  "what-confirm": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const r = O.confirmWhat(hub, id);
+    if (!r.ok) { out({ ok: false, errors: r.errors, next: "Fix the What summary in brainstorm.md, show it to the developer, and run what-confirm again after they confirm." }); return 1; }
+    out({ ok: true, spec: id, whatConfirmed: true, phase: "how", next: "Start the How (brainstorm skill step 4)." });
+    return 0;
+  },
+
+  // The developer's confirmation of spec.md, before the breakdown. --check reads it and names the next step.
+  "spec-confirm": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    if (opt.check) {
+      const spec = P.loadSpec(hub, id);
+      const confirmed = O.specConfirmState(hub, id);
+      const bp = H.specPaths(hub, id).brainstorm;
+      const whatConfirmed = fs.existsSync(bp) && O.readDoc(bp).data.whatConfirmed === true;
+      const next = !whatConfirmed && spec.stage !== "approved" ? "The developer has not confirmed the What: go back to /alper:brainstorm."
+        : !spec.exists ? "Write spec.md (spec skill step 2)."
+        : A.amending(hub, id) ? "An amend is open: go on with the spec skill's Amend."
+        : spec.stage === "approved" ? "The spec is approved: a change goes through the spec skill's Amend."
+        : spec.milestones.length ? "The breakdown exists: run validate, then show it and ask (spec skill steps 5.4 and 6)."
+        : confirmed === "yes" ? "Start the breakdown (spec skill step 5)."
+        : confirmed === "stale" ? "spec.md changed after the developer confirmed it: show it and ask again (spec skill step 4)."
+        : "Check spec.md by step 2, ask bases and key (step 3), then ask the developer to confirm it (step 4).";
+      out({ spec: id, stage: spec.stage, whatConfirmed, confirmed, milestones: spec.milestones.length, next });
+      return 0;
+    }
+    const r = O.confirmSpec(hub, id);
+    if (!r.ok) { out({ ok: false, errors: r.errors, next: "Fix spec.md, show the change to the developer, and run spec-confirm again after they confirm." }); return 1; }
+    out({ ok: true, spec: id, confirmed: r.confirmed, next: "Start the breakdown (spec skill step 5)." });
+    return 0;
+  },
+
   stage: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
@@ -391,6 +431,11 @@ const C = {
     const id = H.resolveSpecId(hub, pos[0]);
     const ms = need(pos[1], "milestone ID");
     if (!P.MS_ID_RE.test(ms)) throw new Usage("milestone IDs look like M001");
+    // The breakdown starts only after the developer confirmed spec.md. An amend has its own confirmation.
+    if (!A.amending(hub, id) && O.specConfirmState(hub, id) === "no") {
+      out({ ok: false, errors: [`${id}: the developer has not confirmed spec.md`], next: "Stop the breakdown. The main thread asks the developer to confirm spec.md and runs alper spec-confirm (spec skill step 4)." });
+      return 1;
+    }
     const mp = H.milestonePaths(hub, id, ms);
     if (fs.existsSync(mp.milestone)) throw new Usage(`${mp.milestone} exists`);
     const title = need(opt.title, "--title");

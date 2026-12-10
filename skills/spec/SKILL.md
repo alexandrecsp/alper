@@ -1,6 +1,6 @@
 ---
 name: spec
-description: Alper spec. Writes the spec from the brainstorm record, asks only its gaps, has architect cut it into milestones and single-repo tickets, and asks the developer to approve, change, or reject it. Use when the developer runs /alper:spec after a brainstorm.
+description: Alper spec. Writes the spec from the brainstorm record, asks only its gaps, asks the developer to confirm it, has architect cut it into milestones and single-repo tickets, and asks the developer to approve, change, or reject it. Use when the developer runs /alper:spec after a brainstorm.
 argument-hint: "<spec ID> [--amend]"
 ---
 
@@ -10,13 +10,14 @@ In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mj
 
 ## 1. Check the brainstorm
 
-Read `.local/specs/<spec>/brainstorm.md`. Stop and send the developer back to `/alper:brainstorm <spec>` when:
+Run `alper spec-confirm <spec> --check`. When its `next` names the brainstorm, stop and send the developer back to `/alper:brainstorm <spec>`. Then read `.local/specs/<spec>/brainstorm.md`, and send the developer back when:
 
-- `whatConfirmed` is not `true`, or
 - Open questions is not empty, or
 - a module has no pattern pick, or a cross-repo flow has no contract.
 
 When the spec's stage is `approved`, or the arguments hold `--amend`, go to **Amend** instead.
+
+When `spec.md` exists, go on at the step that the check's `next` names.
 
 Done when no condition in the list holds.
 
@@ -48,26 +49,39 @@ Ask one round, by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`:
 
 Write `key`, `bases` (a map of repo to branch), and `title` into the frontmatter of `spec.md`. Done when `bases` names each touched repo, and `key` passes `alper key-check` or the hub has no `keyPattern`.
 
-## 4. Breakdown
+## 4. Confirm the spec
+
+The breakdown costs an architect run, and a spec change after it costs another. Confirm the spec before you cut it.
+
+Show the spec in chat: the Problem Statement and Solution in a few lines, the User Stories, each module with its pattern pick, each changed contract, `bases`, and `key`. Run `alper dashboard up`, and give its `url`, where the developer reads the full `spec.md` and its diagrams.
+
+Then ask one question with two options:
+
+- **Confirm:** run `alper spec-confirm <spec>`. It checks the sections, the diagrams, the key, and `bases`, and records the confirmation. When it fails, fix `spec.md`, show the change to the developer, and ask again.
+- **Change:** the developer says what to change. Write it into `spec.md` (and into `brainstorm.md` when it changes a decision), run step 2's checks again, and ask again.
+
+Done when `alper spec-confirm <spec>` exits 0. `alper new-milestone` refuses a spec with no confirmation.
+
+## 5. Breakdown
 
 1. **Consumer check.** For each cross-repo contract that the spec changes, run the **Consumer check** in `${CLAUDE_PLUGIN_ROOT}/skills/spec/CONTRACT-CHANGE.md`. Write each consumer's results under the contract in Implementation Decisions. A consumer that breaks and is not a touched repo is a question for the developer: add the repo to the spec, or keep the old shape.
 2. Start `architect` with `task: breakdown` (model from `alper model architect`). Its brief: `cli` (the CLI path from `alper paths`), `hub`, `spec`, `brainstorm`, `specFile`, `profiles`, `repos`, `consumers` (the results from step 1, or none), `contractChange` (`${CLAUDE_PLUGIN_ROOT}/skills/spec/CONTRACT-CHANGE.md`).
 3. When it returns `QUESTIONS`, the spec is missing a decision. Ask the developer in a round by ROUND-FORMAT.md, write the answers into the spec (and `brainstorm.md`), and start `architect` again.
 4. Run `alper validate <spec>` and `alper graph <spec>`. When `validate` fails, send `architect` the errors as `feedback`. After 2 failed tries, show the errors to the developer, and ask how to go on. Done when `validate` passes.
 
-## 5. Show the breakdown and ask
+## 6. Show the breakdown and ask
 
 Show, for each milestone: its title and goal, its acceptance check, its tickets (ID, repo, title, blocked by), and its ticket graph (the mermaid block in `milestone.md`). Run `alper dashboard up`, and give its `url`.
 
 Then ask one question with three options:
 
 - **Approve:** the build may start.
-- **Change:** the developer says what to change. Send it to `architect` as `feedback`, word for word, and go back to step 4.3.
+- **Change:** the developer says what to change. Send it to `architect` as `feedback`, word for word, and go back to step 5.3.
 - **Reject:** stop here. The spec stays in stage `spec`.
 
 Done when the developer picked Approve or Reject.
 
-## 6. After approval
+## 7. After approval
 
 1. `alper stage <spec> approved`. It validates the breakdown again, and refuses a bad one.
 2. `alper branch <spec>`: it creates the spec branch `sdd/<spec>/spec` from the base in each touched repo.
@@ -84,13 +98,13 @@ A change to an approved spec, also while its build runs. Work already built stay
 1. **Start.** Run `alper amend <spec> start`. It refuses a spec that is not approved, or whose milestones are all done (a change to it is a new spec). It freezes each milestone past `pending` with its tickets, moves the spec to stage `spec` so no build runs, and prints the `frozen` and `open` milestones, `nextMilestone`, and `nextTicket`. Show the frozen and open lists to the developer. When it prints `resumed: true`, an earlier amend stopped partway: tell the developer, and go on at step 3 with the spec as it is. Done when it exits 0.
 2. **Ask the change.** When the arguments do not say what changes, ask the developer in one round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`. Done when you can state the change in one sentence.
 3. **Change the spec.** Show the developer each change to `spec.md`, section by section, and the diagrams it changes. Add one bullet to Further Notes: `Amended <YYYY-MM-DD>: <the change in one line>`. Write `spec.md` when the developer confirms. Done when `spec.md` holds each confirmed change.
-4. **Cut the open work.** Start `architect` with `task: breakdown`, as in step 4.2, and add to its brief: `amend` (the output of step 1). Its rules:
+4. **Cut the open work.** Start `architect` with `task: breakdown`, as in step 5.2, and add to its brief: `amend` (the output of step 1). Its rules:
    - Change, split, or delete the open milestones and tickets. Never touch a frozen file.
    - A change that contradicts frozen work goes into a new ticket that changes the built code.
    - A new ticket goes into an open milestone, or into a new milestone. A new milestone or ticket takes `nextMilestone` or `nextTicket` and counts up from there.
    Then run `alper amend <spec> check`. It runs `validate`, and refuses a frozen file that changed or was deleted, a new ticket in a frozen milestone, and a new ID below `nextMilestone` or `nextTicket`. Send each error to `architect` as `feedback`. Done when `check` exits 0.
-5. **Ask.** Show the changes only: each milestone and ticket added, changed, or deleted, and each frozen piece that a new ticket changes. Then ask Approve, Change, or Reject, as in step 5. Reject leaves the spec in stage `spec`: tell the developer that the build cannot run until they approve an amend.
-6. **Approve.** Run step 6. `alper stage <spec> approved` runs the amend check again, and ends the amend when it passes. `alper branch <spec>` creates the spec branch in a repo that the amend added.
+5. **Ask.** Show the changes only: each milestone and ticket added, changed, or deleted, and each frozen piece that a new ticket changes. Then ask Approve, Change, or Reject, as in step 6. Reject leaves the spec in stage `spec`: tell the developer that the build cannot run until they approve an amend.
+6. **Approve.** Run step 7. `alper stage <spec> approved` runs the amend check again, and ends the amend when it passes. `alper branch <spec>` creates the spec branch in a repo that the amend added.
 
 Done when the spec's stage is `approved` again. Tell the developer the next step: `/alper:build <spec>`.
 

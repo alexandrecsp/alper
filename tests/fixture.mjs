@@ -70,7 +70,7 @@ export function makeProduct({ keyPattern = "^FUNC-\\d+$", keyFormat = "{key}: {s
   return { root, hub, api, web, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 
-const SPEC_BODY = `
+export const SPEC_BODY = `
 # Customers pay with a saved card
 
 ## Problem Statement
@@ -130,6 +130,8 @@ export function makeSpec(fx, { key = "FUNC-1234", ticketsM1 } = {}) {
   const id = alper(fx.hub, "spec-new", "saved-card").json.id;
   const specFile = path.join(fx.hub, ".local", "specs", id, "spec.md");
   fs.writeFileSync(specFile, `---\nid: ${id}\ntitle: Customers pay with a saved card\nkey: ${key}\nstage: spec\nbases: { api: main, web: main }\n---\n${SPEC_BODY}`);
+  const c = alper(fx.hub, "spec-confirm", id);
+  if (c.code !== 0) throw new Error(c.out || c.err);
   const ms = (m, title) => {
     const r = alperIn(fx.hub, `## Goal\n\n${title} works end to end.\n\n${SHAPE}\n\n## Acceptance check\n\nA script calls the api and loads the web page.\n`, "new-milestone", id, m, "--title", title);
     if (r.code !== 0) throw new Error(r.out || r.err);

@@ -42,14 +42,14 @@ A developer works on a product split across several repos. AI coding tools work 
 Alper gives the developer a three-stage pipeline, run from the hub:
 
 1. **Brainstorm**: an interactive grill in rounds. "What" first, then "How". Prototypes answer the questions that talk left open.
-2. **Spec**: Alper writes the spec, cuts it into milestones, and cuts each milestone into single-repo tickets. The developer approves the breakdown.
+2. **Spec**: Alper writes the spec, and the developer confirms it. Then Alper cuts it into milestones, and cuts each milestone into single-repo tickets. The developer approves the breakdown.
 3. **Build**: Alper builds all milestones without a human. It uses TDD, it reviews and judges each milestone, and it squashes each milestone into a spec branch in each repo. It stops at the spec branch. The developer reviews, pushes, and opens PRs.
 
 ```mermaid
 flowchart LR
     setup["/alper:setup<br/>hub + repo profiles"] --> brainstorm
     subgraph interactive["Interactive (main thread + developer)"]
-        brainstorm["/alper:brainstorm<br/>What → confirm → How<br/>prototypes on demand"] --> spec["/alper:spec<br/>spec → milestones → tickets"]
+        brainstorm["/alper:brainstorm<br/>What → confirm → How<br/>prototypes on demand"] --> spec["/alper:spec<br/>spec → confirm → milestones → tickets"]
         spec --> approve{"Developer approves<br/>breakdown"}
         approve -- no --> spec
     end
@@ -343,6 +343,8 @@ Each spec also holds:
 - Required diagrams (`skills/spec/DIAGRAMS.md`): the user's journey (or `None: <reason>`), one module map with a subgraph for each touched repo, and one sequence diagram for each flow that crosses repos. Each milestone has a Shape, and each ticket a Tracer bullet with its seam marked. The CLI checks each slot's diagram type, the subgraphs, and the seam mark; the model draws them.
 - Optional diagrams: a state diagram for an entity with a lifecycle, and an ER diagram for schema changes.
 - A link to each prototype's `verdict.md`.
+
+**Confirm before the breakdown.** The developer reads `spec.md` in chat and on the dashboard before architect cuts it. On Confirm, the main thread runs `alper spec-confirm <spec>`: it checks the title, the key, the required sections, the Journey and the Module map (with a subgraph for each repo in `bases`), and `bases`, then writes `confirmed` (the date) and `confirmedHash` (a fingerprint of the body) into the frontmatter of `spec.md`. `alper new-milestone` refuses a spec with no confirmation, except during an amend, which has its own confirmation. `alper spec-confirm <spec> --check` prints `yes`, `stale` (the body changed after the confirmation), or `no`, and the next step, so a stopped `/alper:spec` goes on from where it stopped. It also sends the developer back to `/alper:brainstorm` when the What is not confirmed. The brainstorm has the same kind of record: when the developer confirms the What summary, `alper what-confirm <spec>` checks that it has numbered user stories, and writes `whatConfirmed: true` and `phase: how` into `brainstorm.md`.
 
 **Amend.** `/alper:spec <spec> --amend` changes an approved spec, also while it builds. `alper amend <spec> start` freezes each milestone past `pending` with its tickets (a fingerprint of each file in `amend.json`), moves the spec back to stage `spec` so no build runs, and prints the next free IDs. `alper amend <spec> drop` deletes an open milestone or ticket and its `blockedBy` edges. `alper amend <spec> check` runs `validate`, and refuses a changed or deleted frozen file, a new ticket in a frozen milestone, and a new ID below the next free one. `alper stage <spec> approved` runs the check again and ends the amend. A change that contradicts frozen work goes into a new ticket that changes the built code.
 

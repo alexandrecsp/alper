@@ -158,18 +158,37 @@ export function findCycle(tickets) {
 }
 
 // Check the breakdown of a spec. Returns { ok, errors, warnings }.
+const SPEC_SECTIONS = ["Problem Statement", "Solution", "User Stories", "Implementation Decisions", "Testing Decisions", "Out of Scope"];
+
+// The title, the key, and the required sections of spec.md: what the spec needs with or without a breakdown.
+function specHeadErrors(config, spec) {
+  const errors = [];
+  if (!spec.title) errors.push("spec.md has no title");
+  const k = checkKey(config, spec.key);
+  if (!k.ok) errors.push(...k.errors.map(e => `spec key: ${e}`));
+  for (const s of SPEC_SECTIONS) if (!section(spec.body, s)) errors.push(`spec.md has no "## ${s}" section`);
+  return errors;
+}
+
+// spec.md alone, before the breakdown: no milestones yet, so the touched repos are the keys of `bases`.
+export function checkSpecDoc(hub, specId) {
+  const spec = loadSpec(hub, specId);
+  if (!spec.exists) return { ok: false, errors: [`${spec.paths.spec} does not exist`] };
+  const repos = Object.keys(spec.bases);
+  const errors = [...specHeadErrors(readConfig(hub), spec), ...specDiagramErrors(section(spec.body, "Diagrams"), repos)];
+  if (!repos.length) errors.push("spec.md has no bases: name the base branch of each touched repo");
+  const profiles = readProfiles(hub);
+  for (const r of repos) if (!profiles[r]) errors.push(`bases: repo "${r}" has no profile in repos/`);
+  return { ok: errors.length === 0, errors };
+}
+
 export function validateSpec(hub, specId) {
   const config = readConfig(hub);
   const profiles = readProfiles(hub);
   const spec = loadSpec(hub, specId);
   const errors = [], warnings = [];
   if (!spec.exists) return { ok: false, errors: [`${spec.paths.spec} does not exist`], warnings };
-  if (!spec.title) errors.push("spec.md has no title");
-  const k = checkKey(config, spec.key);
-  if (!k.ok) errors.push(...k.errors.map(e => `spec key: ${e}`));
-  for (const s of ["Problem Statement", "Solution", "User Stories", "Implementation Decisions", "Testing Decisions", "Out of Scope"]) {
-    if (!section(spec.body, s)) errors.push(`spec.md has no "## ${s}" section`);
-  }
+  errors.push(...specHeadErrors(config, spec));
   if (!spec.milestones.length) errors.push("the spec has no milestones");
 
   const tickets = allTickets(spec);
