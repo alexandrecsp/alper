@@ -1,6 +1,6 @@
 ---
 name: pull-request
-description: Alper pull request. Writes the body of a PR from any branch to any other branch into one markdown file - a visual Summary (a diagram, a call tree, a file tree, or a shaped diff), Evidence as a before and an after, and the Merge Danger (one-way or two-way door, and the blast radius) - checks it, and then offers to open the PR on GitHub with gh, which deletes the file. Works with or without an Alper hub. Use when the developer runs /alper:pull-request, asks to write a PR body or a PR description, or asks to open a PR from one branch to another.
+description: Alper pull request. Writes the body of a PR from any branch to any other branch into one markdown file - a visual Summary (a diagram, a call tree, a file tree, or a shaped diff), Evidence as a before and an after, and the Merge Danger (one-way or two-way door, and the blast radius) - checks it, and then offers to open the PR on GitHub with gh, which deletes the file. Works with or without an Alper hub. Use when the developer runs /alper:pull-request, asks to write a PR body or a PR description, or asks to open, create, or make a PR from one branch to another, in any language (for example "open a PR from x to y", "abra PR de x para y", "abre um pull request da x pra main", "cria PR de x em y"). Use it instead of a direct gh pr create.
 argument-hint: "[head branch] [base branch] [--repo NAME|PATH] [--draft]"
 ---
 
