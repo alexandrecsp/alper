@@ -16,6 +16,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { hubPaths, readConfig, SLUG_RE } from "./hub.mjs";
 import { scanLines, allowList, describeFindings } from "./secrets.mjs";
+import { checkMermaid, htmlItems } from "./mermaid-check.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const SHELL = path.join(ROOT, "templates", "html-shell.html");
@@ -150,7 +151,7 @@ export function buildHtml({ hub = null, kind, title, body, now = new Date(), tmp
   const text = String(body || "").replace(/\r\n?/g, "\n").trim();
   if (!text) throw new HtmlError("the body is empty; pass it on stdin");
 
-  const errors = [...checkSafety(text), ...k.check(text)];
+  const errors = [...checkSafety(text), ...k.check(text), ...checkMermaid(htmlItems(text, "body"))];
   const lines = text.split("\n").map((t, i) => ({ file: "body", line: i + 1, text: t }));
   const findings = describeFindings(scanLines(lines, [], allowList(hub ? readConfig(hub) : null)));
   if (errors.length || findings.length) return { ok: false, errors, findings };

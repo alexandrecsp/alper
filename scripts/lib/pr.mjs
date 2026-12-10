@@ -11,6 +11,7 @@ import path from "node:path";
 import { git, isRepo } from "./git.mjs";
 import { hubPaths, specPaths, readConfig, readLocalRepos, readProfiles } from "./hub.mjs";
 import { scanLines, allowList, describeFindings } from "./secrets.mjs";
+import { checkMermaid, markdownItems } from "./mermaid-check.mjs";
 
 export class PrError extends Error {}
 
@@ -113,6 +114,8 @@ export function checkBody(text, { config = null, name = "body" } = {}) {
     if (!blast) problems.push("Merge Danger lacks a **Blast Radius:** line");
     else if (!blast[1].trim() || /^<.*>$/.test(blast[1].trim())) problems.push("the blast radius is empty; name what could break");
   }
+
+  problems.push(...checkMermaid(markdownItems(body, name)));
 
   const lines = body.split("\n").map((t, i) => ({ file: name, line: i + 1, text: t }));
   const findings = describeFindings(scanLines(lines, [], allowList(config)));

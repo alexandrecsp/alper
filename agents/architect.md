@@ -86,7 +86,7 @@ Steps:
    ## Context
    MD
    ```
-   Draw the Tracer bullet by DIAGRAMS.md's **Tracer bullet**. Each criterion is one `- [ ]` line. The CLI adds the empty Test plan; the builder writes it. The CLI refuses a missing section, an unknown section, a Shape or Tracer bullet with no mermaid flowchart, a Tracer bullet with no node marked `seam` (except a test-setup ticket or a no-tests repo), a criterion marked `[x]`, and markdown the dashboard cannot render. It writes nothing then: fix the body and run it again.
+   Draw the Tracer bullet by DIAGRAMS.md's **Tracer bullet**. Each criterion is one `- [ ]` line. The CLI adds the empty Test plan; the builder writes it. The CLI refuses a missing section, an unknown section, a Shape or Tracer bullet with no mermaid flowchart, a Tracer bullet with no node marked `seam` (except a test-setup ticket or a no-tests repo), a criterion marked `[x]`, a mermaid block that does not parse (the error names the line and the fix), and markdown the dashboard cannot render. It writes nothing then: fix the body and run it again.
 3. `cli graph <spec>`, then `cli validate <spec>`. Fix every error and every warning that you can fix.
 4. Check each milestone and each ticket against its checklist in `writing-for-agents`. A builder reads each ticket with a fresh context. Done when every box holds for every file.
 

@@ -4,6 +4,7 @@ import { readDoc, section, replaceBlock, writeDoc } from "./frontmatter.mjs";
 import { specPaths, milestonePaths, readConfig, readProfiles, DEFAULTS } from "./hub.mjs";
 import { checkKey } from "./commit.mjs";
 import { slotErrors, specDiagramErrors } from "./diagrams.mjs";
+import { checkMermaid, markdownItems } from "./mermaid-check.mjs";
 
 export const TICKET_STATUS = ["todo", "in-progress", "done", "blocked"];
 export const PHASES = ["pending", "building", "accepting", "reviewing", "judging", "fixing", "squashing", "done"];
@@ -177,6 +178,7 @@ export function checkSpecDoc(hub, specId) {
   const repos = Object.keys(spec.bases);
   const errors = [...specHeadErrors(readConfig(hub), spec), ...specDiagramErrors(section(spec.body, "Diagrams"), repos)];
   if (!repos.length) errors.push("spec.md has no bases: name the base branch of each touched repo");
+  errors.push(...checkMermaid(markdownItems(spec.body, "spec.md")));
   const profiles = readProfiles(hub);
   for (const r of repos) if (!profiles[r]) errors.push(`bases: repo "${r}" has no profile in repos/`);
   return { ok: errors.length === 0, errors };
@@ -230,6 +232,13 @@ export function validateSpec(hub, specId) {
     }
   });
   errors.push(...specDiagramErrors(section(spec.body, "Diagrams"), [...touched]));
+  // Mermaid syntax, in one parse for all blocks: spec.md, and each open milestone and ticket.
+  const items = markdownItems(spec.body, "spec.md");
+  for (const m of spec.milestones.filter(x => x.phase === "pending")) {
+    items.push(...markdownItems(m.body, m.id));
+    for (const t of m.tickets) items.push(...markdownItems(t.body || "", `${m.id}/${t.id}`));
+  }
+  errors.push(...checkMermaid(items));
   const cycle = findCycle(tickets);
   if (cycle) errors.push(`blocking edges form a cycle: ${cycle.join(" -> ")}`);
   for (const r of touched) {

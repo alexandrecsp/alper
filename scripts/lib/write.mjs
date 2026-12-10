@@ -11,6 +11,7 @@ import { readProfiles } from "./hub.mjs";
 import { stamp } from "./state.mjs";
 import { PLAN_NOTE } from "./ops.mjs";
 import { slotErrors } from "./diagrams.mjs";
+import { checkMermaid, markdownItems } from "./mermaid-check.mjs";
 
 export class WriteError extends Error {}
 
@@ -41,6 +42,12 @@ function renderable(md, what) {
   try { renderMarkdown(md); } catch (e) { throw new WriteError(`${what}: the dashboard cannot render this markdown (${e.message})`); }
 }
 
+// Each mermaid block of the input must parse: the dashboard renders it.
+function mermaidOk(md, what) {
+  const errors = checkMermaid(markdownItems(md, what));
+  if (errors.length) throw new WriteError(errors.join("; "));
+}
+
 // A ticket body from the architect's input: What to build, Tracer bullet, Test seam,
 // Acceptance criteria, and an optional Context. The CLI adds the empty Test plan.
 // The tracer bullet marks the node its tests go through as "seam", unless the ticket has
@@ -51,6 +58,7 @@ export function ticketBody(md, { needsSeam = true } = {}) {
   required(s, ["what to build", "tracer bullet", "test seam", "acceptance criteria"], what);
   const bullet = slotErrors(s["tracer bullet"], { what: `${what}: "## Tracer bullet"`, marks: needsSeam ? ["seam"] : [] });
   if (bullet.length) throw new WriteError(bullet.join("; "));
+  mermaidOk(md, what);
   const lines = s["acceptance criteria"].split("\n").filter(l => l.trim());
   const crit = lines.map(l => l.match(CRIT_RE)).filter(m => m && m[2].trim());
   if (!crit.length) throw new WriteError(`${what}: "## Acceptance criteria" needs at least one "- [ ] <observable behavior>" line`);
@@ -76,6 +84,7 @@ export function milestoneBody(md) {
   required(s, ["goal", "shape", "acceptance check"], what);
   const shape = slotErrors(s.shape, { what: `${what}: "## Shape"` });
   if (shape.length) throw new WriteError(shape.join("; "));
+  mermaidOk(md, what);
   const body = ["", "## Goal", "", s.goal, "", "## Shape", "", s.shape, "", "## Acceptance check", "", s["acceptance check"], "", "## Ticket graph", "", "<!-- alper:graph -->", "<!-- /alper:graph -->", ""].join("\n");
   renderable(body, what);
   return body;

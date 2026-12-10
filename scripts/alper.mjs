@@ -28,6 +28,7 @@ import * as HO from "./lib/handoff.mjs";
 import * as PR from "./lib/pr.mjs";
 import { pruneCandidates, pruneSpec, publicCandidates, PruneError, DEFAULT_IDLE_DAYS } from "./lib/prune.mjs";
 import * as W from "./lib/write.mjs";
+import * as MC from "./lib/mermaid-check.mjs";
 import * as A from "./lib/amend.mjs";
 import * as R from "./lib/rounds.mjs";
 
@@ -130,6 +131,9 @@ Spec and breakdown
                                                    a question the reply does not name takes its recommendation
   what-confirm <spec>                              record the developer's confirmation of the What summary (needs numbered
                                                    user stories): whatConfirmed true, phase how
+  mermaid-check <file>...                          parse each mermaid block (a mermaid fence in markdown, class="mermaid" in HTML)
+                                                   with the plugin's mermaid; validate, new-milestone, new-ticket,
+                                                   spec-confirm, html build, and pr check run it too
   spec-confirm <spec> [--check]                    record the developer's confirmation of spec.md (checks its sections,
                                                    diagrams, key, and bases); --check: yes, stale, or no, and the next step
   new-milestone <spec> <M> --title T [--stdin]     body on stdin: ## Goal, ## Acceptance check; refuses an unconfirmed spec
@@ -932,6 +936,23 @@ const C = {
       dirs = { [path.basename(top)]: path.resolve(top) };
     }
     out({ hub, ...hotspots(dirs, { days: num("days", DEFAULT_DAYS), top: num("top", DEFAULT_TOP), budget: num("budget", DEFAULT_BUDGET) }) });
+  },
+
+  // Mermaid syntax of any file: each ```mermaid block of a markdown file, or each
+  // class="mermaid" block of an HTML file, parsed by the plugin's own mermaid.
+  "mermaid-check": ({ pos }) => {
+    if (!pos.length) throw new Usage("mermaid-check takes one or more files");
+    const items = [];
+    for (const f of pos) {
+      if (!fs.existsSync(f)) throw new Usage(`${f} does not exist`);
+      const text = fs.readFileSync(f, "utf8");
+      items.push(...(/\.html?$/i.test(f) ? MC.htmlItems(text, f) : MC.markdownItems(text, f)));
+    }
+    const errors = MC.checkMermaid(items);
+    out(errors.length
+      ? { ok: false, blocks: items.length, errors, next: "Fix each block at the line named, then run mermaid-check again." }
+      : { ok: true, blocks: items.length });
+    return errors.length ? 1 : 0;
   },
 
   html: ({ pos, opt }) => {
