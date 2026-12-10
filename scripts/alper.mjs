@@ -193,8 +193,10 @@ Pull request (a hub is optional)
   pr check <file>                                  the sections, a door, a blast radius, and no secret (exit 1 on a problem)
 
 Improve codebase (a hub is optional)
-  hotspots [repo...] [--days N] [--top N]          the logic files and folders that changed most (default ${DEFAULT_DAYS} days, top ${DEFAULT_TOP});
-                                                   with no hub, the git repo of the current folder
+  hotspots [repo...] [--days N] [--top N] [--budget LINES]
+                                                   the whole app cut into areas, hottest first, with the files and folders that
+                                                   changed most and the biggest that did not (default ${DEFAULT_DAYS} days, top ${DEFAULT_TOP},
+                                                   ${DEFAULT_BUDGET} lines an area); with no hub, the git repo of the current folder
 
 HTML documents (a hub is optional)
   html build <kind> --title T [--open]             body on stdin (or --input FILE); kinds: ${Object.keys(HT.KINDS).join(", ")};
@@ -884,7 +886,7 @@ const C = {
       const top = runGit(dir, ["rev-parse", "--show-toplevel"]).out;
       dirs = { [path.basename(top)]: path.resolve(top) };
     }
-    out({ hub, ...hotspots(dirs, { days: num("days", DEFAULT_DAYS), top: num("top", DEFAULT_TOP) }) });
+    out({ hub, ...hotspots(dirs, { days: num("days", DEFAULT_DAYS), top: num("top", DEFAULT_TOP), budget: num("budget", DEFAULT_BUDGET) }) });
   },
 
   html: ({ pos, opt }) => {

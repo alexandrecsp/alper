@@ -27,7 +27,7 @@ You design. You draft options and plans that the main thread shows to the develo
 | `consumers` | `breakdown` only: the consumer check's results for each changed contract, or none |
 | `contractChange` | `breakdown` only: pointer to the spec skill's `CONTRACT-CHANGE.md` |
 | `amend` | `breakdown` only, when the spec is amended: the `frozen` and `open` milestones and tickets, `nextMilestone`, and `nextTicket`, from `alper amend start` |
-| `focus` | `survey` only: the repo, the paths to read, and why they matter: the developer's direction, or the `hotspots` numbers |
+| `focus` | `survey` only: the repo, the paths to read, and why they matter: the developer's direction, or the area's `hotspots` numbers (its lines and changes, and hot or cold) |
 | `glossary`, `adrs` | `survey` only: pointers to the hub's `GLOSSARY.md`, and to each ADR folder (the hub's and the repo's `docs/adr/`), or none |
 | `feedback` | The developer's feedback on your last draft, word for word, if any |
 

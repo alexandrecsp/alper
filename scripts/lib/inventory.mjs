@@ -116,35 +116,52 @@ export function inventory(repoDirs, { budget = DEFAULT_BUDGET, days = DEFAULT_DA
   return { budget, days, repos, areas };
 }
 
-// Hot spots for /alper:improve-codebase: the logic files and folders that changed most in the
-// last `days` days. A deeper module pays back where the code keeps changing, so the survey
-// looks there first. `changes` counts commits per file; a folder sums its files' counts, so
-// one commit that touches 3 files of a folder counts 3 there.
+// The map for /alper:improve-codebase: the whole app cut into areas (the same cut as the
+// inventory), each with its recent changes, so a survey can cover all of it and say what it
+// did not read. A deeper module pays back where the code keeps changing, so the areas come
+// hottest first. Churn alone misses large, stable code, so the map also lists the biggest
+// folders that did not change. `changes` counts commits per file; a folder or an area sums
+// its files' counts, so one commit that touches 3 of its files counts 3 there.
 export const DEFAULT_TOP = 15;
 const TOP_FOLDERS = 5;
+const FEW_COMMITS = 10; // fewer commits in the window: churn says little about the repo
 
-export function hotspots(repoDirs, { days = DEFAULT_DAYS, top = DEFAULT_TOP } = {}) {
-  const repos = [];
+export function hotspots(repoDirs, { days = DEFAULT_DAYS, top = DEFAULT_TOP, budget = DEFAULT_BUDGET } = {}) {
+  const repos = [], areas = [];
+  let n = 0;
+  const byChange = (a, b) => b.changes - a.changes || b.lines - a.lines || (a.path || "").localeCompare(b.path || "");
   for (const [repo, dir] of Object.entries(repoDirs)) {
     const count = git(dir, ["rev-list", "--count", `--since=${days}.days`, "HEAD"], { allowFail: true });
     const commits = count.ok ? Number(count.out) || 0 : 0;
-    const changed = scanRepo(dir, { days }).files.filter(f => f.commits > 0 && isLogic(f.path));
-    const byChange = (a, b) => b.changes - a.changes || b.lines - a.lines || a.path.localeCompare(b.path);
+    const logic = scanRepo(dir, { days }).files.filter(f => isLogic(f.path));
+    const changed = logic.filter(f => f.commits > 0);
     const files = changed.map(f => ({ path: f.path, changes: f.commits, lines: f.lines })).sort(byChange).slice(0, top);
     const folders = new Map();
-    for (const f of changed) {
+    for (const f of logic) {
       const d = path.posix.dirname(f.path);
       const e = folders.get(d) || { path: d === "." ? "." : d + "/", changes: 0, files: 0, lines: 0 };
       e.changes += f.commits; e.files++; e.lines += f.lines;
       folders.set(d, e);
     }
-    repos.push({ repo, commits, changedFiles: changed.length, files, folders: [...folders.values()].sort(byChange).slice(0, TOP_FOLDERS) });
+    const all = [...folders.values()];
+    const hot = all.filter(f => f.changes > 0).sort(byChange).slice(0, TOP_FOLDERS);
+    const cold = all.filter(f => !f.changes).sort((a, b) => b.lines - a.lines || a.path.localeCompare(b.path)).slice(0, TOP_FOLDERS);
+    const cut = cutAreas(logic, budget).map(a => ({ repo, paths: a.paths, files: a.files, lines: a.lines, changes: a.commits }));
+    cut.sort((a, b) => b.changes - a.changes || b.lines - a.lines);
+    for (const a of cut) areas.push({ id: `A${++n}`, ...a });
+    repos.push({
+      repo, commits, logicFiles: logic.length, logicLines: logic.reduce((s, f) => s + f.lines, 0),
+      changedFiles: changed.length, files, folders: hot, cold, areas: cut.length,
+    });
   }
   const quiet = repos.every(r => !r.changedFiles);
+  const young = !quiet && repos.every(r => r.commits < FEW_COMMITS);
   return {
-    days, top, repos,
+    days, top, budget, repos, areas,
     next: quiet
-      ? `No logic file changed in ${days} days. Run again with a larger --days, or ask the developer for a direction.`
-      : "Pick 1 to 4 focus areas from the folders with the most changes. A direction from the developer wins over this list.",
+      ? `No logic file changed in ${days} days, so the changes rank nothing. Pick areas by size, run again with a larger --days, or ask the developer for a direction. List each area you do not survey in the review's coverage section.`
+      : young
+        ? `Fewer than ${FEW_COMMITS} commits in ${days} days: the changes rank little. Weigh each area's lines as much as its changes. List each area you do not survey in the review's coverage section.`
+        : "The areas cover the whole app, hottest first. Pick up to 6: the hot areas, and a cold area when it is large or the hot code calls into it. List each area you do not survey in the review's coverage section. A direction from the developer wins over this list.",
   };
 }

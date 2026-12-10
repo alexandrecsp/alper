@@ -1,6 +1,6 @@
 # Kind: architecture-review
 
-The page of `/alper:improve-codebase`. It shows the deepening candidates, each as one card with a before and an after, and ends on one top recommendation. A person scans it in a few minutes and picks one candidate.
+The page of `/alper:improve-codebase`. It shows the deepening candidates, each as one card with a before and an after, then one top recommendation, then the coverage: which areas of the app the survey read and which it did not. A person scans it in a few minutes and picks one candidate.
 
 The header comes from the CLI: the title, the date, and a legend (module, deep module, seam, leak). Write no introduction. Start with the candidates.
 
@@ -41,6 +41,15 @@ The header comes from the CLI: the title, the date, and a legend (module, deep m
     <p>One sentence: why this candidate first.</p>
   </div>
 </section>
+
+<section id="coverage">
+  <h2>Coverage</h2>
+  <p>Surveyed: A1 api/src/orders/, A2 api/src/billing/ (hot), A4 api/src/auth/ (cold, 9,800 lines).</p>
+  <ul>
+    <li>A3 api/src/reports/: 6,200 lines, 2 changes in 90 days</li>
+    <li>A5 web/src/admin/: 4,100 lines, 0 changes</li>
+  </ul>
+</section>
 ```
 
 ## The parts that the CLI checks
@@ -58,6 +67,7 @@ The header comes from the CLI: the title, the date, and a legend (module, deep m
 | `data-part="wins"` | `<li>` bullets of 6 words or fewer each, in MODULES.md words. |
 | `data-part="adr"` | Optional: one line, when the candidate contradicts an ADR. |
 | `<section id="top">` | Exactly one link, `href="#<id>"`, to a candidate. |
+| `<section id="coverage">` | One `<li>` for each area from `alper hotspots` that no agent surveyed, with its paths, lines, and changes. When the survey read every area, or the developer named the focus, one `<li>` that says so. |
 
 ## Strength
 
@@ -74,4 +84,5 @@ The header comes from the CLI: the title, the date, and a legend (module, deep m
 - [ ] Each title names the deepening in glossary words: "Deepen the Order intake module", not "Refactor handler.ts".
 - [ ] Problem and solution are one sentence each. No paragraph of explanation anywhere.
 - [ ] An ADR conflict shows only when the friction is real enough to reopen the ADR.
+- [ ] The coverage lists each area that no agent read. A reader must not take the page as a clean bill for code nobody read.
 - [ ] No interface is proposed. The interface waits for the brainstorm's design it twice.

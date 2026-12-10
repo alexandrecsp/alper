@@ -99,6 +99,10 @@ function checkReview(body) {
     if (links.length !== 1) errors.push(`the top recommendation links ${links.length} candidates; link exactly one (href="#<id>")`);
     else if (!ids.has(links[0])) errors.push(`the top recommendation links #${links[0]}, which is not a candidate`);
   }
+  // A review that reads part of the app must say which part, so nobody takes it as a clean bill.
+  const coverage = body.match(/<section\b[^>]*\sid\s*=\s*["']coverage["'][^>]*>([\s\S]*?)<\/section>/i);
+  if (!coverage) errors.push('the body lacks <section id="coverage"> with the areas surveyed and not surveyed');
+  else if (!/<li\b/i.test(coverage[1])) errors.push('the coverage section has no <li> item; list each area not surveyed, or "All areas surveyed"');
   return errors;
 }
 

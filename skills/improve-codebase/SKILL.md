@@ -1,7 +1,7 @@
 ---
 name: improve-codebase
 description: Alper improve codebase. Surveys the product's repos for deepening candidates - shallow modules that could become one deep module, for better locality, leverage, and tests - shows them as an offline HTML architecture review with a before and an after for each, and takes the candidate that the developer picks into a new spec with a handoff for /alper:brainstorm. Changes no code. Use when the developer runs /alper:improve-codebase, asks for an architecture review, or asks how to make the code easier to change before a big build.
-argument-hint: "[direction: a module, a folder, a pain, or a spec ID]"
+argument-hint: "[all | direction: a module, a folder, a pain, or a spec ID]"
 disable-model-invocation: true
 ---
 
@@ -26,25 +26,30 @@ Done when you know the repos and their paths, and you read the glossary and the 
 
 ## 1. Pick the focus
 
-A deeper module pays back when its code changes again. So look where the code changes, or where the developer points.
+A deeper module pays back when its code changes again, so the hot code comes first. But a shallow module that every caller goes through can change rarely and still cost the most. So the survey sees the whole app, and the review says which part it read.
 
-- **The developer named a direction** (a module, a folder, a pain): that is the focus. Find its paths with Grep or Glob.
-- **The developer named a spec ID:** the focus is each module that the spec's module map (in `spec.md`, or the How decisions in `brainstorm.md`) marks new or changed. The question is "how do we make this change easy?".
-- **No direction:** run `alper hotspots`. It lists, for each repo, the logic files and folders that changed most in 90 days. Take the folders with the most changes. When its `next` line says that nothing changed, follow it.
+- **The developer named a direction** (a module, a folder, a pain): that is the focus. Find its paths with Grep or Glob. Cut it into 1 to 4 focus areas.
+- **The developer named a spec ID:** the focus is each module that the spec's module map (in `spec.md`, or the How decisions in `brainstorm.md`) marks new or changed. The question is "how do we make this change easy?". Cut it into 1 to 4 focus areas.
+- **No direction:** run `alper hotspots`. It cuts the whole app into **areas** (`A1`, `A2`, ...), hottest first, each with its paths, lines, and changes in 90 days. It also lists the hot files, the hot folders, and the biggest folders that did not change (`cold`). Take up to 6 areas:
+  1. the hot areas first;
+  2. a cold area when it is large, or when a Grep shows that the hot files import from it.
 
-Cut the focus into 1 to 4 **focus areas**: each one is one repo and a set of paths that one agent reads in one context, with the reason it is in focus.
+  Follow its `next` line: when the repo has few commits, weigh lines as much as changes.
+- **The developer said `all`:** run `alper hotspots`, and take every area. Tell the developer the number of areas, because each one is one agent.
 
-Done when each focus area has its repo, its paths, and its reason (the direction, or the `hotspots` numbers).
+Each **focus area** is one repo and a set of paths that one agent reads in one context, with the reason it is in focus. Keep the list of the areas that you did not take: the review shows it.
+
+Done when each focus area has its repo, its paths, and its reason (the direction, or the area's `hotspots` numbers), and you have the list of the areas not taken.
 
 ## 2. Survey
 
-Start one `architect` for each focus area, all in one message (model from `alper model architect` when a hub exists). Brief: `task: survey`, `cli`, `hub` (or `none`), `repos` (the area's repo and its absolute path), `focus` (the area's paths and reason), `glossary`, and `adrs` (each ADR folder that exists).
+Start one `architect` for each focus area, at most 6 in one message (model from `alper model architect` when a hub exists). With `all` and more than 6 areas, start the next 6 when the first ones return. Brief: `task: survey`, `cli`, `hub` (or `none`), `repos` (the area's repo and its absolute path), `focus` (the area's paths and reason), `glossary`, and `adrs` (each ADR folder that exists).
 
 When the survey blocks return:
 
 1. Merge two candidates from two areas that move the same modules behind one seam.
 2. Drop each candidate whose DELETION line does not show its complexity concentrating in one module.
-3. Keep 3 to 6 candidates. Drop `speculative` ones first. With fewer than 3, keep what passed.
+3. Keep 3 to 6 candidates. With `all`, keep up to 8. Drop `speculative` ones first. With fewer than 3, keep what passed.
 4. Pick the **top recommendation**: the `strong` candidate with the most leverage in the hot spots.
 
 Done when each kept candidate has every field of the architect's survey block, and one candidate is the top recommendation.
@@ -52,6 +57,8 @@ Done when each kept candidate has every field of the architect's survey block, a
 ## 3. Write the review
 
 Write the page by the `html` skill (`${CLAUDE_PLUGIN_ROOT}/skills/html/SKILL.md`), kind `architecture-review`, by its template in `${CLAUDE_PLUGIN_ROOT}/skills/html/ARCHITECTURE-REVIEW.md`. Each survey field becomes one part of the card: BEFORE and AFTER become the two diagrams, WINS the wins, STRENGTH the `data-strength`, DEPENDENCY the `data-dependency`, ADR the callout. Give each candidate an `id` that can be a spec slug.
+
+The `coverage` section lists each area that no agent read, with its paths, lines, and changes, from the list of step 1. When the developer named the focus, its one item says so: "Focus: <the direction>; the rest of the app was not surveyed".
 
 Build it with `alper html build architecture-review --title "Architecture review: <product or repo>" --open --input <body file>`.
 

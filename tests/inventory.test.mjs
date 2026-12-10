@@ -64,25 +64,37 @@ test("inventory: a repo's tracked files, cut into areas, with doubts and recent 
   assert.equal(r.areas.reduce((n, a) => n + a.files, 0), repo.logicFiles);
 });
 
-test("hotspots: logic files and folders ranked by recent changes; tests and docs left out", () => {
+test("hotspots: the whole app as areas, hottest first, with hot and cold folders; tests and docs left out", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alper-hot-"));
   const put = (p, s) => { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), s); };
   git(dir, ["init", "-q"]);
   git(dir, ["config", "user.email", "t@t"]); git(dir, ["config", "user.name", "t"]);
   put("src/orders/intake.ts", "a\n"); put("src/orders/price.ts", "a\n"); put("src/auth/login.ts", "a\n");
+  put("src/legacy/big.ts", "x\n".repeat(20));
   put("src/orders/intake.test.ts", "t\n"); put("README.md", "# x\n");
-  git(dir, ["add", "-A"]); git(dir, ["commit", "-q", "-m", "one"]);
+  git(dir, ["add", "-A"]);
+  const old = "2020-01-01T00:00:00Z";
+  process.env.GIT_COMMITTER_DATE = old;
+  try { git(dir, ["commit", "-q", "-m", "one", "--date", old]); } finally { delete process.env.GIT_COMMITTER_DATE; }
   for (const n of [2, 3]) {
     put("src/orders/intake.ts", `a${n}\n`); put("src/orders/intake.test.ts", `t${n}\n`); put("README.md", `# ${n}\n`);
     git(dir, ["commit", "-q", "-am", `c${n}`]);
   }
   put("src/orders/price.ts", "b\n"); git(dir, ["commit", "-q", "-am", "c4"]);
 
-  const r = hotspots({ api: dir }, { top: 2 });
+  const r = hotspots({ api: dir }, { top: 2, budget: 2 });
   const repo = r.repos[0];
-  assert.equal(repo.commits, 4);
-  assert.equal(repo.changedFiles, 3, "the test and the README are not logic");
-  assert.deepEqual(repo.files.map(f => [f.path, f.changes]), [["src/orders/intake.ts", 3], ["src/orders/price.ts", 2]]);
-  assert.deepEqual(repo.folders[0], { path: "src/orders/", changes: 5, files: 2, lines: 2 });
-  assert.match(r.next, /focus areas/);
+  assert.equal(repo.commits, 3, "the old commit is out of the window");
+  assert.equal(repo.logicFiles, 4, "the test and the README are not logic");
+  assert.equal(repo.changedFiles, 2);
+  assert.deepEqual(repo.files.map(f => [f.path, f.changes]), [["src/orders/intake.ts", 2], ["src/orders/price.ts", 1]]);
+  assert.deepEqual(repo.folders, [{ path: "src/orders/", changes: 3, files: 2, lines: 2 }]);
+  assert.deepEqual(repo.cold.map(f => [f.path, f.lines]), [["src/legacy/", 20], ["src/auth/", 1]], "the biggest unchanged folders");
+
+  // The areas cover every logic file, hottest first, then the biggest.
+  assert.equal(r.areas.reduce((n, a) => n + a.files, 0), repo.logicFiles);
+  assert.deepEqual(r.areas.map(a => [a.id, a.paths, a.changes]),
+    [["A1", ["src/orders/"], 3], ["A2", ["src/legacy/"], 0], ["A3", ["src/auth/"], 0]]);
+  assert.match(r.next, /rank little/, "3 commits in the window: churn says little");
+  assert.match(r.next, /coverage/);
 });

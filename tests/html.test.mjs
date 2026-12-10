@@ -24,7 +24,8 @@ const card = (id, strength = "strong", extra = "") => `
 </article>`;
 
 const REVIEW = (top = "intake") => `<section id="candidates">${card("intake")}${card("pricing", "worth-exploring")}</section>
-<section id="top"><h2>Top recommendation</h2><div class="top"><p><a href="#${top}">Deepen intake</a></p></div></section>`;
+<section id="top"><h2>Top recommendation</h2><div class="top"><p><a href="#${top}">Deepen intake</a></p></div></section>
+<section id="coverage"><h2>Coverage</h2><ul><li>A3 src/reports/: 900 lines, 0 changes</li></ul></section>`;
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "alper-html-"));
 
@@ -87,7 +88,7 @@ test("the safety checks refuse scripts, handlers, loads, and imports, and allow 
   for (const g of good) assert.deepEqual(checkSafety(g), [], g);
 });
 
-test("a review that lacks a part, a valid strength, a slug id, or one top link writes nothing", () => {
+test("a review that lacks a part, a valid strength, a slug id, one top link, or a coverage list writes nothing", () => {
   const dir = tmp();
   const cases = [
     [REVIEW().replace('data-part="problem"', ""), /lacks the part data-part="problem"/],
@@ -97,7 +98,9 @@ test("a review that lacks a part, a valid strength, a slug id, or one top link w
     [REVIEW("nothing"), /links #nothing, which is not a candidate/],
     [REVIEW().replace('<p><a href="#intake">Deepen intake</a></p>', ""), /links 0 candidates/],
     [REVIEW().replace('<ul class="wins" data-part="wins"><li>Tests cross one interface</li></ul>', '<p data-part="wins">Better</p>'), /as <li> items/],
-    [REVIEW().replace(/<section id="top">[\s\S]*$/, ""), /lacks <section id="top">/],
+    [REVIEW().replace(/<section id="top">[\s\S]*?<\/section>/, ""), /lacks <section id="top">/],
+    [REVIEW().replace(/<section id="coverage">[\s\S]*$/, ""), /lacks <section id="coverage">/],
+    [REVIEW().replace(/<ul><li>A3[^]*?<\/ul>/, "<p>All read.</p>"), /coverage section has no <li>/],
     ["<section><p>no cards</p></section>", /no <article class="candidate">/],
   ];
   for (const [body, re] of cases) {
