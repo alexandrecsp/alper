@@ -1,6 +1,6 @@
 ---
 name: commit
-description: Alper commit rules. How to write a commit subject that states the new state of the software, and how the hub's key format and the repo's prefix shape the message. Used by builder for ticket and fix commits, and by the build orchestrator for squash commits.
+description: Alper commit rules. How to write a subject that states the new state of the software, with the hub's key format and the repo's prefix. Used by builder and by the build orchestrator.
 user-invocable: false
 ---
 

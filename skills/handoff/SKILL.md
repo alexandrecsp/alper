@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Alper handoff. Writes a side task that came up in the middle of a phase (for example a plugin fix found during a build) into one file in the hub's .local/, so a fresh session picks it up later while this session goes on. Also picks up a pending handoff in a new session. Use when the developer runs /alper:handoff, or /alper:handoff pickup to continue one.
+description: Alper handoff. Writes a side task found in the middle of a phase into the hub's .local/ for a fresh session, or picks one up. Use when the developer runs /alper:handoff or /alper:handoff pickup.
 argument-hint: "[what the next session is for] | pickup [name]"
 disable-model-invocation: true
 ---

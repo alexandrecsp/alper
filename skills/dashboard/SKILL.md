@@ -1,6 +1,6 @@
 ---
 name: dashboard
-description: Alper dashboard. Turns the local dashboard server up or down. The server serves the pipeline page of many hubs, one hub at a time (specs, milestones, tickets, ticket graph, review, stops, and a live view of the build), and the page updates itself while a build runs, with a Knowledge view of the rules that /alper:discover inferred. Use when the developer runs /alper:dashboard, wants to watch an Alper build, or asks to start, stop, or list the dashboard server or its hubs.
+description: Alper dashboard. Starts, stops, or lists the local server that shows each hub's pipeline, a live view of the build, and the Knowledge view. Use when the developer runs /alper:dashboard, wants to watch an Alper build, or asks to start, stop, or list the dashboard server or its hubs.
 argument-hint: "[up | down | status | forget <hub>]"
 ---
 

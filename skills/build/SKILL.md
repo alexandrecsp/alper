@@ -1,6 +1,6 @@
 ---
 name: build
-description: Alper build. Runs an approved spec without a human, milestone by milestone, as the orchestrator - builders with TDD in parallel across repos, the tester's acceptance check, two parallel reviews, the judge, fixes, and a squash into the spec branch in each repo. Builds one milestone for each call (all of them with --all), stops on any brake, and resumes from the last good point. Use only when the developer runs /alper:build.
+description: Alper build. Runs an approved spec without a human, one milestone for each call (all of them with --all), stops on a brake, and resumes from the last good point. Use only when the developer runs /alper:build.
 argument-hint: "<spec ID> [--all]"
 disable-model-invocation: true
 ---

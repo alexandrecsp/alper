@@ -1,6 +1,6 @@
 ---
 name: review
-description: Alper milestone review. The two review axes (spec and standards), the finding format, the security checklist, and the code smell baseline. Used by spec-reviewer and standards-reviewer on the milestone diff.
+description: Alper milestone review. The spec and standards axes, the finding format, the security checklist, and the code smell baseline. Used by spec-reviewer and standards-reviewer.
 user-invocable: false
 ---
 

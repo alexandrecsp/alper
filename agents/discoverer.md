@@ -1,6 +1,6 @@
 ---
 name: discoverer
-description: Infers the business rules of one product flow from the code, as Gherkin in the hub's knowledge/<id>.feature, with evidence for each rule, suspects, and findings for the developer. Writes only that one feature file. Several run in parallel, one for each flow. Started only by the Alper discover skill.
+description: Infers the business rules of one product flow from the code, with evidence, and writes them only to the hub's knowledge/<id>.feature. Started only by the Alper discover skill.
 tools: Read, Glob, Grep, Bash, Write, Edit
 model: opus
 effort: medium

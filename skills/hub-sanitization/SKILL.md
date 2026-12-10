@@ -1,6 +1,6 @@
 ---
 name: hub-sanitization
-description: Alper hub sanitization. Checks the hub for three kinds of dirt in one pass - secrets in files the hub already committed, specs that are done or abandoned, and repos whose local path or check commands went stale - then archives the specs the developer picks. Use when the developer runs /alper:hub-sanitization, or asks to clean up, sanitize, or audit the hub, or to archive old or abandoned specs.
+description: Alper hub sanitization. Finds committed secrets, done or abandoned specs, and stale repo paths or check commands in the hub, then archives the specs the developer picks. Use when the developer runs /alper:hub-sanitization, or asks to clean up, sanitize, or audit the hub, or to archive old or abandoned specs.
 argument-hint: "[--days N]"
 ---
 

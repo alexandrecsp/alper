@@ -1,6 +1,6 @@
 ---
 name: writing-for-agents
-description: Alper writing rules for documents that an agent reads and acts on - tickets, milestones, subagent briefs, acceptance checks, specs, the brainstorm record, and Alper's own skill and agent files. Use before you write or change one of them.
+description: Alper writing rules for documents that an agent acts on (tickets, milestones, briefs, acceptance checks, specs, the brainstorm record, and Alper's skill and agent files). Use before you write or change one of them.
 user-invocable: false
 ---
 

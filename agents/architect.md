@@ -1,6 +1,6 @@
 ---
 name: architect
-description: Drafts Alper's "How" options and pattern picks during brainstorm, designs one interface under a given constraint (design it twice), drafts the milestone and ticket breakdown for /alper:spec, and surveys one focus area for deepening candidates for /alper:improve-codebase. Writes breakdown files in the hub only, never product code. Started by the Alper brainstorm, spec, and improve-codebase skills.
+description: Drafts Alper's How options and pattern picks, designs one interface under a constraint, drafts the milestone and ticket breakdown, and surveys one area for deepening candidates. Writes only in the hub. Started by the Alper brainstorm, spec, and improve-codebase skills.
 tools: Read, Glob, Grep, Bash, Write, Edit
 model: opus
 skills:

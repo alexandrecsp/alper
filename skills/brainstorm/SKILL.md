@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: Alper brainstorm. An interactive grill in rounds of questions grouped by category, each with options and a recommended answer, "What" first, then a confirmed summary, then "How" (pattern picks, contracts, test seams, ADRs). A prototype answers a question only when talk left it open and the developer picks it. Use when the developer runs /alper:brainstorm or wants to plan a new feature or product change with Alper.
+description: Alper brainstorm. Grills the developer in rounds of questions with options and a recommendation, first the What, then the How (pattern picks, contracts, test seams, ADRs). Use when the developer runs /alper:brainstorm or wants to plan a new feature or product change with Alper.
 argument-hint: "<slug or spec ID>"
 ---
 

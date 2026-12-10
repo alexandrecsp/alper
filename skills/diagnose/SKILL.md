@@ -1,6 +1,6 @@
 ---
 name: diagnose
-description: Alper diagnose. Finds the root cause of a hard bug or a performance regression through a tight loop that goes red on the bug, then fixes it with a regression test at a correct seam, across the hub's repos when the failing path crosses them. Use when the developer runs /alper:diagnose, or asks to diagnose or debug something, or a failure, flake, or slowdown survives a first look.
+description: Alper diagnose. Finds the root cause of a hard bug or a performance regression with a loop that goes red on the bug, then fixes it with a regression test. Use when the developer runs /alper:diagnose, asks to diagnose or debug something, or a failure, flake, or slowdown survives a first look.
 argument-hint: "[symptom]"
 ---
 

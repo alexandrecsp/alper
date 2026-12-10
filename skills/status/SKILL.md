@@ -1,6 +1,6 @@
 ---
 name: status
-description: Alper status. Shows each spec's milestones and tickets, their states and brake counters, and the reason for any stop, from the hub's files and git. The same data as the dashboard. Use when the developer runs /alper:status or asks where an Alper build is.
+description: Alper status. Shows each spec's milestones and tickets, their states and brake counters, and the reason for any stop. Use when the developer runs /alper:status or asks where an Alper build is.
 argument-hint: "[spec ID]"
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: discover
-description: Alper discover. Asks the developer's intent in a round of questions, then lists a product's flows as a catalog ranked by risk, or infers the business rules of several flows in parallel from the code, as BDD (Gherkin) in the hub's knowledge/ folder, with evidence for each rule, and flags code that looks like a bug in a rule. Also runs the expert's review of inferred rules as a round, and checks a proposed rule against the other rules and the code. The dashboard's Knowledge view shows the result. Use when the developer runs /alper:discover, asks which flows the product has or where to start, asks to document one or more flows as BDD or Given/When/Then, asks to find rule bugs in a flow, to confirm or reject an inferred rule, or to check whether a new rule fits.
+description: Alper discover. Lists a product's flows ranked by risk, or infers the business rules of flows from the code as Gherkin in the hub's knowledge/ folder, and flags code that looks like a rule bug. Use when the developer runs /alper:discover, asks which flows the product has or where to start, asks to document flows as BDD or Given/When/Then, to find rule bugs in a flow, to confirm or reject an inferred rule, or to check whether a new rule fits.
 argument-hint: "[what you want, in words: a flow, several flows, a rule to confirm, a rule to propose]"
 ---
 

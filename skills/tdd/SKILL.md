@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: Alper test-driven development. Red, green, refactor, one behavior at a time, through the test seams the spec defines. Used by builder for every ticket in a repo that is not marked no-tests.
+description: Alper test-driven development. Red, green, refactor, one behavior at a time, through the spec's test seams. Used by builder in each repo not marked no-tests.
 user-invocable: false
 ---
 

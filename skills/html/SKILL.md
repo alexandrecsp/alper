@@ -1,6 +1,6 @@
 ---
 name: html
-description: Alper HTML documents. How to write an HTML page that a person reads - a report, a review, an explainer - as a body of sections and diagrams that `alper html build` checks, wraps in Alper's page shell, and writes offline with no CDN. Holds the component templates (cards, badges, before and after, diagrams) and the template of each kind. Used by /alper:improve-codebase for its architecture review, and by any Alper skill that shows a person a page instead of chat text.
+description: Alper HTML documents. How to write a page that a person reads (a report, a review, an explainer) as a body that `alper html build` checks and writes offline, with the component templates. Used by any Alper skill that shows a person a page instead of chat text.
 user-invocable: false
 ---
 

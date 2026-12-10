@@ -1,6 +1,6 @@
 ---
 name: improve-codebase
-description: Alper improve codebase. Surveys the product's repos for deepening candidates - shallow modules that could become one deep module, for better locality, leverage, and tests - shows them as an offline HTML architecture review with a before and an after for each, and takes the candidate that the developer picks into a new spec with a handoff for /alper:brainstorm. Changes no code. Use when the developer runs /alper:improve-codebase, asks for an architecture review, or asks how to make the code easier to change before a big build.
+description: Alper improve codebase. Surveys the repos for shallow modules to deepen, shows them as an offline HTML architecture review, and turns the picked candidate into a spec. Changes no code. Use when the developer runs /alper:improve-codebase.
 argument-hint: "[all | direction: a module, a folder, a pain, or a spec ID]"
 disable-model-invocation: true
 ---
