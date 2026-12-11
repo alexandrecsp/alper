@@ -265,6 +265,38 @@ describe("spec and breakdown", () => {
     } finally { fx.cleanup(); }
   });
 
+  test("spec-confirm checks the Risks table; risks lists the risks to watch", () => {
+    const fx = makeProduct();
+    try {
+      const id = makeSpec(fx);
+      const sf = path.join(fx.hub, ".local", "specs", id, "spec.md");
+      const good = fs.readFileSync(sf, "utf8");
+      const risks = good.slice(good.indexOf("## Risks"));
+      const withRisks = text => fs.writeFileSync(sf, good.replace(risks, text));
+      const errs = () => { const r = alper(fx.hub, "spec-confirm", id); assert.equal(r.code, 1, r.out); return r.json.errors; };
+
+      const r = ok(alper(fx.hub, "risks", id)).json;
+      assert.deepEqual(r.risks.map(x => x.id), ["R1", "R2"]);
+      assert.deepEqual(r.watch, [{ id: "R2", sign: "Fewer than 5% of checkouts save a card.", disposition: "accepted: the product team tracks it" }]);
+
+      withRisks("## Further Notes\n\nNone.\n");
+      assert.ok(errs().some(e => /no "## Risks" section/.test(e)));
+      withRisks("## Risks\n\n<!-- a hint -->\n");
+      assert.ok(errs().some(e => /needs a table .* or one line "None: <reason>"/.test(e)));
+      withRisks("## Risks\n\n| ID | Risk | Evidence | Warning sign | Disposition |\n|---|---|---|---|---|\n| R1 | Tokens expire. |  | Charges fail. | story 9 |\n| R1 | Low use. | a guess | Few saves. | maybe |\n");
+      const e = errs();
+      assert.ok(e.some(x => /Risks R1: evidence is empty/.test(x)), JSON.stringify(e));
+      assert.ok(e.some(x => /Risks R1: "## User Stories" has no story 9/.test(x)));
+      assert.ok(e.some(x => /Risks R1: the ID appears twice/.test(x)));
+      assert.ok(e.some(x => /the disposition must be one of .*got "maybe"/.test(x)));
+      assert.equal(alper(fx.hub, "risks", id).code, 1);
+
+      withRisks("## Risks\n\nNone: the change only renames a label, and the challenge found no risk with evidence.\n");
+      ok(alper(fx.hub, "spec-confirm", id));
+      assert.match(ok(alper(fx.hub, "risks", id)).json.none, /renames a label/);
+    } finally { fx.cleanup(); }
+  });
+
   test("story trace: each user story names a milestone that proves it", () => {
     const fx = makeProduct();
     try {

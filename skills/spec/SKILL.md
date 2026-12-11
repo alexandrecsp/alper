@@ -1,6 +1,6 @@
 ---
 name: spec
-description: Alper spec. Writes the spec from the brainstorm record, asks only its gaps, asks the developer to confirm it, has architect cut it into milestones and single-repo tickets, and asks the developer to approve, change, or reject it. Use when the developer runs /alper:spec after a brainstorm.
+description: Alper spec. Writes the spec from the brainstorm record, asks only its gaps, has spec-reviewer challenge its assumptions, asks the developer to confirm it, has architect cut it into milestones and single-repo tickets, and asks the developer to approve, change, or reject it. Use when the developer runs /alper:spec after a brainstorm.
 argument-hint: "<spec ID> [--amend]"
 ---
 
@@ -49,18 +49,32 @@ Ask one round, by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`:
 
 Write `key`, `bases` (a map of repo to branch), and `title` into the frontmatter of `spec.md`. Done when `bases` names each touched repo, and `key` passes `alper key-check` or the hub has no `keyPattern`.
 
-## 4. Confirm the spec
+## 4. Challenge and confirm the spec
 
-The breakdown costs an architect run, and a spec change after it costs another. Confirm the spec before you cut it.
+The breakdown costs an architect run, and a spec change after it costs another. A wrong assumption costs a milestone. Challenge the spec, then confirm it, before you cut it.
 
-Show the spec in chat: the Problem Statement and Solution in a few lines, the User Stories, each module with its pattern pick, each changed contract, `bases`, and `key`. Run `alper dashboard up`, and give its `url`, where the developer reads the full `spec.md` and its diagrams.
+**Challenge.** When `alper risks <spec>` exits 0, the challenge already ran: go to the show below. Else start `spec-reviewer` with `mode: challenge` (model from `alper model spec-reviewer`). Brief: `mode`, `cli`, `hub`, `spec`, `specFile`, `repos`, `glossary`, `adrs`. The brief holds no pointer to `brainstorm.md`, so the agent judges the spec as it stands.
+
+**Ask the dispositions.** When it returns risks, ask one round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`, with `alper ask --spec <spec> --title "Spec · Risks"`. One question for each risk, in a `Risks` category: the risk, its evidence, and its warning sign. Options:
+
+- **A** - cover it with a story: name the story, or write a new one;
+- **B** - change a decision: name the change;
+- **C** - out of scope;
+- **D** - follow-up, after this spec;
+- **E** - accept it: the developer gives the reason.
+
+Recommend the agent's disposition.
+
+**Write the Risks.** For A and B, change `spec.md` (and `brainstorm.md` for a decision), and run step 2's checks again. Write `## Risks`: one row for each risk, with the picked disposition (`story <n>`, `decision`, `out-of-scope`, `follow-up`, or `accepted: <the developer's reason>`). With no risk, write `None: <the agent's reason>`. Run `alper risks <spec>`, and fix each error it names. The challenge runs once for each spec: a Change below does not start it again.
+
+Show the spec in chat: the Problem Statement and Solution in a few lines, the User Stories, each module with its pattern pick, each changed contract, the Risks with their dispositions, `bases`, and `key`. Run `alper dashboard up`, and give its `url`, where the developer reads the full `spec.md` and its diagrams.
 
 Then ask one question with two options:
 
 - **Confirm:** run `alper spec-confirm <spec>`. It checks the sections, the diagrams, the key, and `bases`, and records the confirmation. When it fails, fix `spec.md`, show the change to the developer, and ask again.
 - **Change:** the developer says what to change. Write it into `spec.md` (and into `brainstorm.md` when it changes a decision), run step 2's checks again, and ask again.
 
-Done when `alper spec-confirm <spec>` exits 0. `alper new-milestone` refuses a spec with no confirmation.
+Done when `alper risks <spec>` and `alper spec-confirm <spec>` exit 0. `alper new-milestone` refuses a spec with no confirmation.
 
 ## 5. Breakdown
 

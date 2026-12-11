@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { readDoc, section, replaceBlock, writeDoc } from "./frontmatter.mjs";
+import { readDoc, section, sections, replaceBlock, writeDoc } from "./frontmatter.mjs";
 import { specPaths, milestonePaths, readConfig, readProfiles, DEFAULTS } from "./hub.mjs";
 import { checkKey } from "./commit.mjs";
 import { slotErrors, specDiagramErrors } from "./diagrams.mjs";
@@ -206,12 +206,55 @@ function specHeadErrors(config, spec) {
   return errors;
 }
 
+// The "## Risks" table of spec.md: the spec challenge's risks, each with the developer's disposition.
+// | ID | Risk | Evidence | Warning sign | Disposition |, or one line "None: <reason>".
+// A disposition: story <n> (a story covers it, and the story trace proves that story), decision
+// (an Implementation Decision changed), out-of-scope, follow-up, or accepted: <reason>.
+export const RISK_DISPOSITIONS = ["story <n>", "decision", "out-of-scope", "follow-up", "accepted: <reason>"];
+const DISPOSITION_RE = /^(story \d+|decision|out-of-scope|follow-up|accepted:\s*\S.*)$/;
+
+export function readRisks(body) {
+  const has = sections(body).some(s => s.title.toLowerCase() === "risks");
+  const text = section(body, "Risks").replace(/<!--[\s\S]*?-->/g, "").trim();
+  const rows = [];
+  for (const line of text.split("\n")) {
+    if (!/^\s*\|/.test(line) || /^\s*\|[\s:|-]+\|\s*$/.test(line)) continue;
+    const c = splitCells(line);
+    if (c[0].toLowerCase() === "id") continue;
+    const [id = "", risk = "", evidence = "", sign = "", disposition = ""] = c;
+    rows.push({ id, risk, evidence, sign, disposition });
+  }
+  const none = rows.length ? null : (text.match(/^None:\s*(\S.*)$/m) || [])[1] || null;
+  return { has, none, rows };
+}
+
+export function riskErrors(body) {
+  const { has, none, rows } = readRisks(body);
+  if (!has) return ['spec.md has no "## Risks" section: run the spec challenge (spec skill step 4)'];
+  if (!rows.length && !none) return ['"## Risks" needs a table (| ID | Risk | Evidence | Warning sign | Disposition |) or one line "None: <reason>"'];
+  const errors = [], seen = new Set(), stories = new Set(specStories(body));
+  for (const r of rows) {
+    const at = `Risks ${r.id || "(no ID)"}`;
+    if (!/^R\d+$/.test(r.id)) errors.push(`${at}: IDs look like R1`);
+    else if (seen.has(r.id)) errors.push(`${at}: the ID appears twice`);
+    seen.add(r.id);
+    for (const k of ["risk", "evidence", "sign"]) if (!r[k]) errors.push(`${at}: ${k === "sign" ? "warning sign" : k} is empty`);
+    if (!DISPOSITION_RE.test(r.disposition)) errors.push(`${at}: the disposition must be one of ${RISK_DISPOSITIONS.join(", ")}; got "${r.disposition}"`);
+    const st = r.disposition.match(/^story (\d+)$/);
+    if (st && !stories.has(Number(st[1]))) errors.push(`${at}: "## User Stories" has no story ${st[1]}`);
+  }
+  return errors;
+}
+
+// The risks the build cannot prove: accepted and follow-up. Their warning signs go in the build report.
+export const watchedRisks = body => readRisks(body).rows.filter(r => /^(accepted|follow-up)/.test(r.disposition));
+
 // spec.md alone, before the breakdown: no milestones yet, so the touched repos are the keys of `bases`.
 export function checkSpecDoc(hub, specId) {
   const spec = loadSpec(hub, specId);
   if (!spec.exists) return { ok: false, errors: [`${spec.paths.spec} does not exist`] };
   const repos = Object.keys(spec.bases);
-  const errors = [...specHeadErrors(readConfig(hub), spec), ...specDiagramErrors(section(spec.body, "Diagrams"), repos)];
+  const errors = [...specHeadErrors(readConfig(hub), spec), ...specDiagramErrors(section(spec.body, "Diagrams"), repos), ...riskErrors(spec.body)];
   if (!repos.length) errors.push("spec.md has no bases: name the base branch of each touched repo");
   errors.push(...checkMermaid(markdownItems(spec.body, "spec.md")));
   const profiles = readProfiles(hub);

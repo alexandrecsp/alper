@@ -123,6 +123,13 @@ flowchart LR
 ## Out of Scope
 
 - Wallets.
+
+## Risks
+
+| ID | Risk | Evidence | Warning sign | Disposition |
+|---|---|---|---|---|
+| R1 | The processor rejects a stored token after 90 days. | api:src/cards/processor.ts:20 | Charges with a saved card fail with "token expired". | story 2 |
+| R2 | Customers do not save a card. | none in the repos: a product guess | Fewer than 5% of checkouts save a card. | accepted: the product team tracks it |
 `;
 
 // A spec with two milestones: M001 (api T001 -> web T002), M002 (api T003, web T004 <- T003).

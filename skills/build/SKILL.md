@@ -122,6 +122,7 @@ When every milestone is `done`, report:
 - For each repo: the spec branch, its base, and its commits (`git -C <path> log --oneline <base>..sdd/<spec>/spec`).
 - The milestones marked `unverified`, and why.
 - The follow-ups (`follow-ups.md`).
+- The risks to watch after the merge: run `alper risks <spec>`, and list each `watch` entry with its warning sign. No test proves these risks.
 - What the build decided without the developer: run `alper decided <spec>`, and show its output as is.
 - The cost: run `alper cost <spec>`, and show its output in a code block. When the provider cannot measure, say so in one line.
 - For each contract that the spec changes (Implementation Decisions): the order to merge and deploy the repos, the provider's spec branch first, then each consumer's. Name the follow-up that removes the old shape, when the spec left it out.

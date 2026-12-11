@@ -61,6 +61,14 @@ flowchart TD
 
 ## Out of Scope
 
+## Risks
+
+<!-- From the spec challenge (spec skill step 4): one row for each risk, or one line "None: <reason>".
+     Disposition: story <n>, decision, out-of-scope, follow-up, or accepted: <reason>. -->
+
+| ID | Risk | Evidence | Warning sign | Disposition |
+|---|---|---|---|---|
+
 ## Further Notes
 
 ## Prototypes

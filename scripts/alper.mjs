@@ -146,7 +146,9 @@ Spec and breakdown
                                                    with the plugin's mermaid; validate, new-milestone, new-ticket,
                                                    spec-confirm, html build, and pr check run it too
   spec-confirm <spec> [--check]                    record the developer's confirmation of spec.md (checks its sections,
-                                                   diagrams, key, and bases); --check: yes, stale, or no, and the next step
+                                                   diagrams, key, bases, and Risks); --check: yes, stale, or no, and the next step
+  risks <spec>                                     the "## Risks" rows and their check, and watch: the accepted and
+                                                   follow-up risks, whose warning signs the build report shows
   new-milestone <spec> <M> --title T --stories 1,3|none [--stdin]
                                                    body on stdin: ## Goal, ## Shape, ## Acceptance check; refuses an unconfirmed spec;
                                                    --stories: the user stories its acceptance check proves (validate refuses
@@ -510,6 +512,20 @@ const C = {
     else if (sub === "result") r = W.writeResult(dir, need(pos[3], "pass, fail, or unverified"), readInput(opt));
     else throw new Usage("acceptance takes write or result");
     out({ ok: true, ...r });
+  },
+
+  // The spec challenge's risks: each row of "## Risks", its check, and the risks the build cannot prove.
+  risks: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const id = H.resolveSpecId(hub, pos[0]);
+    const body = P.loadSpec(hub, id).body;
+    const { none, rows } = P.readRisks(body);
+    const errors = P.riskErrors(body);
+    const watch = P.watchedRisks(body).map(r => ({ id: r.id, sign: r.sign, disposition: r.disposition }));
+    out({ ok: errors.length === 0, spec: id, none, risks: rows, errors, watch,
+      next: errors.length ? "Fix \"## Risks\" in spec.md (spec skill step 4)."
+        : watch.length ? "Show each warning sign in watch to the developer: no test proves these risks." : "No risk needs watching." });
+    return errors.length ? 1 : 0;
   },
 
   validate: ({ pos, opt }) => {
