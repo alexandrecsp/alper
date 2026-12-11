@@ -103,6 +103,7 @@ function questionHtml(q) {
     <div class="bs-qh"><span class="bs-n mono">Q${q.n}</span><b>${inline(q.title || "(no title)")}</b>${q.tags.map(t => `<span class="bs-tag">${esc(t)}</span>`).join("")}<span class="bs-st">${badge}</span></div>
     ${opts ? `<ul class="bs-opts">${opts}</ul>` : ""}
     ${line("Recommended", recText ? inline(recText) : "", "bs-rec")}
+    ${line("Flip", q.flip ? inline(q.flip) : "")}
     ${line("Answer", ansText ? inline(ansText) : "", "bs-pick")}
     ${line("Prereq", q.prereq ? inline(q.prereq) : "")}
     ${q.extra.length || q.notes.length ? `<div class="bs-notes md">${md([...q.extra, ...q.notes].join("\n\n"))}</div>` : ""}

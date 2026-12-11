@@ -45,6 +45,18 @@ test("ask numbers the questions across categories and records the round", () => 
   assert.ok(md.indexOf("### What · Round 1") < md.indexOf("## Parked for How"), "the round goes in the Rounds section");
 });
 
+test("a flip names the option that would win, and when; the round shows it and the record keeps it", () => {
+  const fx = makeProduct();
+  const id = spec(fx);
+  const input = structuredClone(ROUND);
+  input.categories[0].questions[0].flip = { option: "C", when: "Amex is over 10% of payments" };
+  const r = ok(alperIn(fx.hub, input, "ask", "--spec", id));
+  assert.match(r.text, /^✅ \*\*B\*\* - Visa and Master.*\n\n↺ \*\*C\*\* wins when Amex is over 10% of payments$/m);
+  assert.match(record(fx, id), /^- Q1 \[Scope\] Which cards · .* · Recommended: B · Flip: C when Amex is over 10% of payments · Answer: pending · Prereq: none$/m);
+  ok(alper(fx.hub, "answer", "--spec", id, "ok"));
+  assert.match(record(fx, id), /· Flip: C when Amex is over 10% of payments · Answer: B · /);
+});
+
 test("ask refuses a new round while the last one has open questions, then numbers the next round from Q1", () => {
   const fx = makeProduct();
   const id = spec(fx);
@@ -118,6 +130,10 @@ test("ask refuses a bad round and writes nothing", () => {
   bad(q => { q.tags = ["Later"]; }, /unknown tag/);
   bad((q, i) => { i.categories[1].questions[1].onlyIf = { q: "nope", answer: "A" }; }, /onlyIf.q/);
   bad((q, i) => { i.categories[1].name = "Scope"; }, /appears twice/);
+  bad(q => { q.flip = { option: "B", when: "x" }; }, /not the recommendation/);
+  bad(q => { q.flip = { option: "Z", when: "x" }; }, /flip.option: give one letter/);
+  bad(q => { q.flip = { option: "A" }; }, /flip.when: missing/);
+  bad((q, i) => { i.categories[0].questions[1].flip = { option: "A", when: "x" }; }, /flip: needs options/);
   assert.equal(alperIn(fx.hub, "not json", "ask", "--spec", id).code, 1);
   assert.equal(record(fx, id), before);
 });

@@ -23,12 +23,12 @@ Use it in brainstorm's "How" phase, before you ask a question about a module's i
 
    Done when each architect returns every field of its design block, and no two designs have the same shape. When two designs match, start one of the architects again with a sharper constraint.
 
-3. **Compare and recommend.** Show each design in a few lines. Then compare them on:
+3. **Compare and recommend.** Show each design in a few lines. Then compare them in one table: one column for each design, one row for each criterion, and in each cell `best`, `ok`, or `worst` with a reason of a few words. Use no number scores. The criteria:
    - **depth:** how much behavior a caller gets for each thing it learns;
    - **locality:** where a future change lands;
    - **seam placement:** where the seam sits, and what goes behind it;
    - **contract cost**, for a contract: which consumers change, and how.
 
-   Recommend one design, or a mix of parts from several. Done when the question is in the next round, with one option for each design and your recommendation.
+   Recommend one design, or a mix of parts from several. Give the question a `flip` (ROUND-FORMAT.md): the runner-up design, and the fact that would make it win. Done when the question is in the next round, with one option for each design, your recommendation, and its flip.
 
 4. **Record it.** When the developer answers, write the chosen interface in `brainstorm.md` under How decisions. For a contract, write its shape under Contracts too. Done when the record holds the chosen interface.

@@ -135,7 +135,8 @@ Spec and breakdown
                                                    renders the round, and records it: with --spec in brainstorm.md, else (--title)
                                                    in the hub's .local/rounds.md (no hub yet: renders only)
                                                    ({categories: [{name, questions: [{key?, title, text, options?, recommend,
-                                                   reason, tags?: What|Prototype|several, onlyIf?: {q: key, answer: letter}, prereq?}]}]})
+                                                   reason, tags?: What|Prototype|several, onlyIf?: {q: key, answer: letter}, prereq?,
+                                                   flip?: {option: letter, when}}]}]})
   answer [--spec S] <token>...                     record the reply to the last round of brainstorm.md, or of .local/rounds.md
                                                    with no --spec: ok, 2B, 2ACD, "2=<words>", 2? (ask again);
                                                    a question the reply does not name takes its recommendation

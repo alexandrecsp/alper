@@ -127,7 +127,7 @@ STATUS: done | blocked
 TASK: how | breakdown
 SUMMARY: <one line>
 DECISIONS:            (how)
-1. [<category>] <module or contract> (<repo>) | A: <option> | B: <option> | Recommended: <letter> — <reason>
+1. [<category>] <module or contract> (<repo>) | A: <option> | B: <option> | Recommended: <letter> — <reason> | Flip: <letter> when <the fact that would make it win>, or none
 CONTRACTS:            (how)
 - <provider> -> <consumer>: <shape>
 SEAMS:                (how)

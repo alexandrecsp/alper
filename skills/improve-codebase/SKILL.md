@@ -68,7 +68,7 @@ Done when `alper html build` returned `ok: true`, and you gave the developer the
 
 Ask one round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`, with `alper ask --title "Improve · Pick"`:
 
-- **Pick:** "Which candidate goes into a brainstorm?" One option for each candidate (its title and strength), and a last option "None: keep the report only". Recommend the top recommendation.
+- **Pick:** "Which candidate goes into a brainstorm?" One option for each candidate (its title and strength), and a last option "None: keep the report only". Recommend the top recommendation. Give a `flip`: the runner-up, and the fact that would make it win.
 - **Reject:** "Which candidates do you reject for good, and why?" No options. Recommend "None: each one stays open for a later run". A reason that a later survey needs, so that it does not suggest the candidate again, becomes an ADR.
 
 Record the reply with `alper answer <token>...`. With no hub, `ask` records nothing: read the reply yourself.

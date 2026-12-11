@@ -58,7 +58,7 @@ When the developer confirms it, run `alper what-confirm <id>`. It checks that th
 ## 4. "How"
 
 1. Read the cross-repo ADRs in the hub's `docs/adr/`. Then start `architect` with `task: how` (model from `alper model architect`). Brief: `cli`, `hub`, `spec`, `brainstorm`, `profiles`, and `repos`.
-2. Ask its decisions as rounds, with the parked questions in the first one: each module's and each contract's pattern pick (or `none`, the default) with its reason, the cross-repo contracts, the test seams, and the base branch rules. Its options and recommendations become the round's options and recommendations.
+2. Ask its decisions as rounds, with the parked questions in the first one: each module's and each contract's pattern pick (or `none`, the default) with its reason, the cross-repo contracts, the test seams, and the base branch rules. Its options, recommendations, and flips become the round's options, recommendations, and `flip` fields.
 3. **Design it twice.** Before you ask a question about a module's interface or a cross-repo contract, and the developer has not named its shape, run `${CLAUDE_PLUGIN_ROOT}/skills/patterns/DESIGN-TWICE.md`. Its designs become that question's options.
 4. **Each changed contract** gets a question: do its consumers change too, or does the contract stay compatible (an additive change)? Name the consumers in the question. When the hub has knowledge, run `alper knowledge impact "<kind> <name>"` for the contract's port: its `in` and `out` lists name the flows on each side.
 5. A pick that changes a brownfield repo's architecture needs an ADR in that repo. No ADR, no change.
@@ -84,6 +84,7 @@ Check: each rule that `impact` returned is under Facts, and each confirmed rule 
 ## 5. Write the decisions down
 
 - **Cross-repo ADRs** go in the hub's `docs/adr/`, from `${CLAUDE_PLUGIN_ROOT}/templates/adr.md`, numbered `NNNN-<slug>.md`.
+- Each ADR's **Revisit when** holds the flip of the question that decided it, from `brainstorm.md`, or "none".
 - **Repo-only ADRs** go into that repo, on the spec branch. The spec branch does not exist yet: write the ADR text into `brainstorm.md` under ADRs, with the repo and the file name. `/alper:spec` commits them after the breakdown is approved.
 - The glossary is current, by DOMAIN-LENS.md's **As terms settle**.
 - Each prototype verdict is in a story, the glossary, or an ADR (the `prototype` skill does this).

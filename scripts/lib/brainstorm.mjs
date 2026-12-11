@@ -8,13 +8,14 @@ export function parseRoundLine(text) {
   const parts = String(text ?? "").trim().split(/\s+·\s+/);
   const head = parts.shift().match(/^\*{0,2}Q(\d+)\*{0,2}\s*(?:\[([^\]]+)\])?\s*[-:–]?\s*(.*)$/);
   if (!head) return null;
-  const q = { n: Number(head[1]), category: head[2] ? head[2].trim() : null, title: head[3].trim(), tags: [], options: [], recommended: null, answer: null, prereq: null, extra: [], notes: [] };
+  const q = { n: Number(head[1]), category: head[2] ? head[2].trim() : null, title: head[3].trim(), tags: [], options: [], recommended: null, flip: null, answer: null, prereq: null, extra: [], notes: [] };
   q.title = q.title.replace(/\s*\(((?:What|How|Prototype|several|only if)[^()]*)\)/gi, (_, t) => { q.tags.push(t.trim()); return ""; }).trim();
   for (const p of parts) {
-    const kv = p.match(/^(Options?|Recommended|Recommendation|Answer|Prereq(?:uisite)?)\s*:\s*([^]*)$/i);
+    const kv = p.match(/^(Options?|Recommended|Recommendation|Flip|Answer|Prereq(?:uisite)?)\s*:\s*([^]*)$/i);
     if (!kv) { q.extra.push(p); continue; }
     const key = kv[1].toLowerCase(), val = kv[2].trim();
-    if (key.startsWith("option")) q.options = val.split(/;\s*(?=\*{0,2}[A-Z]\*{0,2}(?:\s|\s?[-–:)]))/).map(o => o.trim().match(/^\*{0,2}([A-Z])\*{0,2}\s*[-–:)]?\s*([^]*)$/)).filter(Boolean).map(m => ({ letter: m[1], text: m[2].trim() }));
+    if (key === "flip") q.flip = val;
+    else if (key.startsWith("option")) q.options = val.split(/;\s*(?=\*{0,2}[A-Z]\*{0,2}(?:\s|\s?[-–:)]))/).map(o => o.trim().match(/^\*{0,2}([A-Z])\*{0,2}\s*[-–:)]?\s*([^]*)$/)).filter(Boolean).map(m => ({ letter: m[1], text: m[2].trim() }));
     else if (key.startsWith("recommend")) q.recommended = val;
     else if (key === "answer") q.answer = val;
     else q.prereq = /^(none|—|-)?$/i.test(val) ? null : val;
