@@ -45,7 +45,7 @@ A round in `brainstorm.md` with an open question blocks the next `ask`. In `.loc
 2. **Categories.** Group the questions under a `## 🔷 <category>` heading. The category is a short label for what its questions share: `Scope`, `Users`, `Data`, `Errors`, `Contracts`, `Test seams`. End each category with a `---` line.
 3. **Questions.** The questions have numbers from `Q1` in each round, across categories (`alper ask` gives them). Head each one `### ❓ Q<n> - <title>`. Under it, write the question in one or two sentences. One question asks one decision.
 4. **Options.** List each option as `- **A** - <option>`, with letters from `A`. When the question has no natural options, write no letters.
-5. **Recommendation.** Close each question with `✅ **<letter>** - <the answer, then its reason in one line>`. Without letters, write `✅ <the answer> - <its reason>`. Word the question so that `ok` accepts the recommendation. A question with a `flip` gets one more line: `↺ **<letter>** wins when <condition>`.
+5. **Recommendation.** Close each question with `✅ **<letter>** - <the answer, then its reason in one line>`. Without letters, write `✅ <the answer> - <its reason>`. Word the question so that `ok` accepts the recommendation. A question with a `flip` gets one more line: `🔀 **<letter>** wins when <condition>`.
 6. **Tags.** Put a tag after a question's title when it applies:
    - `(What)` on a question in a "How" round that reopens a "What" decision.
    - `(Prototype)` on a question that came back unsettled, when one option is "build a prototype". That option is never the recommendation, so `ok` never starts a prototype.

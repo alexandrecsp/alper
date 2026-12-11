@@ -185,7 +185,7 @@ export function renderRound(heading, qs, { held = [], deferred = [] } = {}) {
     if (q.options.length) {
       q.options.forEach((o, i) => out.push(`- **${LETTERS[i]}** - ${o}`));
       out.push("", `✅ **${q.recommend}** - ${q.reason}`, "");
-      if (q.flip) out.push(`↺ **${q.flip.option}** wins when ${q.flip.when}`, "");
+      if (q.flip) out.push(`🔀 **${q.flip.option}** wins when ${q.flip.when}`, "");
     } else out.push(`✅ ${q.recommend} - ${q.reason}`, "");
   }
   out.push("---", "");

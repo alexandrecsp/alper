@@ -51,7 +51,7 @@ test("a flip names the option that would win, and when; the round shows it and t
   const input = structuredClone(ROUND);
   input.categories[0].questions[0].flip = { option: "C", when: "Amex is over 10% of payments" };
   const r = ok(alperIn(fx.hub, input, "ask", "--spec", id));
-  assert.match(r.text, /^✅ \*\*B\*\* - Visa and Master.*\n\n↺ \*\*C\*\* wins when Amex is over 10% of payments$/m);
+  assert.match(r.text, /^✅ \*\*B\*\* - Visa and Master.*\n\n🔀 \*\*C\*\* wins when Amex is over 10% of payments$/m);
   assert.match(record(fx, id), /^- Q1 \[Scope\] Which cards · .* · Recommended: B · Flip: C when Amex is over 10% of payments · Answer: pending · Prereq: none$/m);
   ok(alper(fx.hub, "answer", "--spec", id, "ok"));
   assert.match(record(fx, id), /· Flip: C when Amex is over 10% of payments · Answer: B · /);
