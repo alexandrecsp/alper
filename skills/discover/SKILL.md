@@ -24,7 +24,7 @@ The developer gives the intent in words, or gives nothing. There is no fixed syn
    - stale features: recommend [Discover flows](#discover-flows) on them, as a re-discovery;
    - `@suspect` or `@inferred` rules and nothing above: recommend [Review](#review).
 
-   Ask the flows in the same round, in a question tagged `(several)` and `(only if Q1 = B)`. List each flow as an option: `id - name (risk, discovered | not discovered | stale)`.
+   Ask the flows in the same round, in a question tagged `(multi)` and `(only if Q1 = B)`. List each flow as an option: `id - name (risk, discovered | not discovered | stale)`.
 4. **Read the reply** by ROUND-FORMAT.md's **Reading the answers**. Ask again what is not clear.
 
 | Mode | When |

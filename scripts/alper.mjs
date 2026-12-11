@@ -135,7 +135,7 @@ Spec and breakdown
                                                    renders the round, and records it: with --spec in brainstorm.md, else (--title)
                                                    in the hub's .local/rounds.md (no hub yet: renders only)
                                                    ({categories: [{name, questions: [{key?, title, text, options?, recommend,
-                                                   reason, tags?: What|Prototype|several, onlyIf?: {q: key, answer: letter}, prereq?,
+                                                   reason, tags?: What|Prototype|multi, onlyIf?: {q: key, answer: letter}, prereq?,
                                                    flip?: {option: letter, when}}]}], held?: [{title, waitsOn: [key]}]});
                                                    the keystone (most held questions wait on it) goes first; above
                                                    roundCap (alper.yaml, default 7), the rest returns in deferred

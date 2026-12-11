@@ -17,7 +17,7 @@ const ROUND = {
     { name: "Errors", questions: [
       { key: "retry", title: "Retry", text: "Does a failed charge retry?", options: ["No", "Once", "Three times"], recommend: "B", reason: "Once - one retry covers a network drop.", tags: ["What"] },
       { title: "Retry delay", text: "How long before the retry?", options: ["1 s", "10 s"], recommend: "A", reason: "1 s - the customer waits on the page.", onlyIf: { q: "retry", answer: "B" } },
-      { title: "Brands", text: "Which brands get a logo?", options: ["Visa", "Master", "Amex"], recommend: "AB", reason: "AB - the cards of Q1.", tags: ["several"] },
+      { title: "Brands", text: "Which brands get a logo?", options: ["Visa", "Master", "Amex"], recommend: "AB", reason: "AB - the cards of Q1.", tags: ["multi"] },
     ] },
   ],
 };
@@ -41,7 +41,7 @@ test("ask numbers the questions across categories and records the round", () => 
   const md = record(fx, id);
   assert.match(md, /^### What · Round 1$/m);
   assert.match(md, /^- Q1 \[Scope\] Which cards · Options: A Visa only; B Visa and Master; C All · Recommended: B · Answer: pending · Prereq: none$/m);
-  assert.match(md, /^- Q5 \[Errors\] Brands \(several\) · .* · Recommended: AB · Answer: pending/m);
+  assert.match(md, /^- Q5 \[Errors\] Brands \(multi\) · .* · Recommended: AB · Answer: pending/m);
   assert.ok(md.indexOf("### What · Round 1") < md.indexOf("## Parked for How"), "the round goes in the Rounds section");
 });
 
@@ -49,12 +49,12 @@ test("a flip names the option that would win, and when; the round shows it and t
   const fx = makeProduct();
   const id = spec(fx);
   const input = structuredClone(ROUND);
-  input.categories[0].questions[0].flip = { option: "C", when: "Amex is over 10% of payments" };
+  input.categories[0].questions[0].flip = { option: "C", when: "If Amex is over 10% of payments" };
   const r = ok(alperIn(fx.hub, input, "ask", "--spec", id));
-  assert.match(r.text, /^✅ \*\*B\*\* - Visa and Master.*\n\n🔀 \*\*C\*\* wins when Amex is over 10% of payments$/m);
-  assert.match(record(fx, id), /^- Q1 \[Scope\] Which cards · .* · Recommended: B · Flip: C when Amex is over 10% of payments · Answer: pending · Prereq: none$/m);
+  assert.match(r.text, /^✅ \*\*B\*\* - Visa and Master.*\n\n🔀 \*\*C\*\* - If Amex is over 10% of payments$/m);
+  assert.match(record(fx, id), /^- Q1 \[Scope\] Which cards · .* · Recommended: B · Flip: C - If Amex is over 10% of payments · Answer: pending · Prereq: none$/m);
   ok(alper(fx.hub, "answer", "--spec", id, "ok"));
-  assert.match(record(fx, id), /· Flip: C when Amex is over 10% of payments · Answer: B · /);
+  assert.match(record(fx, id), /· Flip: C - If Amex is over 10% of payments · Answer: B · /);
 });
 
 test("ask refuses a new round while the last one has open questions, then numbers the next round from Q1", () => {
@@ -70,7 +70,7 @@ test("ask refuses a new round while the last one has open questions, then number
   assert.equal(r2.questions[0].n, 1);
 });
 
-test("answer reads letters, words, several, ask again, and skips a failed only-if", () => {
+test("answer reads letters, words, multi, ask again, and skips a failed only-if", () => {
   const fx = makeProduct();
   const id = spec(fx);
   ok(alperIn(fx.hub, ROUND, "ask", "--spec", id));
@@ -122,7 +122,7 @@ test("ask refuses a bad round and writes nothing", () => {
     assert.match(r.json.errors[0], msg);
   };
   bad(q => { q.recommend = "D"; }, /no option D/);
-  bad(q => { q.recommend = "AB"; }, /one letter, or add the tag several/);
+  bad(q => { q.recommend = "AB"; }, /one letter, or add the tag multi/);
   bad(q => { q.options = ["one"]; }, /two options or more/);
   bad(q => { q.options[0] = "a; b"; }, /remove ";"/);
   bad(q => { q.title = "a · b"; }, /remove " · "/);
@@ -182,7 +182,7 @@ test("ask with no hub renders the round and records nothing", () => {
     assert.equal(code, 0);
     const r = JSON.parse(out.join(""));
     assert.equal(r.record, null);
-    assert.match(r.text, /^### ❓ Q5 - Brands \(several\)$/m);
+    assert.match(r.text, /^### ❓ Q5 - Brands \(multi\)$/m);
     assert.equal(fs.existsSync(path.join(dir, ".local")), false);
   } finally { process.chdir(prev); }
 });

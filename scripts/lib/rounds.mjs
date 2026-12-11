@@ -10,7 +10,7 @@ import { parseRoundLine, isOpen } from "./brainstorm.mjs";
 
 export class RoundError extends Error {}
 
-const TAGS = ["What", "Prototype", "several"];
+const TAGS = ["What", "Prototype", "multi"];
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const PENDING = "pending";
 const AGAIN = "ask again";
@@ -63,14 +63,14 @@ export function planRound(input) {
       if (!Array.isArray(tags)) throw new RoundError(`${at}: tags: a list`);
       for (const t of tags) if (!TAGS.includes(t)) throw new RoundError(`${at}: unknown tag "${t}"; the tags are ${TAGS.join(", ")} (only-if goes in "onlyIf")`);
       if (new Set(tags).size !== tags.length) throw new RoundError(`${at}: a tag appears twice`);
-      if (!opts.length && (tags.includes("several") || tags.includes("Prototype"))) throw new RoundError(`${at}: the tags several and Prototype need options`);
+      if (!opts.length && (tags.includes("multi") || tags.includes("Prototype"))) throw new RoundError(`${at}: the tags multi and Prototype need options`);
       let recommend;
       if (opts.length) {
         recommend = typeof q.recommend === "string" ? q.recommend.trim().toUpperCase() : "";
         if (!/^[A-Z]+$/.test(recommend)) throw new RoundError(`${at}: recommend: give the letter of an option`);
         for (const l of recommend) if (LETTERS.indexOf(l) >= opts.length) throw new RoundError(`${at}: recommend: no option ${l}`);
         if (new Set(recommend).size !== recommend.length) throw new RoundError(`${at}: recommend: a letter appears twice`);
-        if (recommend.length > 1 && !tags.includes("several")) throw new RoundError(`${at}: recommend: one letter, or add the tag several`);
+        if (recommend.length > 1 && !tags.includes("multi")) throw new RoundError(`${at}: recommend: one letter, or add the tag multi`);
       } else recommend = oneLine(q.recommend, `${at}: recommend`);
       const reason = oneLine(q.reason, `${at}: reason`);
       let key = null;
@@ -185,7 +185,7 @@ export function renderRound(heading, qs, { held = [], deferred = [] } = {}) {
     if (q.options.length) {
       q.options.forEach((o, i) => out.push(`- **${LETTERS[i]}** - ${o}`));
       out.push("", `✅ **${q.recommend}** - ${q.reason}`, "");
-      if (q.flip) out.push(`🔀 **${q.flip.option}** wins when ${q.flip.when}`, "");
+      if (q.flip) out.push(`🔀 **${q.flip.option}** - ${q.flip.when}`, "");
     } else out.push(`✅ ${q.recommend} - ${q.reason}`, "");
   }
   out.push("---", "");
@@ -201,7 +201,7 @@ const recordLine = q => [
   `- Q${q.n} [${q.category}] ${titleTags(q)}`,
   ...(q.options.length ? [`Options: ${q.options.map((o, i) => `${LETTERS[i]} ${o}`).join("; ")}`] : []),
   `Recommended: ${q.recommend}`,
-  ...(q.flip ? [`Flip: ${q.flip.option} when ${q.flip.when}`] : []),
+  ...(q.flip ? [`Flip: ${q.flip.option} - ${q.flip.when}`] : []),
   `Answer: ${PENDING}`,
   `Prereq: ${q.prereq}`,
 ].join(" · ");
@@ -298,7 +298,7 @@ function parseTokens(tokens) {
     if ((m = t.match(/^Q?(\d+)\s*=\s*([^]*)$/i))) { n = +m[1]; a = { kind: "words", value: oneLine(m[2], `answer to Q${n}`) }; }
     else if ((m = t.match(/^Q?(\d+)\?$/i))) { n = +m[1]; a = { kind: "again" }; }
     else if ((m = t.match(/^Q?(\d+)([A-Za-z]+)$/))) { n = +m[1]; a = { kind: "letters", value: m[2].toUpperCase() }; }
-    else throw new RoundError(`"${t}" is not an answer; use ok, 2B, 2ACD (several), "2=<the developer's words>", or 2? (ask again)`);
+    else throw new RoundError(`"${t}" is not an answer; use ok, 2B, 2ACD (multi), "2=<the developer's words>", or 2? (ask again)`);
     if (named.has(n)) throw new RoundError(`Q${n} has two answers`);
     named.set(n, a);
   }
@@ -326,7 +326,7 @@ export function answerRound(file, tokens) {
     if (!letters.length) throw new RoundError(`Q${n} has no options; answer it as "${n}=<the developer's words>"`);
     for (const l of a.value) if (!letters.includes(l)) throw new RoundError(`Q${n} has no option ${l}`);
     if (new Set(a.value).size !== a.value.length) throw new RoundError(`Q${n}: a letter appears twice`);
-    if (a.value.length > 1 && !x.q.tags.includes("several")) throw new RoundError(`Q${n} takes one letter`);
+    if (a.value.length > 1 && !x.q.tags.includes("multi")) throw new RoundError(`Q${n} takes one letter`);
   }
   const result = [], answers = new Map(last.qs.map(x => [x.q.n, isOpen(x.q.answer) ? null : x.q.answer]));
   for (const x of last.qs) {

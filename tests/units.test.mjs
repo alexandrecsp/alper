@@ -219,8 +219,8 @@ test("finding: text with no known shape renders as inline markdown, and HTML sta
 // ------------------------------------------------------------------ brainstorm rounds
 
 test("dashboard: a brainstorm record line splits into its parts", () => {
-  const q = parseRoundLine("Q2 [Scope] Which cards show (several) (What) · Options: A Visa only; B Visa and Master; C All · Recommended: B · Answer: AC - also Amex · Prereq: 1.Q1");
-  assert.deepEqual([q.n, q.category, q.title, q.tags], [2, "Scope", "Which cards show", ["several", "What"]]);
+  const q = parseRoundLine("Q2 [Scope] Which cards show (multi) (What) · Options: A Visa only; B Visa and Master; C All · Recommended: B · Answer: AC - also Amex · Prereq: 1.Q1");
+  assert.deepEqual([q.n, q.category, q.title, q.tags], [2, "Scope", "Which cards show", ["multi", "What"]]);
   assert.deepEqual(q.options, [{ letter: "A", text: "Visa only" }, { letter: "B", text: "Visa and Master" }, { letter: "C", text: "All" }]);
   assert.deepEqual([q.recommended, q.answer, q.prereq], ["B", "AC - also Amex", "1.Q1"]);
   assert.equal(parseRoundLine("Q1 Title · Prereq: none").prereq, null, "a prereq of none is no prereq");

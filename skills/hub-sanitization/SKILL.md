@@ -32,7 +32,7 @@ Done when each section shows its entries, or "clean".
 
 Ask one round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`. Put only the questions whose section has entries.
 
-- **Specs:** one `(several)` question, with one option for each candidate. Recommend no spec, so that `ok` archives nothing.
+- **Specs:** one `(multi)` question, with one option for each candidate. Recommend no spec, so that `ok` archives nothing.
 - **Secrets:** this is not a question. Say these three facts for each hit:
   - A secret in a commit is leaked. Removing the line does not remove it from git history.
   - The fix is to rotate the secret at its provider first, then remove the line and commit with `alper hub-commit`.

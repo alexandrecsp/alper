@@ -18,7 +18,7 @@ The record of every round. `/alper:spec` writes the spec from this file and asks
 
 <!-- `alper ask` writes each round and `alper answer` writes each answer. One block per round, one line per question:
 ### What · Round N
-- Q1 [<category>] <title> · Options: A <option>; B <option> · Recommended: B · Flip: <letter> when <condition>, when given · Answer: B · Prereq: <round.Q, or none>
+- Q1 [<category>] <title> · Options: A <option>; B <option> · Recommended: B · Flip: <letter> - <If ..., the condition>, when given · Answer: B · Prereq: <round.Q, or none>
 -->
 
 ## Parked for How

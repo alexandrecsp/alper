@@ -18,10 +18,10 @@ Never write a question number yourself. `alper ask` numbers the questions and re
    ```
 
    - `options` is optional. Without it, `recommend` is the answer in words.
-   - `tags` takes `What`, `Prototype`, and `several`.
+   - `tags` takes `What`, `Prototype`, and `multi`.
    - `onlyIf` names an earlier question of the round by its `key`. The CLI writes `(only if Q<n> = <letter>)`.
    - `prereq` is optional. It names a question of an earlier round, such as `What · Round 1 · Q2`.
-   - `flip` is optional, for a question with options: `{ "option": "A", "when": "<the fact that would make A win>" }`. Give it on each "How" question where a real trade-off decided the recommendation. The `when` is a fact that can change later, such as a load, a count, or a consumer, not "the developer prefers it".
+   - `flip` is optional, for a question with options: `{ "option": "A", "when": "<If ..., the fact that would make A win>" }`. Give it on each "How" question where a real trade-off decided the recommendation. The `when` is a fact that can change later, such as a load, a count, or a consumer, not "the developer prefers it". Start it with "If" in the language of the round ("Se" in Portuguese), because the CLI writes it after the letter as it is.
    - `held` is optional, next to `categories`: the open questions that wait for answers of this round, as `[{ "title": "<question>", "waitsOn": ["<key>", ...] }]`. Give a `key` to each question that a held question waits on.
    - The CLI orders and cuts the round. The **keystone**, the question that the most held questions wait on, goes first with the tag `(keystone)`. A round holds at most `roundCap` questions (`alper.yaml`, default 7). The CLI returns the rest in `deferred`, as you sent them: put them in the next round.
 2. Pick where the round goes:
@@ -31,7 +31,7 @@ Never write a question number yourself. `alper ask` numbers the questions and re
 3. Show the `text` that it returns exactly as it is. Change no word and no number.
 4. Record the reply with `alper answer <token>...`, with the same `--spec <id>` as the `ask`. Give one token for each question that the reply names:
    - `ok` takes every recommendation.
-   - `2B`, or `2ACD` for a `(several)` question.
+   - `2B`, or `2ACD` for a `(multi)` question.
    - `"2=<the developer's words>"` for an answer in words.
    - `2?` when the reply to Q2 is not clear. The CLI marks it `ask again`. Put it in the next round.
 
@@ -45,11 +45,11 @@ A round in `brainstorm.md` with an open question blocks the next `ask`. In `.loc
 2. **Categories.** Group the questions under a `## 🔷 <category>` heading. The category is a short label for what its questions share: `Scope`, `Users`, `Data`, `Errors`, `Contracts`, `Test seams`. End each category with a `---` line.
 3. **Questions.** The questions have numbers from `Q1` in each round, across categories (`alper ask` gives them). Head each one `### ❓ Q<n> - <title>`. Under it, write the question in one or two sentences. One question asks one decision.
 4. **Options.** List each option as `- **A** - <option>`, with letters from `A`. When the question has no natural options, write no letters.
-5. **Recommendation.** Close each question with `✅ **<letter>** - <the answer, then its reason in one line>`. Without letters, write `✅ <the answer> - <its reason>`. Word the question so that `ok` accepts the recommendation. A question with a `flip` gets one more line: `🔀 **<letter>** wins when <condition>`.
+5. **Recommendation.** Close each question with `✅ **<letter>** - <the answer, then its reason in one line>`. Without letters, write `✅ <the answer> - <its reason>`. Word the question so that `ok` accepts the recommendation. A question with a `flip` gets one more line: `🔀 **<letter>** - <If ..., the condition>`.
 6. **Tags.** Put a tag after a question's title when it applies:
    - `(What)` on a question in a "How" round that reopens a "What" decision.
    - `(Prototype)` on a question that came back unsettled, when one option is "build a prototype". That option is never the recommendation, so `ok` never starts a prototype.
-   - `(several)` on a question that takes more than one letter. Say so in the question.
+   - `(multi)` on a question that takes more than one letter. Say so in the question.
    - `(keystone)`: the CLI adds it. Never send it as a tag.
    - `(only if Q<n> = <letter>)` on a question that counts only for one answer of an earlier question in the round.
 7. **Last line.** End the round with the answer line from the template.
@@ -100,7 +100,7 @@ Reply with letters (`1B 3A`), `ok` to take every recommendation, or your own wor
 ## Reading the answers
 
 - `ok` accepts every recommendation in the round.
-- `1B 3A` picks those options. `2ACD` picks several options of a `(several)` question. A question the reply does not name takes its recommendation.
+- `1B 3A` picks those options. `2ACD` picks more than one option of a `(multi)` question. A question the reply does not name takes its recommendation.
 - A question tagged `(only if ...)` gets no answer when its condition fails.
 - Show one line above the next round that names the questions that took the recommendation and the questions that got no answer. `alper answer` returns this line as `note`.
 - Words in the reply answer the question they name. When a reply is not clear, ask the question again in the next round.
