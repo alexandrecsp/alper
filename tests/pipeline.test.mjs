@@ -181,7 +181,7 @@ describe("spec and breakdown", () => {
       const sf = path.join(fx.hub, ".local", "specs", id, "spec.md");
       const head = (bases = "{ api: main, web: main }") => `---\nid: ${id}\ntitle: Customers pay with a saved card\nkey: FUNC-1234\nstage: spec\nbases: ${bases}\n---\n`;
       const check = () => alper(fx.hub, "spec-confirm", id, "--check").json;
-      const newMs = () => alperIn(fx.hub, `## Goal\n\nIt works.\n\n${SHAPE}\n\n## Acceptance check\n\nA script.\n`, "new-milestone", id, "M001", "--title", "Customers save a card");
+      const newMs = () => alperIn(fx.hub, `## Goal\n\nIt works.\n\n${SHAPE}\n\n## Acceptance check\n\nA script.\n`, "new-milestone", id, "M001", "--title", "Customers save a card", "--stories", "1");
 
       // The What is not confirmed yet: check sends the developer back to the brainstorm.
       fs.writeFileSync(sf, head() + SPEC_BODY);
@@ -262,6 +262,45 @@ describe("spec and breakdown", () => {
       fs.writeFileSync(path.join(fx.hub, "repos", "web.yaml"), "name: web\ntestMode: no-tests\nchecks:\n  tests: null\n");
       v = alper(fx.hub, "validate", id).json;
       assert.ok(!v.errors.some(e => /repo "web" has no test command/.test(e)));
+    } finally { fx.cleanup(); }
+  });
+
+  test("story trace: each user story names a milestone that proves it", () => {
+    const fx = makeProduct();
+    try {
+      const id = makeSpec(fx);
+      let v = ok(alper(fx.hub, "validate", id)).json;
+      assert.deepEqual(v.stories, { 1: ["M001"], 2: ["M002"] });
+
+      // A story that no milestone proves: validate and approval refuse.
+      ok(alper(fx.hub, "set-ms", id, "M002", "stories=none"));
+      v = alper(fx.hub, "validate", id).json;
+      assert.ok(v.errors.some(e => /story 2 has no milestone that proves it/.test(e)), JSON.stringify(v.errors));
+      assert.equal(alper(fx.hub, "stage", id, "approved").code, 1);
+
+      // A story number that the spec does not have: refused before any write.
+      let r = alper(fx.hub, "set-ms", id, "M002", "stories=2,7");
+      assert.equal(r.code, 1);
+      assert.match(r.json.errors[0], /no story 7/);
+      assert.deepEqual(milestone(fx, id, "M002").stories, []);
+      r = alperIn(fx.hub, `## Goal\n\nIt works.\n\n${SHAPE}\n\n## Acceptance check\n\nA script.\n`, "new-milestone", id, "M003", "--title", "Refunds work", "--stories", "one");
+      assert.equal(r.code, 1);
+      assert.match(r.json.errors[0], /story numbers like 1,3, or none/);
+      assert.ok(!fs.existsSync(msFile(fx, id, "M003")));
+
+      ok(alper(fx.hub, "set-ms", id, "M002", "stories=1,2"));
+      v = ok(alper(fx.hub, "validate", id)).json;
+      assert.deepEqual(v.stories, { 1: ["M001", "M002"], 2: ["M002"] });
+
+      // A milestone with no stories field: an open one is an error; a built one turns the orphan check off.
+      const mf = msFile(fx, id, "M002");
+      fs.writeFileSync(mf, fs.readFileSync(mf, "utf8").replace(/^stories:.*\n(\s+- .*\n)*/m, ""));
+      v = alper(fx.hub, "validate", id).json;
+      assert.ok(v.errors.some(e => /M002 names no user stories/.test(e)), JSON.stringify(v.errors));
+      fs.writeFileSync(mf, fs.readFileSync(mf, "utf8").replace("phase: pending", "phase: done"));
+      v = alper(fx.hub, "validate", id).json;
+      assert.ok(!v.errors.some(e => /story|stories/.test(e)), JSON.stringify(v.errors));
+      assert.ok(v.warnings.some(e => /story trace is off: M002/.test(e)));
     } finally { fx.cleanup(); }
   });
 
@@ -941,7 +980,7 @@ describe("structured writes", () => {
       assert.deepEqual(readDoc(t9).body.match(/^## .*$/gm), ["## What to build", "## Tracer bullet", "## Test seam", "## Acceptance criteria", "## Test plan", "## Context"]);
       assert.match(readDoc(t9).body, /\| Criterion \| Clause \| Seam \| Test \| Assertion \|/);
 
-      const nm = body => alperIn(fx.hub, body, "new-milestone", id, "M003", "--title", "Refunds work", "--stdin");
+      const nm = body => alperIn(fx.hub, body, "new-milestone", id, "M003", "--title", "Refunds work", "--stories", "none", "--stdin");
       assert.match(nm("## Goal\n\nRefunds work.\n").json.errors[0], /missing or empty: "## Shape", "## Acceptance check"/);
       assert.match(nm("## Goal\n\nRefunds work.\n\n## Shape\n\nThe api only.\n\n## Acceptance check\n\nA refund call returns 200.\n").json.errors[0], /"## Shape" needs a mermaid flowchart/);
       assert.ok(!fs.existsSync(msFile(fx, id, "M003")));

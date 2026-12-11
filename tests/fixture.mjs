@@ -133,7 +133,7 @@ export function makeSpec(fx, { key = "FUNC-1234", ticketsM1 } = {}) {
   const c = alper(fx.hub, "spec-confirm", id);
   if (c.code !== 0) throw new Error(c.out || c.err);
   const ms = (m, title) => {
-    const r = alperIn(fx.hub, `## Goal\n\n${title} works end to end.\n\n${SHAPE}\n\n## Acceptance check\n\nA script calls the api and loads the web page.\n`, "new-milestone", id, m, "--title", title);
+    const r = alperIn(fx.hub, `## Goal\n\n${title} works end to end.\n\n${SHAPE}\n\n## Acceptance check\n\nA script calls the api and loads the web page.\n`, "new-milestone", id, m, "--title", title, "--stories", m === "M001" ? "1" : "2");
     if (r.code !== 0) throw new Error(r.out || r.err);
   };
   const tk = (m, t, repo, title, blockedBy = "") => {

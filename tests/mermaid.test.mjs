@@ -93,7 +93,7 @@ test("new-milestone, new-ticket, validate, html build, and pr check refuse a blo
   try {
     const id = makeSpec(fx);
     const badShape = `## Goal\n\nIt works.\n\n## Shape\n\n${fence(BAD_PAREN)}\n\n## Acceptance check\n\nA script.\n`;
-    let r = alperIn(fx.hub, badShape, "new-milestone", id, "M003", "--title", "Customers see their cards");
+    let r = alperIn(fx.hub, badShape, "new-milestone", id, "M003", "--title", "Customers see their cards", "--stories", "1");
     assert.equal(r.code, 1, r.out);
     assert.match(r.json.errors[0], /^milestone body "## Shape" .*mermaid syntax error/);
     assert.ok(!fs.existsSync(path.join(fx.hub, ".local", "specs", id, "milestones", "M003")));

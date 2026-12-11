@@ -65,8 +65,9 @@ Cut the spec into milestones, and each milestone into tickets. Write each file w
 
 Steps:
 
-1. For each milestone, run `cli new-milestone <spec> M001 --title "<state sentence>" --stdin`, with the sections **Goal**, **Shape**, and **Acceptance check** on stdin. The acceptance check names behavior, not code. Draw the Shape by `${CLAUDE_PLUGIN_ROOT}/skills/spec/DIAGRAMS.md`'s **Milestone shape**.
-2. For each ticket, run `cli new-ticket <spec> M001 T001 --repo <repo> --title "<state sentence>" --seam "<seam>" [--blocked-by T00x] [--kind test-setup] --stdin`. Ticket IDs count up across the whole spec. Its body on stdin:
+1. **Work back from the stories.** For each user story, write its end state: what a person observes when it works. Then find the first milestone whose acceptance check can observe it. A story that no milestone can prove is a gap: return it under `QUESTIONS`. Done when each story has its milestone.
+2. For each milestone, run `cli new-milestone <spec> M001 --title "<state sentence>" --stories <n,n> --stdin`, with the sections **Goal**, **Shape**, and **Acceptance check** on stdin. `--stories` lists the stories that its acceptance check proves, or `none`. The acceptance check names behavior, not code. Draw the Shape by `${CLAUDE_PLUGIN_ROOT}/skills/spec/DIAGRAMS.md`'s **Milestone shape**.
+3. For each ticket, run `cli new-ticket <spec> M001 T001 --repo <repo> --title "<state sentence>" --seam "<seam>" [--blocked-by T00x] [--kind test-setup] --stdin`. Ticket IDs count up across the whole spec. Its body on stdin:
    ```
    cli new-ticket ... --stdin <<'MD'
    ## What to build
@@ -87,14 +88,14 @@ Steps:
    MD
    ```
    Draw the Tracer bullet by DIAGRAMS.md's **Tracer bullet**. Each criterion is one `- [ ]` line. The CLI adds the empty Test plan; the builder writes it. The CLI refuses a missing section, an unknown section, a Shape or Tracer bullet with no mermaid flowchart, a Tracer bullet with no node marked `seam` (except a test-setup ticket or a no-tests repo), a criterion marked `[x]`, a mermaid block that does not parse (the error names the line and the fix), and markdown the dashboard cannot render. It writes nothing then: fix the body and run it again.
-3. `cli graph <spec>`, then `cli validate <spec>`. Fix every error and every warning that you can fix.
-4. Check each milestone and each ticket against its checklist in `writing-for-agents`. A builder reads each ticket with a fresh context. Done when every box holds for every file.
+4. `cli graph <spec>`, then `cli validate <spec>`. Fix every error and every warning that you can fix.
+5. Check each milestone and each ticket against its checklist in `writing-for-agents`. A builder reads each ticket with a fresh context. Done when every box holds for every file.
 
 Titles are state sentences, like commit subjects: "Payment API stores a card token", not "Add card storage".
 
 With `amend`, cut only the open work, for what the amended spec asks and the frozen work does not build yet. Never edit, delete, or add a ticket in a frozen milestone. A change that contradicts frozen work goes into a new ticket that changes the built code. A new milestone or ticket takes `nextMilestone` or `nextTicket`, and counts up from there. To delete an open ticket or milestone, run `cli amend <spec> drop <M003 or M002/T004>`: it refuses a frozen one, and removes the deleted tickets from each `blockedBy`. Never delete a file by hand. Then run `cli amend <spec> check` in place of `cli validate <spec>`, and fix each error.
 
-With `feedback`, change only what the feedback asks for, then run `validate` again. To change a file that exists, edit its prose sections. Never edit its Test plan or a `[ ]` mark.
+With `feedback`, change only what the feedback asks for, then run `validate` again. To change the stories of an open milestone, run `cli set-ms <spec> <M> stories=<n,n>`. To change a file that exists, edit its prose sections. Never edit its Test plan or a `[ ]` mark.
 
 ## Task `survey`
 

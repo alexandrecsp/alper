@@ -52,6 +52,16 @@ function parseArgs(argv) {
 }
 
 class Usage extends Error {}
+
+// A milestone's story list ("1,3" or "none"), checked against the numbered user stories of spec.md.
+function storyList(hub, id, value) {
+  let list;
+  try { list = P.parseStories(value); } catch (e) { return { ok: false, errors: [e.message] }; }
+  const known = new Set(P.specStories(P.loadSpec(hub, id).body));
+  const unknown = list.filter(n => !known.has(n));
+  if (unknown.length) return { ok: false, errors: [`spec.md's "## User Stories" has no story ${unknown.join(", ")}`] };
+  return { ok: true, list };
+}
 const need = (v, what) => { if (v === undefined || v === null || v === true || v === "") throw new Usage(`missing ${what}`); return v; };
 const out = v => process.stdout.write((typeof v === "string" ? v : JSON.stringify(v, null, 2)) + "\n");
 const fields = list => Object.fromEntries(list.map(kv => {
@@ -136,7 +146,10 @@ Spec and breakdown
                                                    spec-confirm, html build, and pr check run it too
   spec-confirm <spec> [--check]                    record the developer's confirmation of spec.md (checks its sections,
                                                    diagrams, key, and bases); --check: yes, stale, or no, and the next step
-  new-milestone <spec> <M> --title T [--stdin]     body on stdin: ## Goal, ## Acceptance check; refuses an unconfirmed spec
+  new-milestone <spec> <M> --title T --stories 1,3|none [--stdin]
+                                                   body on stdin: ## Goal, ## Shape, ## Acceptance check; refuses an unconfirmed spec;
+                                                   --stories: the user stories its acceptance check proves (validate refuses
+                                                   a story that no milestone proves; set-ms <spec> <M> stories=... changes it)
   new-ticket <spec> <M> <T> --repo R --title T [--kind test-setup] [--blocked-by T1,T2] [--seam S] [--stdin]
                                                    body on stdin: ## What to build, ## Test seam, ## Acceptance criteria ("- [ ]" lines), ## Context
   validate <spec>   ceiling <spec>   graph <spec> [M]
@@ -443,10 +456,13 @@ const C = {
     const mp = H.milestonePaths(hub, id, ms);
     if (fs.existsSync(mp.milestone)) throw new Usage(`${mp.milestone} exists`);
     const title = need(opt.title, "--title");
+    // --stories: the user stories that this milestone's acceptance check proves (the story trace).
+    const stories = storyList(hub, id, need(opt.stories, "--stories (the story numbers this milestone proves, like 1,3, or none)"));
+    if (!stories.ok) { out({ ok: false, errors: stories.errors }); return 1; }
     // --stdin: the body (Goal, Acceptance check) comes as markdown on stdin, checked before any write.
     const body = opt.stdin || opt.input ? W.milestoneBody(readInput(opt)) : fs.readFileSync(path.join(TEMPLATES, "milestone.md"), "utf8");
     fs.mkdirSync(mp.tickets, { recursive: true });
-    O.writeDoc(mp.milestone, { id: ms, title, phase: "pending", judgeRounds: 0, acceptanceFixRounds: 0, verified: null, squash: {}, stopReason: null }, body);
+    O.writeDoc(mp.milestone, { id: ms, title, stories: stories.list, phase: "pending", judgeRounds: 0, acceptanceFixRounds: 0, verified: null, squash: {}, stopReason: null }, body);
     out({ milestone: mp.milestone });
   },
 
@@ -573,6 +589,11 @@ const C = {
     const id = H.resolveSpecId(hub, pos[0]);
     const f = fields(pos.slice(2));
     if ("phase" in f) throw new Usage("use the phase command to change the phase");
+    if ("stories" in f) {
+      const s = storyList(hub, id, f.stories);
+      if (!s.ok) { out({ ok: false, errors: s.errors }); return 1; }
+      f.stories = s.list;
+    }
     out(O.setMilestone(hub, id, need(pos[1], "milestone ID"), f));
   },
 

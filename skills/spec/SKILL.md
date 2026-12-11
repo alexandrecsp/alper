@@ -71,7 +71,7 @@ Done when `alper spec-confirm <spec>` exits 0. `alper new-milestone` refuses a s
 
 ## 6. Show the breakdown and ask
 
-Show, for each milestone: its title and goal, its acceptance check, its tickets (ID, repo, title, blocked by), and its ticket graph (the mermaid block in `milestone.md`). Run `alper dashboard up`, and give its `url`.
+Show, for each milestone: its title and goal, the user stories it proves (`stories` in the output of `alper validate`), its acceptance check, its tickets (ID, repo, title, blocked by), and its ticket graph (the mermaid block in `milestone.md`). Run `alper dashboard up`, and give its `url`.
 
 Then ask one question with three options:
 

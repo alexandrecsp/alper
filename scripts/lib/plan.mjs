@@ -14,6 +14,40 @@ export const LIMITS = { attempts: 3, judgeRounds: 2, acceptanceFixRounds: 1 };
 
 const asList = v => (Array.isArray(v) ? v : v ? [v] : []).map(String);
 
+// The numbers of the spec's user stories: each "1. As a ..." line under "## User Stories".
+export const specStories = body => [...section(body, "User Stories").matchAll(/^\s*(\d+)\.\s+\S/gm)].map(m => Number(m[1]));
+
+// A milestone's stories from the command line: "1,3" or "none" (a milestone that proves no story).
+export function parseStories(v) {
+  const s = String(v ?? "").trim();
+  if (s === "none") return [];
+  if (!/^\d+(\s*,\s*\d+)*$/.test(s)) throw new Error(`stories must be story numbers like 1,3, or none; got "${s}"`);
+  return [...new Set(s.split(",").map(Number))].sort((a, b) => a - b);
+}
+
+// The story trace: each user story names a milestone whose acceptance check proves it.
+// A milestone with no stories field and past pending was cut before the trace: the orphan check is off then.
+export function storyErrors(spec) {
+  const errors = [], warnings = [];
+  const known = specStories(spec.body);
+  const proved = Object.fromEntries(known.map(n => [n, []]));
+  let traced = true;
+  for (const m of spec.milestones) {
+    if (!Array.isArray(m.stories)) {
+      if (m.phase === "pending") errors.push(`${m.id} names no user stories: run alper set-ms ${spec.id} ${m.id} stories=<n,n> (or stories=none)`);
+      else warnings.push(`the story trace is off: ${m.id} was cut before milestones named their stories`);
+      traced = false;
+      continue;
+    }
+    for (const n of m.stories) {
+      if (!(n in proved)) errors.push(`${m.id} names story ${n}, which "## User Stories" in spec.md does not have`);
+      else proved[n].push(m.id);
+    }
+  }
+  if (traced) for (const n of known) if (!proved[n].length) errors.push(`story ${n} has no milestone that proves it: add it to a milestone's stories, or move it to Out of Scope`);
+  return { errors, warnings, stories: proved };
+}
+
 // One markdown table row to its cells. A cell may hold an escaped pipe (\|).
 export const splitCells = line => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|"));
 // One value to one table cell: one line, pipes escaped.
@@ -106,6 +140,7 @@ export function loadMilestone(hub, specId, msId) {
     verified: data.verified || null,
     squash: data.squash || {},
     stopReason: data.stopReason || null,
+    stories: Array.isArray(data.stories) ? data.stories.map(Number) : null,
     goal: section(body, "Goal"),
     body,
     data,
@@ -241,6 +276,9 @@ export function validateSpec(hub, specId) {
   errors.push(...checkMermaid(items));
   const cycle = findCycle(tickets);
   if (cycle) errors.push(`blocking edges form a cycle: ${cycle.join(" -> ")}`);
+  const trace = storyErrors(spec);
+  errors.push(...trace.errors);
+  warnings.push(...trace.warnings);
   for (const r of touched) {
     if (!spec.bases[r]) errors.push(`spec.md has no base branch for repo "${r}"`);
     const prof = profiles[r];
@@ -251,7 +289,7 @@ export function validateSpec(hub, specId) {
       }
     }
   }
-  return { ok: errors.length === 0, errors, warnings };
+  return { ok: errors.length === 0, errors, warnings, stories: trace.stories };
 }
 
 export function checkCeiling(hub, specId) {
