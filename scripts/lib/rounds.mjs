@@ -104,10 +104,75 @@ export function planRound(input) {
   return qs;
 }
 
+export const DEFAULT_CAP = 7;
+
+// Fit a round: the keystone first, and at most `cap` questions. input.held lists the questions
+// that wait for answers of this round: [{ title, waitsOn: [<key>, ...] }]. A question's count is the
+// number of held questions that wait on its key. The keystone is the question with the highest
+// count (the earliest on a tie), and no onlyIf: it moves to Q1 with its category, unless that puts
+// an only-if question before the question it names. Above the cap, the questions with the lowest
+// count (the latest on a tie) move to `deferred`, as their input, for the next round; a kept
+// only-if question keeps the question it names.
+// Returns { qs, deferred, keystone, held }: qs numbered from 1, held with the numbers they wait on.
+export function fitRound(input, { cap = DEFAULT_CAP } = {}) {
+  if (!(Number.isInteger(cap) && cap > 0)) throw new RoundError(`roundCap must be a whole number above 0, got ${JSON.stringify(cap)}; fix it with alper config-set`);
+  const all = planRound(input);
+  const raw = input.categories.flatMap(c => c.questions.map(q => ({ category: c.name, ...q })));
+  const byKey = new Map(all.filter(q => q.key).map(q => [q.key, q]));
+  const held = input.held ?? [];
+  if (!Array.isArray(held)) throw new RoundError("held: a list of { title, waitsOn }");
+  const deps = new Map();
+  const heldItems = held.map((h, i) => {
+    const at = `held ${i + 1}`;
+    const title = oneLine(h?.title, `${at}: title`);
+    const waits = h.waitsOn;
+    if (!Array.isArray(waits) || !waits.length) throw new RoundError(`${at}: waitsOn: a list with the key of one question of this round or more`);
+    const keys = [...new Set(waits.map(String))];
+    for (const k of keys) {
+      if (!byKey.has(k)) throw new RoundError(`${at}: waitsOn: no question of this round has the key "${k}"`);
+      deps.set(k, (deps.get(k) || 0) + 1);
+    }
+    return { title, keys };
+  });
+  const count = q => (q.key && deps.get(q.key)) || 0;
+  const keystone = all.filter(q => !q.onlyIf && count(q) > 0).sort((a, b) => count(b) - count(a) || a.n - b.n)[0] || null;
+
+  // Keep the questions by rank, each with the chain of questions its onlyIf names.
+  const rank = [...all].sort((a, b) => (b === keystone) - (a === keystone) || count(b) - count(a) || a.n - b.n);
+  const chain = q => { const c = []; for (let x = q; x; x = x.onlyIf ? all[x.onlyIf.n - 1] : null) c.push(x); return c; };
+  const keep = new Set();
+  for (const q of rank) {
+    const add = chain(q).filter(x => !keep.has(x));
+    if (keep.size + add.length <= cap) add.forEach(x => keep.add(x));
+  }
+  let order = all.filter(q => keep.has(q));
+  if (keystone) {
+    const cats = [...new Set(order.map(q => q.category))];
+    const moved = [keystone.category, ...cats.filter(c => c !== keystone.category)]
+      .flatMap(c => order.filter(q => q.category === c).sort((a, b) => (b === keystone) - (a === keystone)));
+    const pos = new Map(moved.map((q, i) => [q.n, i]));
+    if (moved.every(q => !q.onlyIf || pos.get(q.onlyIf.n) < pos.get(q.n))) order = moved;
+  }
+  const newN = new Map(order.map((q, i) => [q.n, i + 1]));
+  const qs = order.map(q => ({
+    ...q,
+    n: newN.get(q.n),
+    tags: q === keystone ? [...q.tags, "keystone"] : q.tags,
+    onlyIf: q.onlyIf ? { ...q.onlyIf, n: newN.get(q.onlyIf.n) } : null,
+  }));
+  const deferred = all.filter(q => !keep.has(q)).map(q => raw[q.n - 1]);
+  const heldOut = heldItems.map(h => ({
+    title: h.title,
+    waitsOn: h.keys.map(k => { const n = newN.get(byKey.get(k).n); return n ? `Q${n}` : `next round: ${byKey.get(k).title}`; }),
+  }));
+  return { qs, deferred, keystone: keystone ? newN.get(keystone.n) : null, held: heldOut };
+}
+
 const titleTags = q => [q.title, ...q.tags.map(t => `(${t})`), ...(q.onlyIf ? [`(only if Q${q.onlyIf.n} = ${q.onlyIf.letter})`] : [])].join(" ");
 
 // The round as the developer reads it, in the layout of ROUND-FORMAT.md.
-export function renderRound(heading, qs) {
+// held and deferred come from fitRound: one line on each, above the reply line.
+export function renderRound(heading, qs, { held = [], deferred = [] } = {}) {
   const out = [`# ${heading}`, ""];
   let cat = null;
   for (const q of qs) {
@@ -123,7 +188,11 @@ export function renderRound(heading, qs) {
       if (q.flip) out.push(`↺ **${q.flip.option}** wins when ${q.flip.when}`, "");
     } else out.push(`✅ ${q.recommend} - ${q.reason}`, "");
   }
-  out.push("---", "", REPLY_LINE);
+  out.push("---", "");
+  const waited = [...new Set(held.flatMap(h => h.waitsOn.filter(w => /^Q\d+$/.test(w))))];
+  if (held.length) out.push(`⏸ ${held.length} more ${held.length === 1 ? "question waits" : "questions wait"} on these answers${waited.length ? ` (${waited.join(", ")})` : ""}.`, "");
+  if (deferred.length) out.push(`⏭ ${deferred.length} ${deferred.length === 1 ? "question moves" : "questions move"} to the next round, to keep this round short.`, "");
+  out.push(REPLY_LINE);
   return out.join("\n") + "\n";
 }
 
@@ -170,10 +239,11 @@ const LOG_HEAD = `# Rounds\n\nThe question rounds that Alper asked outside a bra
 // title gives one, and a round with open questions blocks the next one.
 // In the log (log true): title is the heading, the open questions of the last round become
 // "dropped", and the log keeps the last LOG_KEEP rounds.
-export function askRound(file, input, { title = null, log = false } = {}) {
+export function askRound(file, input, { title = null, log = false, cap = DEFAULT_CAP } = {}) {
   if (log && !title) throw new RoundError("a round outside a brainstorm needs --title");
   if (!log && !fs.existsSync(file)) throw new RoundError(`no brainstorm.md at ${file}`);
-  const qs = planRound(input);
+  const fit = fitRound(input, { cap });
+  const { qs } = fit;
   const { data, body } = log && !fs.existsSync(file) ? { data: null, body: LOG_HEAD } : readDoc(file);
   const lines = body.split("\n");
   const { end, rounds } = readRounds(lines);
@@ -192,7 +262,8 @@ export function askRound(file, input, { title = null, log = false } = {}) {
   } else heading = headingOf(heading);
   let at = end;
   while (at > 0 && !lines[at - 1].trim()) at--;
-  lines.splice(at, end - at, "", `### ${heading}`, "", ...qs.map(recordLine), "");
+  const heldLines = fit.held.map(h => `- Held: ${h.title} · Waits on: ${h.waitsOn.join(", ")}`);
+  lines.splice(at, end - at, "", `### ${heading}`, "", ...qs.map(recordLine), ...heldLines, "");
   if (log) {
     const all = readRounds(lines).rounds;
     if (all.length > LOG_KEEP) lines.splice(all[0].line, all[all.length - LOG_KEEP].line - all[0].line);
@@ -200,7 +271,17 @@ export function askRound(file, input, { title = null, log = false } = {}) {
   const text = lines.join("\n");
   if (!log) writeDoc(file, data, text);
   else { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
-  return { heading, questions: qs.map(q => ({ n: q.n, key: q.key, title: q.title })), text: renderRound(heading, qs), ...(log ? { dropped } : {}) };
+  return { heading, ...roundResult(heading, fit), ...(log ? { dropped } : {}) };
+}
+
+// What ask prints about a fitted round: the questions, the keystone, the deferred questions, and the text.
+export function roundResult(heading, fit) {
+  return {
+    questions: fit.qs.map(q => ({ n: q.n, key: q.key, title: q.title })),
+    keystone: fit.keystone ? `Q${fit.keystone}` : null,
+    deferred: fit.deferred,
+    text: renderRound(heading, fit.qs, fit),
+  };
 }
 
 const setAnswer = (line, answer) => /\s·\sAnswer:/.test(line)

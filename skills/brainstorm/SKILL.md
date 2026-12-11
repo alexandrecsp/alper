@@ -27,7 +27,7 @@ Done when `brainstorm.md` exists and its `greenfield` field holds `true` or `fal
 
 Each round:
 
-1. Build the **frontier**: every open question whose prerequisites are settled. Ask a question only when no pending answer can make it useless. Record each question's prerequisites. A choice you would make silently is a frontier question too.
+1. Build the **frontier**: every open question whose prerequisites are settled. Ask a question only when no pending answer can make it useless. Record each question's prerequisites. A choice you would make silently is a frontier question too. Each open question that waits on a frontier question goes in the round's `held`, with the keys of the questions it waits on (ROUND-FORMAT.md). The questions in the last round's `deferred` join the frontier.
 2. Run the **domain lens** on the developer's latest answers, by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/DOMAIN-LENS.md`. Its questions join the frontier, and its claims about the code join the facts.
 3. Get the facts without a stop before the round:
    - A **small fact** is in one file or one symbol. Look it up in the main thread with Grep or Read.
@@ -37,7 +37,7 @@ Each round:
    - When the hub has knowledge, run [Knowledge](#knowledge) on the parts of the product that the latest answers name.
 
    The step ends when the round holds no question that a pending fact can settle.
-4. Write the round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`: questions grouped under categories, each with its options and a recommended answer. Ask every frontier question in it. Send it through `alper ask --spec <id>`, which numbers the questions and records the round.
+4. Write the round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`: questions grouped under categories, each with its options and a recommended answer. Send every frontier question in it through `alper ask --spec <id>`. It puts the keystone first, keeps at most `roundCap` questions, numbers them, and records the round.
 5. Read the developer's reply by ROUND-FORMAT.md's **Reading the answers**. Record it with `alper answer --spec <id> <token>...`.
 6. When an answer is not clear, ask again in the next round.
 

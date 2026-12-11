@@ -196,3 +196,72 @@ test("a How round counts its own rounds", () => {
   fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("phase: what", "phase: how"));
   assert.equal(ok(alperIn(fx.hub, ROUND, "ask", "--spec", id)).heading, "How · Round 1");
 });
+
+// Nine questions: d is the keystone (2 held questions wait on it), b has 1, e is only if d = B.
+const q = (title, extra = {}) => ({ title, text: `${title}?`, options: ["Yes", "No"], recommend: "A", reason: "yes - it is simple.", ...extra });
+const BIG = {
+  categories: [
+    { name: "Scope", questions: [q("a", { key: "a" }), q("b", { key: "b" }), q("c")] },
+    { name: "Errors", questions: [q("d", { key: "d" }), q("e", { onlyIf: { q: "d", answer: "B" } }), q("f"), q("g"), q("h"), q("i")] },
+  ],
+  held: [{ title: "Retry count", waitsOn: ["d"] }, { title: "Card brands", waitsOn: ["d", "b"] }],
+};
+
+test("the keystone goes first, the cap moves the rest to the next round, and the record keeps the held questions", () => {
+  const fx = makeProduct();
+  const id = spec(fx);
+  const r = ok(alperIn(fx.hub, BIG, "ask", "--spec", id));
+  assert.equal(r.keystone, "Q1");
+  assert.deepEqual(r.questions.map(x => x.title), ["d", "e", "f", "g", "a", "b", "c"]);
+  assert.deepEqual(r.deferred.map(x => x.title), ["h", "i"]);
+  assert.equal(r.deferred[0].category, "Errors");
+  assert.match(r.next, /Ask the 2 questions in deferred in the next round/);
+  assert.match(r.text, /^# What · Round 1\n\n## 🔷 Errors\n\n### ❓ Q1 - d \(keystone\)$/m);
+  assert.match(r.text, /^### ❓ Q2 - e \(only if Q1 = B\)$/m);
+  assert.match(r.text, /^⏸ 2 more questions wait on these answers \(Q1, Q6\)\.$/m);
+  assert.match(r.text, /^⏭ 2 questions move to the next round/m);
+  const md = record(fx, id);
+  assert.match(md, /^- Q1 \[Errors\] d \(keystone\) · /m);
+  assert.match(md, /^- Held: Card brands · Waits on: Q1, Q6$/m);
+  // The held lines are not questions: answer reads the round as before, and only-if still works.
+  const a = ok(alper(fx.hub, "answer", "--spec", id, "ok"));
+  assert.deepEqual(a.answers.map(x => x.n), [1, 2, 3, 4, 5, 6, 7]);
+  assert.match(a.note, /Skipped Q2/);
+});
+
+test("roundCap comes from alper.yaml; a keystone that would pass an only-if keeps its place", () => {
+  const fx = makeProduct();
+  const id = spec(fx);
+  ok(alper(fx.hub, "config-set", "roundCap=9"));
+  assert.deepEqual(ok(alperIn(fx.hub, BIG, "ask", "--spec", id)).deferred, []);
+  ok(alper(fx.hub, "answer", "--spec", id, "ok"));
+  assert.equal(alper(fx.hub, "config-set", "roundCap=0").code, 2);
+
+  const input = {
+    categories: [
+      { name: "Scope", questions: [q("p", { key: "p" })] },
+      { name: "Errors", questions: [q("k", { key: "k" }), q("x", { onlyIf: { q: "p", answer: "A" } })] },
+    ],
+    held: [{ title: "Later", waitsOn: ["k"] }],
+  };
+  const r = ok(alperIn(fx.hub, input, "ask", "--spec", id));
+  assert.equal(r.keystone, "Q2");
+  assert.deepEqual(r.questions.map(x => x.title), ["p", "k", "x"]);
+  assert.match(r.text, /^### ❓ Q2 - k \(keystone\)$/m);
+});
+
+test("ask refuses a held question that waits on no question of the round", () => {
+  const fx = makeProduct();
+  const id = spec(fx);
+  const before = record(fx, id);
+  for (const [held, msg] of [
+    [[{ title: "Later", waitsOn: ["nope"] }], /no question of this round has the key "nope"/],
+    [[{ title: "Later", waitsOn: [] }], /waitsOn: a list/],
+    [[{ waitsOn: ["d"] }], /held 1: title: missing/],
+  ]) {
+    const r = alperIn(fx.hub, { ...BIG, held }, "ask", "--spec", id);
+    assert.equal(r.code, 1);
+    assert.match(r.json.errors[0], msg);
+  }
+  assert.equal(record(fx, id), before);
+});

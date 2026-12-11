@@ -90,7 +90,7 @@ One `discoverer` agent discovers one flow. They run in parallel. You own `knowle
 The expert decides; you record the decision. The expert can answer through the developer.
 
 1. **Pick the rules.** Take the features from the intent, or the features with `@suspect` or `@inferred` rules. Read each one.
-2. **Ask the round.** Write `# Discover · Review <feature>` by ROUND-FORMAT.md. One question for each rule: suspects first, then the rules with a `# note:` question, then the other `@inferred` rules. Ask 10 rules or fewer in each round. In each question, write the rule's statement, one scenario, and its `# suspect:` or `# note:` line. Options:
+2. **Ask the round.** Write `# Discover · Review <feature>` by ROUND-FORMAT.md. One question for each rule: suspects first, then the rules with a `# note:` question, then the other `@inferred` rules. `alper ask` keeps at most `roundCap` rules in each round: ask the rules in its `deferred` in the next round. In each question, write the rule's statement, one scenario, and its `# suspect:` or `# note:` line. Options:
    - **A** - confirm: the code does what the product must do;
    - **B** - wrong: write why in the reply;
    - **C** - no decision now;

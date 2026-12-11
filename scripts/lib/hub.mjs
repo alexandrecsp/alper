@@ -26,6 +26,7 @@ export const DEFAULTS = {
   keyFormat: "{key}: {subject}",
   ceiling: 6,
   maxParallelTracks: 3,
+  roundCap: 7,
   models: {},
   dashboard: { refresh: 10 },
 };

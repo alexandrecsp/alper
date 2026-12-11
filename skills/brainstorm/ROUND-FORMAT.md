@@ -22,6 +22,8 @@ Never write a question number yourself. `alper ask` numbers the questions and re
    - `onlyIf` names an earlier question of the round by its `key`. The CLI writes `(only if Q<n> = <letter>)`.
    - `prereq` is optional. It names a question of an earlier round, such as `What · Round 1 · Q2`.
    - `flip` is optional, for a question with options: `{ "option": "A", "when": "<the fact that would make A win>" }`. Give it on each "How" question where a real trade-off decided the recommendation. The `when` is a fact that can change later, such as a load, a count, or a consumer, not "the developer prefers it".
+   - `held` is optional, next to `categories`: the open questions that wait for answers of this round, as `[{ "title": "<question>", "waitsOn": ["<key>", ...] }]`. Give a `key` to each question that a held question waits on.
+   - The CLI orders and cuts the round. The **keystone**, the question that the most held questions wait on, goes first with the tag `(keystone)`. A round holds at most `roundCap` questions (`alper.yaml`, default 7). The CLI returns the rest in `deferred`, as you sent them: put them in the next round.
 2. Pick where the round goes:
    - A brainstorm round: `alper ask --spec <id>`. It records the round in `brainstorm.md` and makes the heading from the phase.
    - Another round about one spec, as in the spec skill: `alper ask --spec <id> --title "Spec · <step>"`.
@@ -48,6 +50,7 @@ A round in `brainstorm.md` with an open question blocks the next `ask`. In `.loc
    - `(What)` on a question in a "How" round that reopens a "What" decision.
    - `(Prototype)` on a question that came back unsettled, when one option is "build a prototype". That option is never the recommendation, so `ok` never starts a prototype.
    - `(several)` on a question that takes more than one letter. Say so in the question.
+   - `(keystone)`: the CLI adds it. Never send it as a tag.
    - `(only if Q<n> = <letter>)` on a question that counts only for one answer of an earlier question in the round.
 7. **Last line.** End the round with the answer line from the template.
 

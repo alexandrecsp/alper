@@ -9,7 +9,7 @@ export function parseRoundLine(text) {
   const head = parts.shift().match(/^\*{0,2}Q(\d+)\*{0,2}\s*(?:\[([^\]]+)\])?\s*[-:–]?\s*(.*)$/);
   if (!head) return null;
   const q = { n: Number(head[1]), category: head[2] ? head[2].trim() : null, title: head[3].trim(), tags: [], options: [], recommended: null, flip: null, answer: null, prereq: null, extra: [], notes: [] };
-  q.title = q.title.replace(/\s*\(((?:What|How|Prototype|several|only if)[^()]*)\)/gi, (_, t) => { q.tags.push(t.trim()); return ""; }).trim();
+  q.title = q.title.replace(/\s*\(((?:What|How|Prototype|several|keystone|only if)[^()]*)\)/gi, (_, t) => { q.tags.push(t.trim()); return ""; }).trim();
   for (const p of parts) {
     const kv = p.match(/^(Options?|Recommended|Recommendation|Flip|Answer|Prereq(?:uisite)?)\s*:\s*([^]*)$/i);
     if (!kv) { q.extra.push(p); continue; }

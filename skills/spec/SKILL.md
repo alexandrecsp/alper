@@ -23,7 +23,7 @@ Done when no condition in the list holds.
 
 ## 2. Write the spec
 
-Every agent in the build reads `spec.md`. Read `${CLAUDE_PLUGIN_ROOT}/skills/writing-for-agents/SKILL.md` first, then write `spec.md` from `${CLAUDE_PLUGIN_ROOT}/templates/spec.md`. Use only what `brainstorm.md`, the glossary, the ADRs, and the prototype verdicts say. A decision that they do not hold is a **gap**. Never fill a gap with your own choice: list it, and ask the gaps in one round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`. Write each answer into `spec.md` and into `brainstorm.md`.
+Every agent in the build reads `spec.md`. Read `${CLAUDE_PLUGIN_ROOT}/skills/writing-for-agents/SKILL.md` first, then write `spec.md` from `${CLAUDE_PLUGIN_ROOT}/templates/spec.md`. Use only what `brainstorm.md`, the glossary, the ADRs, and the prototype verdicts say. A decision that they do not hold is a **gap**. Never fill a gap with your own choice: list it, and ask the gaps in rounds by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`. Write each answer into `spec.md` and into `brainstorm.md`.
 
 The spec holds:
 

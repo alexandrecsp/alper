@@ -8,6 +8,8 @@ keyFormat: '{key}: {subject}'
 ceiling: 6
 # The most builders that run at once, each in its own repo.
 maxParallelTracks: 3
+# The most questions in one round. alper ask moves the rest to the next round.
+roundCap: 7
 # Model overrides for each agent. No entry: the agent uses its own default.
 models: {}
 #  designer: opus

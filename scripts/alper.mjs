@@ -136,7 +136,9 @@ Spec and breakdown
                                                    in the hub's .local/rounds.md (no hub yet: renders only)
                                                    ({categories: [{name, questions: [{key?, title, text, options?, recommend,
                                                    reason, tags?: What|Prototype|several, onlyIf?: {q: key, answer: letter}, prereq?,
-                                                   flip?: {option: letter, when}}]}]})
+                                                   flip?: {option: letter, when}}]}], held?: [{title, waitsOn: [key]}]});
+                                                   the keystone (most held questions wait on it) goes first; above
+                                                   roundCap (alper.yaml, default 7), the rest returns in deferred
   answer [--spec S] <token>...                     record the reply to the last round of brainstorm.md, or of .local/rounds.md
                                                    with no --spec: ok, 2B, 2ACD, "2=<words>", 2? (ask again);
                                                    a question the reply does not name takes its recommendation
@@ -245,6 +247,7 @@ const C = {
         keyFormat: opt["key-format"] || "{key}: {subject}",
         ceiling: opt.ceiling ? Number(opt.ceiling) : 6,
         maxParallelTracks: 3,
+        roundCap: 7,
         models: {},
         dashboard: { refresh: 10 },
       };
@@ -349,24 +352,26 @@ const C = {
     let input;
     try { input = JSON.parse(readInput(opt) || "null"); } catch (e) { out({ ok: false, errors: [`stdin is not JSON: ${e.message}`] }); return 1; }
     const title = typeof opt.title === "string" ? opt.title : null;
+    // Deferred questions go into the next round: say so in next.
+    const then = r => `Show text to the developer exactly as it is. Then run alper answer with the reply.${r.deferred.length ? ` Ask the ${r.deferred.length} questions in deferred in the next round.` : ""}`;
     try {
       if (opt.spec !== undefined) {
         const hub = hubOf(opt);
         const sp = H.specPaths(hub, H.resolveSpecId(hub, need(opt.spec, "--spec value")));
-        const r = R.askRound(sp.brainstorm, input, { title });
-        out({ ok: true, ...r, record: sp.brainstorm, next: "Show text to the developer exactly as it is. Then run alper answer with the reply." });
+        const r = R.askRound(sp.brainstorm, input, { title, cap: H.readConfig(hub).roundCap });
+        out({ ok: true, ...r, record: sp.brainstorm, next: then(r) });
       } else {
         const heading = R.headingOf(need(title, "--title (or --spec for a brainstorm round)"));
         let hub = null;
         if (typeof opt.hub === "string") hub = path.resolve(opt.hub);
         else try { hub = H.findHub(); } catch (e) { if (!(e instanceof H.HubError)) throw e; }
         if (hub && fs.existsSync(hub)) {
-          const r = R.askRound(roundLog(hub), input, { title: heading, log: true });
+          const r = R.askRound(roundLog(hub), input, { title: heading, log: true, cap: H.readConfig(hub).roundCap });
           ignoreLocal(hub);
-          out({ ok: true, ...r, record: roundLog(hub), next: "Show text to the developer exactly as it is. Then run alper answer with the reply." });
+          out({ ok: true, ...r, record: roundLog(hub), next: then(r) });
         } else {
-          const qs = R.planRound(input);
-          out({ ok: true, heading, questions: qs.map(q => ({ n: q.n, key: q.key, title: q.title })), text: R.renderRound(heading, qs), record: null, next: "No hub yet, so nothing is recorded. Show text to the developer exactly as it is. Read the reply by ROUND-FORMAT.md." });
+          const r = R.roundResult(heading, R.fitRound(input));
+          out({ ok: true, heading, ...r, record: null, next: `No hub yet, so nothing is recorded. ${then(r).replace(" Then run alper answer with the reply.", " Read the reply by ROUND-FORMAT.md.")}` });
         }
       }
     } catch (e) { if (e instanceof R.RoundError) { out({ ok: false, errors: [e.message] }); return 1; } throw e; }

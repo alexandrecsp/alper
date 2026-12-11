@@ -12,13 +12,14 @@ import { detectRepo } from "./detect.mjs";
 
 export class ConfigError extends Error {}
 
-// Every option of alper.yaml, with what it does. The first seven are always written by hub-init.
+// Every option of alper.yaml, with what it does. The first eight are always written by hub-init.
 export const OPTIONS = {
   product: "The product name",
   keyPattern: "The commit key, a regex; empty means no key",
   keyFormat: "Where the key goes: {key} and {subject}",
   ceiling: "The most tickets in one milestone",
   maxParallelTracks: "The most builders that run at once, each in its own repo (default 3)",
+  roundCap: "The most questions in one round; alper ask moves the rest to the next round (default 7)",
   models: "A model for each agent, to override its default",
   dashboard: "Dashboard settings (refresh, in seconds)",
   provider: "The AI tool that runs Alper; empty means Claude Code when the CLI runs inside it",
@@ -138,6 +139,7 @@ function check(keys, value) {
   if (key === "keyPattern" && value) { try { new RegExp(String(value)); } catch (e) { throw new ConfigError(`keyPattern is not a valid regex: ${e.message}`); } }
   if (key === "keyFormat" && value && !(String(value).includes("{key}") && String(value).includes("{subject}"))) throw new ConfigError("keyFormat must hold {key} and {subject}");
   if (key === "ceiling" && !(Number.isInteger(value) && value > 0)) throw new ConfigError("ceiling must be a whole number above 0");
+  if (key === "roundCap" && value !== null && !(Number.isInteger(value) && value > 0)) throw new ConfigError("roundCap must be a whole number above 0");
   if (key === "maxParallelTracks" && value !== null && !(Number.isInteger(value) && value > 0)) throw new ConfigError("maxParallelTracks must be a whole number above 0");
   if (keys[0] === "secrets") {
     if (!["secrets", "secrets.allow"].includes(key)) throw new ConfigError("secrets takes secrets.allow");
