@@ -90,9 +90,13 @@ function questionHtml(q) {
   const differs = !open && rec.picks.length > 0 && ans.picks.length > 0 && rec.picks.slice().sort().join("") !== ans.picks.slice().sort().join("");
   const state = open ? "open" : differs ? "differs" : "answered";
   const badge = { open: "Open", differs: "Not the recommendation", answered: "Answered" }[state];
+  // The flip sits under the option it names: "C - <text>", or "C when <text>" in an older record.
+  const fm = q.flip ? q.flip.match(/^([A-Z])\s+(?:-|–|when)\s+([^]+)$/) : null;
+  const flip = fm && letters.has(fm[1]) ? { letter: fm[1], text: fm[2] } : null;
   const opts = q.options.map(o => {
     const r = rec.picks.includes(o.letter), a = !open && ans.picks.includes(o.letter);
-    return `<li class="${r ? "bs-rec " : ""}${a ? "bs-pick" : ""}"><span class="bs-l">${o.letter}</span><span class="bs-ot">${inline(o.text)}</span>`
+    const f = flip && flip.letter === o.letter ? `<span class="bs-flip">🔀 ${inline(flip.text)}</span>` : "";
+    return `<li class="${r ? "bs-rec " : ""}${a ? "bs-pick" : ""}"><span class="bs-l">${o.letter}</span><span class="bs-ot">${inline(o.text)}${f}</span>`
       + `<span class="bs-marks">${a ? `<span class="bs-mk bs-pick">Answer</span>` : ""}${r ? `<span class="bs-mk bs-rec">Recommended</span>` : ""}</span></li>`;
   }).join("");
   // Text that the option list does not show already: free words, or a reply with no letters.
@@ -103,7 +107,7 @@ function questionHtml(q) {
     <div class="bs-qh"><span class="bs-n mono">Q${q.n}</span><b>${inline(q.title || "(no title)")}</b>${q.tags.map(t => `<span class="bs-tag">${esc(t)}</span>`).join("")}<span class="bs-st">${badge}</span></div>
     ${opts ? `<ul class="bs-opts">${opts}</ul>` : ""}
     ${line("Recommended", recText ? inline(recText) : "", "bs-rec")}
-    ${line("Flip", q.flip ? inline(q.flip) : "")}
+    ${line("🔀 Flip", q.flip && !flip ? inline(q.flip) : "")}
     ${line("Answer", ansText ? inline(ansText) : "", "bs-pick")}
     ${line("Prereq", q.prereq ? inline(q.prereq) : "")}
     ${q.extra.length || q.notes.length ? `<div class="bs-notes md">${md([...q.extra, ...q.notes].join("\n\n"))}</div>` : ""}

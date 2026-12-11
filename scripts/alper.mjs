@@ -136,7 +136,7 @@ Spec and breakdown
                                                    in the hub's .local/rounds.md (no hub yet: renders only)
                                                    ({categories: [{name, questions: [{key?, title, text, options?, recommend,
                                                    reason, tags?: What|Prototype|multi, onlyIf?: {q: key, answer: letter}, prereq?,
-                                                   flip?: {option: letter, when}}]}], held?: [{title, waitsOn: [key]}]});
+                                                   flip?: {option: letter, text}}]}], held?: [{title, waitsOn: [key]}]});
                                                    the keystone (most held questions wait on it) goes first; above
                                                    roundCap (alper.yaml, default 7), the rest returns in deferred
   answer [--spec S] <token>...                     record the reply to the last round of brainstorm.md, or of .local/rounds.md

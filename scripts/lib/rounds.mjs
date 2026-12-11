@@ -35,7 +35,7 @@ export function headingOf(title) {
 }
 
 // Check the questions of a round and number them. input:
-// { categories: [{ name, questions: [{ key?, title, text, options?, recommend, reason, tags?, onlyIf?: { q: <key>, answer: <letter> }, prereq?, flip?: { option: <letter>, when } }] }] }
+// { categories: [{ name, questions: [{ key?, title, text, options?, recommend, reason, tags?, onlyIf?: { q: <key>, answer: <letter> }, prereq?, flip?: { option: <letter>, text } }] }] }
 // Returns the questions in order, numbered from 1 across the categories.
 export function planRound(input) {
   if (!input || typeof input !== "object" || !Array.isArray(input.categories) || !input.categories.length)
@@ -87,14 +87,14 @@ export function planRound(input) {
         onlyIf = { n: ref.n, letter: l };
       }
       const prereq = q.prereq == null ? "none" : oneLine(String(q.prereq), `${at}: prereq`);
-      // flip: the condition under which another option would win over the recommendation.
+      // flip: the option that would win over the recommendation, and one sentence by the model that says the fact that would make it win.
       let flip = null;
       if (q.flip != null) {
         if (!opts.length) throw new RoundError(`${at}: flip: needs options; a flip names the option that would win`);
         const l = String(q.flip.option ?? "").trim().toUpperCase();
         if (!/^[A-Z]$/.test(l) || LETTERS.indexOf(l) >= opts.length) throw new RoundError(`${at}: flip.option: give one letter of an option`);
         if (recommend.includes(l)) throw new RoundError(`${at}: flip.option: give an option that is not the recommendation`);
-        flip = { option: l, when: oneLine(q.flip.when, `${at}: flip.when`) };
+        flip = { option: l, text: oneLine(q.flip.text, `${at}: flip.text`) };
       }
       const item = { n, key, category: cat, title, text, options: opts, tags: TAGS.filter(t => tags.includes(t)), recommend, reason, onlyIf, prereq, flip };
       if (key) keys.set(key, item);
@@ -185,7 +185,7 @@ export function renderRound(heading, qs, { held = [], deferred = [] } = {}) {
     if (q.options.length) {
       q.options.forEach((o, i) => out.push(`- **${LETTERS[i]}** - ${o}`));
       out.push("", `✅ **${q.recommend}** - ${q.reason}`, "");
-      if (q.flip) out.push(`🔀 **${q.flip.option}** - ${q.flip.when}`, "");
+      if (q.flip) out.push(`🔀 **${q.flip.option}** - ${q.flip.text}`, "");
     } else out.push(`✅ ${q.recommend} - ${q.reason}`, "");
   }
   out.push("---", "");
@@ -201,7 +201,7 @@ const recordLine = q => [
   `- Q${q.n} [${q.category}] ${titleTags(q)}`,
   ...(q.options.length ? [`Options: ${q.options.map((o, i) => `${LETTERS[i]} ${o}`).join("; ")}`] : []),
   `Recommended: ${q.recommend}`,
-  ...(q.flip ? [`Flip: ${q.flip.option} - ${q.flip.when}`] : []),
+  ...(q.flip ? [`Flip: ${q.flip.option} - ${q.flip.text}`] : []),
   `Answer: ${PENDING}`,
   `Prereq: ${q.prereq}`,
 ].join(" · ");

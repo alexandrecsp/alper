@@ -249,6 +249,16 @@ Took the recommendation for Q1.
   assert.ok(!roundsHtml("- Q1 <script>x</script> · Answer: A").html.includes("<script>"), "text is escaped");
 });
 
+test("dashboard: a flip sits under the option it names, in the new and the old record format", () => {
+  for (const flip of ["C - Better if Amex passes 10%.", "C when Amex passes 10%."]) {
+    const { html } = roundsHtml(`- Q1 [Scope] Cards · Options: A Visa; B Visa and Master; C All · Recommended: B · Flip: ${flip} · Answer: B`);
+    assert.match(html, /<span class="bs-l">C<\/span><span class="bs-ot">All<span class="bs-flip">🔀 [^<]*Amex passes 10%/, flip);
+    assert.doesNotMatch(html, /class="lb">🔀 Flip/, "no separate Flip line when the option exists");
+  }
+  const { html } = roundsHtml(`- Q1 [Scope] Cards · Options: A Visa; B Master · Recommended: B · Flip: Z - text · Answer: B`);
+  assert.match(html, /class="lb">🔀 Flip<\/span><span>Z - text/, "a flip that names no option keeps its own line");
+});
+
 // ------------------------------------------------------------------ git: commit facts
 
 test("git: commitFacts reads many commits in one batch, and caches only the found ones", async () => {
