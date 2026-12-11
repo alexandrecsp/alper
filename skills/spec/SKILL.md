@@ -61,9 +61,11 @@ The breakdown costs an architect run, and a spec change after it costs another. 
 - **B** - change a decision: name the change;
 - **C** - out of scope;
 - **D** - follow-up, after this spec;
-- **E** - accept it: the developer gives the reason.
+- **E** - accept it: reply `<n>=<your reason>`.
 
-Recommend the agent's disposition.
+Recommend the agent's disposition. Never recommend E, so that `ok` accepts no risk: only the developer accepts one.
+
+**Ask the reasons.** An E with no words (`2E`) has no reason. Ask it again in the next round, as a question with no options: "Why do you accept this risk?" Record the reply in words. Done when each E has a reason in the developer's words.
 
 **Write the Risks.** For A and B, change `spec.md` (and `brainstorm.md` for a decision), and run step 2's checks again. Write `## Risks`: one row for each risk, with the picked disposition (`story <n>`, `decision`, `out-of-scope`, `follow-up`, or `accepted: <the developer's reason>`). With no risk, write `None: <the agent's reason>`. Run `alper risks <spec>`, and fix each error it names. The challenge runs once for each spec: a Change below does not start it again.
 

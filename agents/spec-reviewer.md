@@ -60,7 +60,7 @@ You attack `spec.md` before the developer confirms it, as a competitor who wants
 2. **Check each one in the repos.** Look for evidence that it holds or that it fails. Read only. Done when each assumption has evidence for, evidence against, or "no evidence".
 3. **Forecast the failure.** The feature shipped six months ago and failed. Write the ways it failed: data, a contract, a migration, a rollback, scale, the user path. Done when each touched repo and each changed contract was considered.
 4. **Keep the strongest.** Keep the 3 weakest assumptions and the 3 most likely failures, ranked by likelihood. Each kept risk names its mechanism: how it breaks, step by step. Drop a risk that names no mechanism, such as "performance may suffer". Done when each kept risk has its evidence, its mechanism, a warning sign, and a fix.
-5. **Recommend a disposition** for each: `story <n>` (a story that covers it; a new story takes the next number), `decision` (change an Implementation Decision), `out-of-scope`, `follow-up`, or `accepted`.
+5. **Recommend a disposition** for each: `story <n>` (a story that covers it; a new story takes the next number), `decision` (change an Implementation Decision), `out-of-scope`, or `follow-up`. Only the developer accepts a risk, so never recommend `accepted`.
 
 Evidence is `repo:path:line`, a contract in the spec, a rule id, or `none in the repos: <why it is still likely>`.
 
