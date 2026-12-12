@@ -136,9 +136,12 @@ Spec and breakdown
                                                    in the hub's .local/rounds.md (no hub yet: renders only)
                                                    ({categories: [{name, questions: [{key?, title, text, options?, recommend,
                                                    reason, tags?: What|Prototype|multi, onlyIf?: {q: key, answer: letter}, prereq?,
-                                                   flip?: {option: letter, text}}]}], held?: [{title, waitsOn: [key]}]});
+                                                   flip?: {option: letter, text}, assume?: true}]}], held?: [{title, waitsOn: [key]}]});
                                                    the keystone (most held questions wait on it) goes first; above
-                                                   roundCap (alper.yaml, default 7), the rest returns in deferred
+                                                   roundCap (alper.yaml, default 7), the rest returns in deferred;
+                                                   in a brainstorm How round, an assume question with options, no What,
+                                                   multi, Prototype, or only-if link shows as one line under Assumed,
+                                                   after the cap, and takes its recommendation unless the reply names it
   answer [--spec S] <token>...                     record the reply to the last round of brainstorm.md, or of .local/rounds.md
                                                    with no --spec: ok, 2B, 2ACD, "2=<words>", 2? (ask again);
                                                    a question the reply does not name takes its recommendation

@@ -35,7 +35,9 @@ export function headingOf(title) {
 }
 
 // Check the questions of a round and number them. input:
-// { categories: [{ name, questions: [{ key?, title, text, options?, recommend, reason, tags?, onlyIf?: { q: <key>, answer: <letter> }, prereq?, flip?: { option: <letter>, text } }] }] }
+// { categories: [{ name, questions: [{ key?, title, text, options?, recommend, reason, tags?, onlyIf?: { q: <key>, answer: <letter> }, prereq?, flip?: { option: <letter>, text }, assume? }] }] }
+// assume: the model's judgment that a wrong answer is cheap to undo. The CLI keeps the fixed rules:
+// only a question with options and no What, multi, or Prototype tag, and no only-if link, can be assumed.
 // Returns the questions in order, numbered from 1 across the categories.
 export function planRound(input) {
   if (!input || typeof input !== "object" || !Array.isArray(input.categories) || !input.categories.length)
@@ -96,7 +98,15 @@ export function planRound(input) {
         if (recommend.includes(l)) throw new RoundError(`${at}: flip.option: give an option that is not the recommendation`);
         flip = { option: l, text: oneLine(q.flip.text, `${at}: flip.text`) };
       }
-      const item = { n, key, category: cat, title, text, options: opts, tags: TAGS.filter(t => tags.includes(t)), recommend, reason, onlyIf, prereq, flip };
+      if (q.assume != null && typeof q.assume !== "boolean") throw new RoundError(`${at}: assume: true or false`);
+      const assume = q.assume === true;
+      if (assume) {
+        if (!opts.length) throw new RoundError(`${at}: assume: needs options with a recommended letter; a fact or an answer in words is always asked`);
+        for (const t of ["What", "multi", "Prototype"]) if (tags.includes(t)) throw new RoundError(`${at}: assume: a question with the tag ${t} is always asked; remove assume`);
+        if (onlyIf) throw new RoundError(`${at}: assume: an only-if question is always asked; remove assume`);
+      }
+      if (onlyIf && qs[onlyIf.n - 1].assume) throw new RoundError(`${at}: onlyIf: Q${onlyIf.n} is assumed; a question that an only-if names is always asked, so remove its assume`);
+      const item = { n, key, category: cat, title, text, options: opts, tags: TAGS.filter(t => tags.includes(t)), recommend, reason, onlyIf, prereq, flip, assume };
       if (key) keys.set(key, item);
       qs.push(item);
     });
@@ -114,9 +124,14 @@ export const DEFAULT_CAP = 7;
 // count (the latest on a tie) move to `deferred`, as their input, for the next round; a kept
 // only-if question keeps the question it names.
 // Returns { qs, deferred, keystone, held }: qs numbered from 1, held with the numbers they wait on.
-export function fitRound(input, { cap = DEFAULT_CAP } = {}) {
+// Assumed questions (allowAssume: only a brainstorm How round) are not ranked and do not count
+// toward the cap: they follow the asked questions, numbered after them, in their input order.
+export function fitRound(input, { cap = DEFAULT_CAP, allowAssume = false } = {}) {
   if (!(Number.isInteger(cap) && cap > 0)) throw new RoundError(`roundCap must be a whole number above 0, got ${JSON.stringify(cap)}; fix it with alper config-set`);
-  const all = planRound(input);
+  const planned = planRound(input);
+  const assumedIn = planned.filter(q => q.assume);
+  if (assumedIn.length && !allowAssume) throw new RoundError(`Q${assumedIn[0].n} "${assumedIn[0].title}": assume: only a How round of a brainstorm assumes; remove assume and ask it in full`);
+  const all = planned.filter(q => !q.assume);
   const raw = input.categories.flatMap(c => c.questions.map(q => ({ category: c.name, ...q })));
   const byKey = new Map(all.filter(q => q.key).map(q => [q.key, q]));
   const held = input.held ?? [];
@@ -129,6 +144,8 @@ export function fitRound(input, { cap = DEFAULT_CAP } = {}) {
     if (!Array.isArray(waits) || !waits.length) throw new RoundError(`${at}: waitsOn: a list with the key of one question of this round or more`);
     const keys = [...new Set(waits.map(String))];
     for (const k of keys) {
+      const a = assumedIn.find(q => q.key === k);
+      if (a) throw new RoundError(`${at}: waitsOn: "${k}" is assumed; a question that a held question waits on is always asked, so remove its assume`);
       if (!byKey.has(k)) throw new RoundError(`${at}: waitsOn: no question of this round has the key "${k}"`);
       deps.set(k, (deps.get(k) || 0) + 1);
     }
@@ -139,7 +156,7 @@ export function fitRound(input, { cap = DEFAULT_CAP } = {}) {
 
   // Keep the questions by rank, each with the chain of questions its onlyIf names.
   const rank = [...all].sort((a, b) => (b === keystone) - (a === keystone) || count(b) - count(a) || a.n - b.n);
-  const chain = q => { const c = []; for (let x = q; x; x = x.onlyIf ? all[x.onlyIf.n - 1] : null) c.push(x); return c; };
+  const chain = q => { const c = []; for (let x = q; x; x = x.onlyIf ? planned[x.onlyIf.n - 1] : null) c.push(x); return c; };
   const keep = new Set();
   for (const q of rank) {
     const add = chain(q).filter(x => !keep.has(x));
@@ -153,11 +170,12 @@ export function fitRound(input, { cap = DEFAULT_CAP } = {}) {
     const pos = new Map(moved.map((q, i) => [q.n, i]));
     if (moved.every(q => !q.onlyIf || pos.get(q.onlyIf.n) < pos.get(q.n))) order = moved;
   }
+  order = [...order, ...assumedIn];
   const newN = new Map(order.map((q, i) => [q.n, i + 1]));
   const qs = order.map(q => ({
     ...q,
     n: newN.get(q.n),
-    tags: q === keystone ? [...q.tags, "keystone"] : q.tags,
+    tags: q === keystone ? [...q.tags, "keystone"] : q.assume ? [...q.tags, "assumed"] : q.tags,
     onlyIf: q.onlyIf ? { ...q.onlyIf, n: newN.get(q.onlyIf.n) } : null,
   }));
   const deferred = all.filter(q => !keep.has(q)).map(q => raw[q.n - 1]);
@@ -172,10 +190,12 @@ const titleTags = q => [q.title, ...q.tags.map(t => `(${t})`), ...(q.onlyIf ? [`
 
 // The round as the developer reads it, in the layout of ROUND-FORMAT.md.
 // held and deferred come from fitRound: one line on each, above the reply line.
+// Assumed questions come last, one line each, under "Assumed".
 export function renderRound(heading, qs, { held = [], deferred = [] } = {}) {
   const out = [`# ${heading}`, ""];
   let cat = null;
-  for (const q of qs) {
+  const assumed = qs.filter(q => q.assume);
+  for (const q of qs.filter(q => !q.assume)) {
     if (q.category !== cat) {
       if (cat !== null) out.push("---", "");
       cat = q.category;
@@ -188,9 +208,16 @@ export function renderRound(heading, qs, { held = [], deferred = [] } = {}) {
       if (q.flip) out.push(`🔀 **${q.flip.option}** - ${q.flip.text}`, "");
     } else out.push(`✅ ${q.recommend} - ${q.reason}`, "");
   }
+  if (assumed.length) {
+    if (cat !== null) out.push("---", "");
+    out.push("## ⏩ Assumed", "", "Each answer is cheap to change later. Alper takes it unless you name the question.", "");
+    for (const q of assumed) out.push(`- **Q${q.n}** ${q.title} - ✅ **${q.recommend}** - ${q.reason}`);
+    out.push("");
+  }
   out.push("---", "");
   const waited = [...new Set(held.flatMap(h => h.waitsOn.filter(w => /^Q\d+$/.test(w))))];
   if (held.length) out.push(`⏸ ${held.length} more ${held.length === 1 ? "question waits" : "questions wait"} on these answers${waited.length ? ` (${waited.join(", ")})` : ""}.`, "");
+  if (assumed.length) out.push(`To see an assumed question in full, reply with its number and \`?\`, as in \`${assumed[0].n}?\`.`, "");
   if (deferred.length) out.push(`⏭ ${deferred.length} ${deferred.length === 1 ? "question moves" : "questions move"} to the next round, to keep this round short.`, "");
   out.push(REPLY_LINE);
   return out.join("\n") + "\n";
@@ -242,9 +269,11 @@ const LOG_HEAD = `# Rounds\n\nThe question rounds that Alper asked outside a bra
 export function askRound(file, input, { title = null, log = false, cap = DEFAULT_CAP } = {}) {
   if (log && !title) throw new RoundError("a round outside a brainstorm needs --title");
   if (!log && !fs.existsSync(file)) throw new RoundError(`no brainstorm.md at ${file}`);
-  const fit = fitRound(input, { cap });
-  const { qs } = fit;
   const { data, body } = log && !fs.existsSync(file) ? { data: null, body: LOG_HEAD } : readDoc(file);
+  // Only a How round of a brainstorm (no --title) may assume: What decisions and spec rounds are always asked.
+  const allowAssume = !log && !title && String(data?.phase || "").toLowerCase() === "how";
+  const fit = fitRound(input, { cap, allowAssume });
+  const { qs } = fit;
   const lines = body.split("\n");
   const { end, rounds } = readRounds(lines);
   const last = rounds.at(-1);
@@ -277,7 +306,7 @@ export function askRound(file, input, { title = null, log = false, cap = DEFAULT
 // What ask prints about a fitted round: the questions, the keystone, the deferred questions, and the text.
 export function roundResult(heading, fit) {
   return {
-    questions: fit.qs.map(q => ({ n: q.n, key: q.key, title: q.title })),
+    questions: fit.qs.map(q => ({ n: q.n, key: q.key, title: q.title, ...(q.assume ? { assumed: true } : {}) })),
     keystone: fit.keystone ? `Q${fit.keystone}` : null,
     deferred: fit.deferred,
     text: renderRound(heading, fit.qs, fit),
@@ -340,7 +369,7 @@ export function answerRound(file, tokens) {
       const ref = cond ? answers.get(+cond[1]) : null;
       if (cond && ref === AGAIN) { answer = AGAIN; from = "again"; }
       else if (cond && !(ref && /^[A-Z]+$/.test(ref) && ref.includes(cond[2].toUpperCase()))) { answer = `skipped (only if Q${cond[1]} = ${cond[2].toUpperCase()})`; from = "skipped"; }
-      else { answer = q.recommended; from = "recommended"; }
+      else { answer = q.recommended; from = q.tags.includes("assumed") ? "assumed" : "recommended"; }
       if (!answer) throw new RoundError(`Q${q.n} has no recommendation in brainstorm.md; name its answer`);
     }
     answers.set(q.n, answer);
@@ -352,6 +381,7 @@ export function answerRound(file, tokens) {
   const list = from => result.filter(r => r.from === from).map(r => `Q${r.n}`);
   const note = [
     list("recommended").length ? `Took the recommendation for ${list("recommended").join(", ")}.` : "",
+    list("assumed").length ? `Assumed ${list("assumed").join(", ")}.` : "",
     list("skipped").length ? `Skipped ${list("skipped").join(", ")}: its condition failed.` : "",
     list("again").length ? `Will ask ${list("again").join(", ")} again.` : "",
   ].filter(Boolean).join(" ");

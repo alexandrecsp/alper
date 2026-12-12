@@ -265,3 +265,64 @@ test("ask refuses a held question that waits on no question of the round", () =>
   }
   assert.equal(record(fx, id), before);
 });
+
+// A How round: the questions the developer reads in full, then the cheap-to-undo ones as one line each.
+const howSpec = fx => {
+  const id = spec(fx);
+  const file = path.join(fx.hub, ".local", "specs", id, "brainstorm.md");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("phase: what", "phase: how"));
+  return id;
+};
+const ASSUME = {
+  categories: [
+    { name: "Layers", questions: [q("tokens", { assume: true }), q("a", { key: "a" }), q("fonts", { assume: true, flip: { option: "B", text: "Better if the app goes offline." } })] },
+    { name: "Data", questions: [q("b"), q("c"), q("d"), q("e"), q("f"), q("g"), q("h")] },
+  ],
+};
+
+test("a How round shows assumed questions as one line each, after the cap, and the reply takes them unless it names one", () => {
+  const fx = makeProduct();
+  const id = howSpec(fx);
+  const r = ok(alperIn(fx.hub, ASSUME, "ask", "--spec", id));
+  assert.deepEqual(r.questions.map(x => x.title), ["a", "b", "c", "d", "e", "f", "g", "tokens", "fonts"]);
+  assert.deepEqual(r.questions.filter(x => x.assumed).map(x => x.n), [8, 9]);
+  assert.deepEqual(r.deferred.map(x => x.title), ["h"], "the cap counts only the asked questions");
+  assert.doesNotMatch(r.text, /### ❓ Q8/);
+  assert.match(r.text, /^## ⏩ Assumed\n\n.*\n\n- \*\*Q8\*\* tokens - ✅ \*\*A\*\* - yes - it is simple\.\n- \*\*Q9\*\* fonts - ✅ \*\*A\*\* - /m);
+  assert.doesNotMatch(r.text, /🔀/, "an assumed question shows no flip");
+  assert.match(r.text, /reply with its number and `\?`, as in `8\?`/);
+  const md = record(fx, id);
+  assert.match(md, /^- Q8 \[Layers\] tokens \(assumed\) · Options: A Yes; B No · Recommended: A · Answer: pending/m);
+  assert.match(md, /^- Q9 \[Layers\] fonts \(assumed\) · .* · Flip: B - Better if the app goes offline\. · /m);
+  const a = ok(alper(fx.hub, "answer", "--spec", id, "9B"));
+  assert.match(a.note, /Took the recommendation for Q1, Q2, Q3, Q4, Q5, Q6, Q7\. Assumed Q8\./);
+  assert.match(record(fx, id), /^- Q8 \[Layers\] tokens \(assumed\) · .* · Answer: A · /m);
+  assert.match(record(fx, id), /^- Q9 \[Layers\] fonts \(assumed\) · .* · Answer: B · /m);
+});
+
+test("ask refuses assume outside a How round, and on a question that is always asked", () => {
+  const fx = makeProduct();
+  const id = spec(fx);
+  const one = extra => ({ categories: [{ name: "S", questions: [q("k", { key: "k" }), q("x", extra)] }] });
+  const what = alperIn(fx.hub, one({ assume: true }), "ask", "--spec", id);
+  assert.equal(what.code, 1);
+  assert.match(what.json.errors[0], /only a How round of a brainstorm assumes/);
+  assert.match(alperIn(fx.hub, one({ assume: true }), "ask", "--title", "Spec · Risks").json.errors[0], /only a How round/);
+
+  const how = howSpec(fx);
+  const before = record(fx, how);
+  for (const [input, msg] of [
+    [one({ assume: true, options: undefined, recommend: "a word answer" }), /assume: needs options/],
+    [one({ assume: true, tags: ["What"] }), /tag What is always asked/],
+    [one({ assume: true, tags: ["multi"], recommend: "AB" }), /tag multi is always asked/],
+    [one({ assume: true, onlyIf: { q: "k", answer: "A" } }), /only-if question is always asked/],
+    [one({ assume: "yes" }), /assume: true or false/],
+    [{ categories: [{ name: "S", questions: [q("k", { key: "k", assume: true }), q("x", { onlyIf: { q: "k", answer: "A" } })] }] }, /Q1 is assumed/],
+    [{ categories: [{ name: "S", questions: [q("k", { key: "k", assume: true }), q("x")] }], held: [{ title: "Later", waitsOn: ["k"] }] }, /"k" is assumed/],
+  ]) {
+    const r = alperIn(fx.hub, input, "ask", "--spec", how);
+    assert.equal(r.code, 1, JSON.stringify(input));
+    assert.match(r.json.errors[0], msg);
+  }
+  assert.equal(record(fx, how), before, "a refused round writes nothing");
+});

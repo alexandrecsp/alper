@@ -22,6 +22,7 @@ Never write a question number yourself. `alper ask` numbers the questions and re
    - `onlyIf` names an earlier question of the round by its `key`. The CLI writes `(only if Q<n> = <letter>)`.
    - `prereq` is optional. It names a question of an earlier round, such as `What · Round 1 · Q2`.
    - `flip` is optional, for a question with options: `{ "option": "A", "text": "<one sentence>" }`. Give it on each "How" question where a real trade-off decided the recommendation. The `text` is one sentence in the language of the round that reads well after `🔀 **A** - `. It names a fact that can change later and would make A win, such as a load, a count, or a consumer. It is not an advantage of A, and not "the developer prefers it". Example: "Better if Amex passes 10% of payments." In Portuguese: "Melhor se o Amex passar de 10% dos pagamentos."
+   - `assume` is optional, only in a "How" round of a brainstorm: `true` when a wrong answer is cheap to undo later. See **Assumed questions**.
    - `held` is optional, next to `categories`: the open questions that wait for answers of this round, as `[{ "title": "<question>", "waitsOn": ["<key>", ...] }]`. Give a `key` to each question that a held question waits on.
    - The CLI orders and cuts the round. The **keystone**, the question that the most held questions wait on, goes first with the tag `(keystone)`. A round holds at most `roundCap` questions (`alper.yaml`, default 7). The CLI returns the rest in `deferred`, as you sent them: put them in the next round.
 2. Pick where the round goes:
@@ -38,6 +39,19 @@ Never write a question number yourself. `alper ask` numbers the questions and re
 When `ask` or `answer` refuses the input, fix what its `errors` names and run it again. It wrote nothing.
 
 A round in `brainstorm.md` with an open question blocks the next `ask`. In `.local/rounds.md`, the next `ask` marks those questions `dropped` and names them in `dropped`.
+
+## Assumed questions
+
+The developer reads each question in full only when it needs them. Most technical "How" picks take the recommendation, so a round shows them as one line each.
+
+1. **Your judgment.** Give `assume: true` when a wrong answer is cheap to undo: a later ticket can change it with no data migration, no change to a contract that another repo uses, and no lost work. Give it only when you are sure of the recommendation.
+2. **The CLI's rules.** `alper ask` refuses `assume` in a "What" round, in a round with `--title`, and on a question that the developer must always read:
+   - a question with no options (a fact, or an answer in words);
+   - a question with the tag `What`, `multi`, or `Prototype`;
+   - an only-if question, or a question that an only-if names;
+   - a question that a `held` question waits on.
+3. **The round.** The assumed questions come after the asked questions, with the next numbers, under `## ⏩ Assumed`, one line each. They do not count toward `roundCap`. `alper ask` marks them `assumed: true` in `questions`, and the record tags them `(assumed)`.
+4. **The reply.** An assumed question that the reply does not name takes its recommendation, and the `note` names it. `8B` picks another option. `8?` asks it again: put it in full in the next round, with no `assume`.
 
 ## The layout
 
