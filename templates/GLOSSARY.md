@@ -1,6 +1,6 @@
 # Product glossary
 
-The product's own words. Brainstorm keeps this file current. Prototypes, specs, tickets, and code use these words.
+The product's own words: one row for each concept of the ontology in `knowledge/`. The CLI writes this file (`alper knowledge glossary`), so a change goes through a concept: `/alper:discover` infers it from the code, and `/alper:brainstorm` proposes it. Prototypes, specs, tickets, and code use these words.
 
-| Term | Meaning | Words to avoid | In the repos | Not to be confused with |
-|---|---|---|---|---|
+| Term | Meaning | Words to avoid | In the repos | Context | Status |
+|---|---|---|---|---|---|

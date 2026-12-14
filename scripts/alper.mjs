@@ -15,7 +15,7 @@ import * as O from "./lib/ops.mjs";
 import * as G from "./lib/gitops.mjs";
 import { readState, statusText } from "./lib/state.mjs";
 import * as D from "../server/control.mjs";
-import { knowledgeState, checkKnowledge, setElement, knowledgeImpact, parseDiff, elementsOf, KnowledgeError } from "./lib/knowledge.mjs";
+import { knowledgeState, checkKnowledge, setElement, proposeConcept, glossaryMarkdown, readKnowledge, knowledgeImpact, parseDiff, elementsOf, KnowledgeError } from "./lib/knowledge.mjs";
 import { head as gitHead, git as runGit, isRepo } from "./lib/git.mjs";
 import { inventory, hotspots, DEFAULT_BUDGET, DEFAULT_DAYS, DEFAULT_TOP } from "./lib/inventory.mjs";
 import * as HT from "./lib/html.mjs";
@@ -72,6 +72,18 @@ const fields = list => Object.fromEntries(list.map(kv => {
 const readStdin = () => { try { return fs.readFileSync(0, "utf8"); } catch { return ""; } };
 // The input of a command that takes stdin: --input FILE reads a file instead.
 const readInput = opt => (typeof opt.input === "string" ? fs.readFileSync(opt.input, "utf8") : readStdin());
+
+// GLOSSARY.md from the ontology. Not written while a context file has an error: the glossary
+// would drop that file's terms with no sign.
+function writeGlossary(hub, dir) {
+  const k = readKnowledge(dir);
+  const file = H.hubPaths(hub).glossary;
+  if (k.errors.length) return { written: false, file, reason: `knowledge has ${k.errors.length} error(s); run knowledge check, fix them, then knowledge glossary` };
+  const md = glossaryMarkdown(k.contexts);
+  const old = fs.existsSync(file) ? fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n") : null;
+  if (old !== md) fs.writeFileSync(file, md);
+  return { written: true, file, terms: k.contexts.reduce((n, c) => n + c.concepts.filter(x => x.status !== "wrong").length, 0), changed: old !== md };
+}
 
 function hubOf(opt) {
   return opt.hub ? path.resolve(opt.hub) : H.findHub();
@@ -203,6 +215,9 @@ Knowledge (knowledge/<context>.yaml, the ontology)
                                                    the repos cut into areas, one catalog explorer each (no LLM)
   knowledge check [context]                        each file's fields and every evidence line against the local repos (exit 1 on an error)
   knowledge set <context>/<element> [--status inferred|confirmed|wrong|proposed] [--suspect on|off] [--note TEXT]
+  knowledge propose <context>/<concept> [--context-name N]   a term a brainstorm settled, as a proposed concept:
+                                                   a YAML map on stdin (name, definition, synonyms, avoid, notes)
+  knowledge glossary                               write GLOSSARY.md from the concepts (set and propose also write it)
                                                    an element is a concept or a rule, or <concept>.<part>; --suspect is for rules
   knowledge impact [target...] [--repo NAME --diff BASE...HEAD]
                                                    the rules, relations, concepts, ports, and contexts that a change touches; a target is
@@ -875,9 +890,21 @@ const C = {
       const suspect = opt.suspect === undefined ? null : opt.suspect === "off" || opt.suspect === "false" ? false : true;
       const note = typeof opt.note === "string" ? opt.note : null;
       if (!status && suspect === null && !note) throw new Usage("knowledge set needs --status, --suspect on|off, or --note");
-      try { out(setElement(dir, element, { status, suspect, note })); }
+      try { out({ ...setElement(dir, element, { status, suspect, note }), glossary: writeGlossary(hub, dir) }); }
       catch (e) { if (e instanceof KnowledgeError) { out({ error: e.message }); return 1; } throw e; }
       return 0;
+    }
+    if (sub === "propose") {
+      const element = need(pos[1], "concept id (<context>/<concept>)");
+      const name = typeof opt["context-name"] === "string" ? opt["context-name"] : null;
+      try { out({ ...proposeConcept(dir, element, readInput(opt), { contextName: name }), glossary: writeGlossary(hub, dir) }); }
+      catch (e) { if (e instanceof KnowledgeError) { out({ error: e.message }); return 1; } throw e; }
+      return 0;
+    }
+    if (sub === "glossary") {
+      const g = writeGlossary(hub, dir);
+      out(g);
+      return g.written ? 0 : 1;
     }
     if (sub === "impact") {
       const local = H.readLocalRepos(hub);
@@ -896,7 +923,7 @@ const C = {
       out(knowledgeImpact(dir, { targets, changes, head: n => { try { return repoDirs[n] ? gitHead(repoDirs[n]) : null; } catch { return null; } } }));
       return 0;
     }
-    throw new Usage(`unknown knowledge command "${sub}"; use summary, inventory, check, set, or impact`);
+    throw new Usage(`unknown knowledge command "${sub}"; use summary, inventory, check, set, propose, glossary, or impact`);
   },
 
   "hub-scan": ({ opt }) => {

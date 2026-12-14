@@ -6,7 +6,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseContext, parseEvidence, parseFit, readKnowledge, buildGraph, summarize, elementsOf, checkKnowledge, setElement, unitName, readCatalog, knowledgeState, KnowledgeError } from "../scripts/lib/knowledge.mjs";
+import { parseContext, parseEvidence, parseFit, readKnowledge, buildGraph, summarize, elementsOf, checkKnowledge, setElement, proposeConcept, glossaryMarkdown, unitName, readCatalog, knowledgeState, KnowledgeError } from "../scripts/lib/knowledge.mjs";
+import { alper, alperIn } from "./fixture.mjs";
 import { readState } from "../scripts/lib/state.mjs";
 import { buildPage, extractState } from "../scripts/lib/dashboard.mjs";
 
@@ -401,4 +402,73 @@ test("dev: a finding for the developer is counted apart from the expert's notes"
   assert.deepEqual(c.rules[1].dev, ["o servidor lê o CEP do corpo | outro endereço"]);
   const s = summarize([c]);
   assert.deepEqual([s.dev, s.suspects, s.examples], [1, 1, 2]);
+});
+
+test("propose: a term becomes a proposed concept; a new context gets its file; a code concept is refused", () => {
+  const hub = hubWith({ "frete.yaml": FRETE });
+  const dir = path.join(hub, "knowledge"), file = path.join(dir, "frete.yaml");
+  const before = fs.readFileSync(file, "utf8");
+  const r = proposeConcept(dir, "frete/lista", "name: Lista de desejos\ndefinition: \"Itens: para depois.\"\nsynonyms: [wishlist]\navoid:\n  - favoritos\n");
+  assert.deepEqual([r.element, r.status, r.replaced, r.created], ["frete/lista", "proposed", false, false]);
+  const after = fs.readFileSync(file, "utf8");
+  assert.ok(after.startsWith(before.slice(0, before.indexOf("rules:"))), "the lines before stay as they are");
+  const c = parseContext(after, "frete");
+  assert.deepEqual(c.problems, parseContext(before, "frete").problems);
+  const k = c.concepts.find(x => x.id === "frete/lista");
+  assert.deepEqual([k.name, k.definition, k.synonyms, k.avoid, k.status, k.lives], ["Lista de desejos", "Itens: para depois.", ["wishlist"], ["favoritos"], "proposed", []]);
+  assert.equal(c.rules.length, parseContext(before, "frete").rules.length);
+
+  // A proposed concept is replaced: the brainstorm settled a new meaning.
+  const again = proposeConcept(dir, "frete/lista", "name: Lista de desejos\ndefinition: Itens salvos.\n");
+  assert.equal(again.replaced, true);
+  const c2 = parseContext(fs.readFileSync(file, "utf8"), "frete");
+  assert.deepEqual(c2.concepts.filter(x => x.id === "frete/lista").map(x => [x.definition, x.synonyms]), [["Itens salvos.", []]]);
+
+  // A greenfield context: its file, with no repos line, and a clean check.
+  const g = proposeConcept(dir, "assinaturas/plano", "name: Plano\ndefinition: O que o cliente paga todo mês.\n", { contextName: "Assinaturas" });
+  assert.equal(g.created, true);
+  const gc = parseContext(fs.readFileSync(path.join(dir, "assinaturas.yaml"), "utf8"), "assinaturas");
+  assert.deepEqual([gc.name, gc.problems, gc.concepts.map(x => x.id)], ["Assinaturas", [], ["assinaturas/plano"]]);
+  assert.deepEqual(checkKnowledge(dir, { repoDirs: {}, only: "assinaturas" }).errors, []);
+
+  for (const [id, src, re] of [
+    ["frete/carrinho", "name: Carrinho\ndefinition: x\n", /already a concept \(confirmed\)/],
+    ["frete/novo", "name: Novo\n", /no definition/],
+    ["frete/novo", "name: Novo\ndefinition: x\nstatus: confirmed\n", /unknown field "status"/],
+    ["Frete/novo", "name: N\ndefinition: x\n", /not <context>\/<concept>/],
+  ]) assert.throws(() => proposeConcept(dir, id, src), e => e instanceof KnowledgeError && re.test(e.message), id + " " + src);
+  fs.rmSync(hub, { recursive: true, force: true });
+});
+
+test("glossary: one row for each concept that is not wrong, by name, with its status; the template is an empty one", () => {
+  const c = parseContext(FRETE.replace("name: Item\n", "name: Item | linha\n"), "frete");
+  c.concepts.push({ ...c.concepts[0], id: "frete/velho", name: "Antigo", status: "wrong" });
+  const md = glossaryMarkdown([c]);
+  const rows = md.split("\n").filter(l => l.startsWith("| ") && !l.startsWith("| Term"));
+  assert.deepEqual(rows, [
+    "| Carrinho | Os itens ainda não pagos. | pedido | cart | Frete | confirmed |",
+    "| Item \\| linha | Um produto no carrinho. |  |  | Frete | inferred |",
+  ]);
+  assert.equal(glossaryMarkdown([]), fs.readFileSync(path.join(ROOT, "templates", "GLOSSARY.md"), "utf8").replace(/\r\n/g, "\n"));
+});
+
+test("cli: knowledge propose and set write the glossary; knowledge glossary refuses while a file has an error", () => {
+  const hub = hubWith({ "frete.yaml": FRETE });
+  const gl = path.join(hub, "GLOSSARY.md");
+  const p = alperIn(hub, "name: Lista\ndefinition: Itens salvos.\n", "knowledge", "propose", "frete/lista");
+  assert.equal(p.code, 0, p.out);
+  assert.deepEqual([p.json.status, p.json.glossary.written, p.json.glossary.terms], ["proposed", true, 3]);
+  assert.match(fs.readFileSync(gl, "utf8"), /\| Lista \| Itens salvos\. \|  \|  \| Frete \| proposed \|/);
+  const no = alperIn(hub, "name: Carrinho\ndefinition: x\n", "knowledge", "propose", "frete/carrinho");
+  assert.equal(no.code, 1);
+  const s = alper(hub, "knowledge", "set", "frete/item", "--status", "wrong");
+  assert.equal(s.code, 0, s.out);
+  assert.deepEqual([s.json.glossary.terms, s.json.glossary.changed], [2, true]);
+  assert.doesNotMatch(fs.readFileSync(gl, "utf8"), /\| Item \|/);
+  assert.equal(alper(hub, "knowledge", "glossary").json.changed, false);
+  fs.writeFileSync(path.join(hub, "knowledge", "broken.yaml"), "a: [\n");
+  const b = alper(hub, "knowledge", "glossary");
+  assert.equal(b.code, 1);
+  assert.match(b.json.reason, /1 error/);
+  fs.rmSync(hub, { recursive: true, force: true });
 });

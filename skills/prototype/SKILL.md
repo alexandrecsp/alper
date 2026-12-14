@@ -61,7 +61,7 @@ Done when the developer names the winner, or picks **Settle**.
 ## 4. Capture the verdict
 
 1. Write the verdict in one line in `verdict.md`, and set `final`.
-2. Write each decision into a user story, the glossary, or an ADR. List each place in `verdict.md`. A decision that is only in the prototype never reaches `builder`.
+2. Write each decision into a user story, the glossary (a term is a proposed concept, by the **As terms settle** section of `skills/brainstorm/DOMAIN-LENS.md`), or an ADR. List each place in `verdict.md`. A decision that is only in the prototype never reaches `builder`.
 3. Do the branch file's capture steps.
 4. From brainstorm: give the verdict back to the round as one line. From `/alper:prototype` on a spec with an approved breakdown: if a decision changed, tell the developer to run `/alper:spec` again and approve the new breakdown.
 

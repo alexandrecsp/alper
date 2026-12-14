@@ -67,7 +67,7 @@ Done when the loop is red on the developer's symptom across runs, the symptom is
 
 ## 3. Hypothesize
 
-Read what the hub records about each repo on the path, when a hub exists: `GLOSSARY.md`, the ADRs in `docs/adr/`, and the `knowledge/*.feature` rules of the flow, when one exists (`alper knowledge`). A rule marked `suspect` that matches the symptom becomes a hypothesis.
+Read what the hub records about each repo on the path, when a hub exists: `GLOSSARY.md`, the ADRs in `docs/adr/`, and the rules of the knowledge that cover the path, when the hub has knowledge: run `alper knowledge impact` with each file or code unit on the path, and read each rule it returns in its `knowledge/<context>.yaml`. A rule marked `suspect` that matches the symptom becomes a hypothesis.
 
 Write 3 to 5 hypotheses before you test one. One hypothesis alone anchors you on the first idea that looks right. Each hypothesis names the repo where its cause is, and is a **prediction** that a test can prove false: "If X is the cause, then changing Y turns the loop green (or changing Z makes it worse)." Make a hypothesis sharper, or drop it, when you cannot state its prediction.
 

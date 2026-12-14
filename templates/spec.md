@@ -47,8 +47,9 @@ flowchart TD
 
 ### Rules
 
-<!-- Only when the hub has knowledge (knowledge/*.feature) that the spec touches.
-     Changes: <feature>/<rule> -> the new behavior. Keeps: <feature>/<rule> (each confirmed rule in the touched code). -->
+<!-- Only when the hub has knowledge (knowledge/<context>.yaml) that the spec touches.
+     Changes: <context>/<rule> -> the new behavior. Keeps: <context>/<rule> (each confirmed rule or relation in the touched code).
+     A relation's id is <context>/<concept>.<relation>. -->
 
 ### Pattern picks
 

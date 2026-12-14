@@ -74,7 +74,7 @@ One `modeler` agent discovers one context. They run in parallel. You own `knowle
 
    Check: each context of the batch is `done`, or you told the developer why it stopped.
 6. **Merge the leads and the concepts.** For each line under a return's LEADS, find the context in `knowledge/contexts.yaml` whose entry points or units hold that code. Add the line to that context's `leads`. Take the leads that you passed in each brief out of that context's `leads` list. When no context holds a lead, keep it for step 8. A lead for a context of this batch waits for that context's next discovery: say so in step 8. When two contexts of the batch both wrote one concept, keep it in the context that holds its schema, and change the other into a relation to `<context>/<concept>`, by CONTEXT.md's [Concepts](CONTEXT.md#concepts).
-7. **Check the files.** Run `alper knowledge check`. Check: `errors` is empty. When a context has an error, fix it yourself by CONTEXT.md, or start its agent again with the error.
+7. **Check the files.** Run `alper knowledge check`. Check: `errors` is empty. When a context has an error, fix it yourself by CONTEXT.md, or start its agent again with the error. Then run `alper knowledge glossary`. Check: `written` is true.
 8. **Show it.** Run `alper dashboard up`. For each context, tell the developer, in this order:
    - the number of concepts, relations, transitions, rules, and examples;
    - each suspect, in one line, with its rule id;
@@ -83,7 +83,7 @@ One `modeler` agent discovers one context. They run in parallel. You own `knowle
    - each lead that you added to another context, and each lead that no context holds;
    - each relation under RELATIONS OUT and each port under PORTS: the context that would hold its peer, when the catalog names one.
 
-   Then give the dashboard `url` from `alper dashboard up`, with `#k` at the end, to open the Knowledge view. Offer [Review](#review) for these contexts. Offer to commit the files: `alper hub-commit --subject "<state sentence>" knowledge/<id>.yaml ... knowledge/contexts.yaml`. Commit only when the developer says yes.
+   Then give the dashboard `url` from `alper dashboard up`, with `#k` at the end, to open the Knowledge view. Offer [Review](#review) for these contexts. Offer to commit the files: `alper hub-commit --subject "<state sentence>" knowledge/<id>.yaml ... knowledge/contexts.yaml GLOSSARY.md`. Commit only when the developer says yes.
 
 ## Review
 
@@ -108,7 +108,7 @@ The expert decides; you record the decision. The expert can answer through the d
    | C | none |
    | D | `alper knowledge set <element id> --note "<text>"` |
 
-   Check: each output shows the new status. A B or a D with no words goes back into the next round.
+   `knowledge set` also writes the glossary. Check: each output shows the new status. A B or a D with no words goes back into the next round.
 4. **Close.** Run the next round until no element is left, or the expert stops. After a `wrong`, tell the developer in one line that `/alper:brainstorm` can turn the correction into a spec.
 
 ## Propose

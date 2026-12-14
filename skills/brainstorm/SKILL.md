@@ -19,7 +19,7 @@ In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mj
 
 Read the hub's `GLOSSARY.md` and each repo profile (`alper config`). Decide greenfield (no product code yet) or brownfield, and record it. The cross-repo ADRs wait for "How".
 
-Run `alper knowledge`. When it lists features or flows, the hub has **knowledge**: rules that the product follows today, and ports where its flows meet. Read the knowledge by [Knowledge](#knowledge) in each round.
+Run `alper knowledge`. When it lists contexts, the hub has **knowledge**: the product's ontology. Its concepts, their relations and states, the rules that the product follows today, and the ports where its contexts meet. Read the knowledge by [Knowledge](#knowledge) in each round.
 
 Done when `brainstorm.md` exists and its `greenfield` field holds `true` or `false`.
 
@@ -60,7 +60,7 @@ When the developer confirms it, run `alper what-confirm <id>`. It checks that th
 1. Read the cross-repo ADRs in the hub's `docs/adr/`. Then start `architect` with `task: how` (model from `alper model architect`). Brief: `cli`, `hub`, `spec`, `brainstorm`, `profiles`, and `repos`.
 2. Ask its decisions as rounds, with the parked questions in the first one: each module's and each contract's pattern pick (or `none`, the default) with its reason, the cross-repo contracts, the test seams, and the base branch rules. Its options, recommendations, and flips become the round's options, recommendations, and `flip` fields. Give `assume: true` to each question whose wrong answer is cheap to undo (ROUND-FORMAT.md, **Assumed questions**).
 3. **Design it twice.** Before you ask a question about a module's interface or a cross-repo contract, and the developer has not named its shape, run `${CLAUDE_PLUGIN_ROOT}/skills/patterns/DESIGN-TWICE.md`. Its designs become that question's options.
-4. **Each changed contract** gets a question: do its consumers change too, or does the contract stay compatible (an additive change)? Name the consumers in the question. When the hub has knowledge, run `alper knowledge impact "<kind> <name>"` for the contract's port: its `in` and `out` lists name the flows on each side.
+4. **Each changed contract** gets a question: do its consumers change too, or does the contract stay compatible (an additive change)? Name the consumers in the question. When the hub has knowledge, run `alper knowledge impact "<kind> <name>"` for the contract's port: its `in` and `out` lists name the contexts on each side.
 5. A pick that changes a brownfield repo's architecture needs an ADR in that repo. No ADR, no change.
 6. Record the answers under How decisions, Contracts, and Test seams.
 
@@ -71,15 +71,15 @@ Done when each module has a row in How decisions, each cross-repo flow has a con
 The knowledge says what the product does today. Use it as facts, never as decisions.
 
 1. **Find what the change touches.** Run `alper knowledge impact <target> ...` with each file, code unit (`repo:path [Unit]`), or port (`<kind> <name>`) that the answers or the facts name. Follow its `next` line.
-2. **Read each rule it returns** in its `knowledge/<feature>.feature`. Put each rule under Facts in `brainstorm.md`, with its id, its status, and one line on what it says.
+2. **Read each rule, relation, and concept it returns** in its `knowledge/<context>.yaml`. Put each one under Facts in `brainstorm.md`, with its id, its status, and one line on what it says. For a rule, add one of its examples: the case and its outcome.
 3. **Turn the rules into questions.** Each of these goes into the next "What" round:
-   - a `confirmed` rule that the change would change: the expert decided it. Ask the developer to keep it or change it, and name the rule id;
-   - a `wrong` or `@suspect` rule in the touched code: ask whether this spec fixes it;
-   - a port with flows on its other side: ask whether those flows change too;
-   - a feature in `stale`: say that its rules may no longer hold.
+   - a `confirmed` rule or relation that the change would change: the expert decided it. Ask the developer to keep it or change it, and name its id;
+   - a `wrong` rule, or a rule with `suspect: true`, in the touched code: ask whether this spec fixes it;
+   - a port with contexts on its other side: ask whether those contexts change too;
+   - a context in `stale`: say that its elements may no longer hold.
 4. **Say what it does not cover.** When `uncovered` is not empty, write under Facts that no knowledge covers those parts.
 
-Check: each rule that `impact` returned is under Facts, and each confirmed rule that the change would change has a question.
+Check: each rule, relation, and concept that `impact` returned is under Facts, and each confirmed rule or relation that the change would change has a question.
 
 ## 5. Write the decisions down
 
@@ -93,4 +93,4 @@ Done when each ADR that the developer accepted is a file in `docs/adr/` or a blo
 
 ## Done
 
-Done when "What" is confirmed, every "How" question has an answer, Open questions in `brainstorm.md` is empty, and the glossary and ADRs are written. Offer to commit the hub's versioned changes (glossary, ADRs) with `alper hub-commit --subject "<subject>" --body "<bullets>" [--key <key>]` (the `commit` skill). The spec's key comes later, in `/alper:spec`: when the hub has a `keyPattern`, ask for the key of this commit, and check it with `alper key-check <value>`. Tell the developer the next step: `/alper:spec <id>`.
+Done when "What" is confirmed, every "How" question has an answer, Open questions in `brainstorm.md` is empty, and the glossary and ADRs are written. Offer to commit the hub's versioned changes (the proposed concepts in `knowledge/`, the glossary, ADRs) with `alper hub-commit --subject "<subject>" --body "<bullets>" [--key <key>]` (the `commit` skill). The spec's key comes later, in `/alper:spec`: when the hub has a `keyPattern`, ask for the key of this commit, and check it with `alper key-check <value>`. Tell the developer the next step: `/alper:spec <id>`.

@@ -562,7 +562,9 @@ export function checkKnowledge(dir, { repoDirs, head = () => null, only = null }
       const now = head(repoDirs[repo]);
       if (sha && now && !now.startsWith(sha) && !sha.startsWith(now)) warnings.push(`${c.id}: ${repo} moved from ${sha} to ${now.slice(0, sha.length)} since the file was inferred`);
     }
-    if (!c.meta.repos.length) errors.push(`${c.id}: no repos line with the commit of each repo`);
+    // A context of proposed concepts only (a brainstorm's terms, before the code) read no repo.
+    const inferred = elementsOf(c).some(e => e.kind !== "state" && e.status !== "proposed");
+    if (!c.meta.repos.length && inferred) errors.push(`${c.id}: no repos line with the commit of each repo`);
     for (const p of c.ports) if (p.evidence) checkEvidence(`${c.id} port ${p.dir || "?"} ${p.key || p.name}`, p.evidence);
     for (const e of elementsOf(c)) {
       for (const ev of evidenceOf(e)) checkEvidence(e.id, ev);
@@ -691,6 +693,103 @@ export function setElement(dir, id, { status = null, suspect = null, note = null
   if (!want) throw new KnowledgeError(`${id}: the change did not read back as written; the file is unchanged`);
   fs.writeFileSync(file, out);
   return { element: id, kind: after.kind, status: after.status, ...(after.kind === "rule" ? { suspect: after.suspect } : {}), notes: after.notes.length, file };
+}
+
+// ------------------------------------------------------------------ glossary
+
+// GLOSSARY.md is generated from the ontology: one row for each concept that is not wrong, sorted
+// by its name. The status column tells the reader which terms the expert confirmed.
+const cell = s => String(s).replace(/\s*\r?\n\s*/g, " ").replace(/\|/g, "\\|").trim();
+export function glossaryMarkdown(contexts) {
+  const terms = contexts.flatMap(c => c.concepts.filter(k => k.status !== "wrong").map(k => ({ ...k, ctx: c.name })))
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const rows = terms.map(k => `| ${[k.name, k.definition, k.avoid.join(", "), k.synonyms.join(", "), k.ctx, k.status].map(cell).join(" | ")} |`);
+  return [
+    "# Product glossary",
+    "",
+    "The product's own words: one row for each concept of the ontology in `knowledge/`. The CLI writes this file (`alper knowledge glossary`), so a change goes through a concept: `/alper:discover` infers it from the code, and `/alper:brainstorm` proposes it. Prototypes, specs, tickets, and code use these words.",
+    "",
+    "| Term | Meaning | Words to avoid | In the repos | Context | Status |",
+    "|---|---|---|---|---|---|",
+    ...rows,
+    "",
+  ].join("\n");
+}
+
+// ------------------------------------------------------------------ propose
+
+const PROPOSE_FIELDS = ["name", "definition", "synonyms", "avoid", "notes"];
+
+// Record a term that a brainstorm settled as a proposed concept of a context: src is a YAML map
+// of the fields in PROPOSE_FIELDS. A new context gets its file. A concept that is already
+// proposed is replaced; one that the code holds (any other status) is refused, because the
+// term then exists, and the brainstorm uses it.
+export function proposeConcept(dir, id, src, { contextName = null } = {}) {
+  const m = String(id).match(/^([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9-]*)$/);
+  if (!m) throw new KnowledgeError(`"${id}" is not <context>/<concept>`);
+  const [, cid, key] = m;
+  let doc;
+  try { doc = parseYaml(String(src).replace(/^﻿/, "")); }
+  catch (e) { throw new KnowledgeError(`the concept on stdin: ${e.message}`); }
+  if (!isMap(doc)) throw new KnowledgeError(`the concept on stdin is not a map of fields: ${PROPOSE_FIELDS.join(", ")}`);
+  for (const k of Object.keys(doc)) if (!PROPOSE_FIELDS.includes(k)) throw new KnowledgeError(`unknown field "${k}"; a proposed concept has ${PROPOSE_FIELDS.join(", ")}`);
+  if (!text(doc.name)) throw new KnowledgeError("no name: the term as the product writes it");
+  if (!text(doc.definition)) throw new KnowledgeError("no definition: the term's meaning in one sentence");
+  const listOf = k => {
+    const v = doc[k];
+    if (v === undefined || v === null) return [];
+    const a = Array.isArray(v) ? v : [v];
+    if (a.some(x => isMap(x) || Array.isArray(x))) throw new KnowledgeError(`each ${k} line is text`);
+    return a.map(x => String(x).replace(/\s*\r?\n\s*/g, " ").trim()).filter(Boolean);
+  };
+  const one = v => String(v).replace(/\s*\r?\n\s*/g, " ").trim();
+
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${cid}${CONTEXT_EXT}`);
+  const created = !fs.existsSync(file);
+  const src0 = created ? `context: ${cid}\nname: ${scalarToYaml(one(contextName || cid))}\n` : fs.readFileSync(file, "utf8");
+  const before = parseContext(src0, cid);
+  const old = before.concepts.find(c => c.id === id);
+  if (old && old.status !== "proposed") throw new KnowledgeError(`${id} is already a concept (${old.status}); use its name, or add a note with knowledge set`);
+
+  const eol = src0.includes("\r\n") ? "\r\n" : "\n";
+  const L = src0.split(/\r?\n/);
+  if (L.length && L[L.length - 1] === "") L.pop();
+  const f = findField(L, 0, L.length, 0, "concepts");
+  let ind = 2;
+  if (f && !f.inline) for (let i = f.at + 1; i < f.end; i++) if (!blankLine(L[i])) { ind = indentOf(L[i]); break; }
+  const pad = " ".repeat(ind + 2);
+  const block = [`${" ".repeat(ind)}- id: ${key}`, `${pad}name: ${scalarToYaml(one(doc.name))}`];
+  for (const k of ["synonyms", "avoid"]) {
+    const v = listOf(k);
+    if (v.length) block.push(`${pad}${k}:`, ...v.map(x => `${pad}  - ${scalarToYaml(x)}`));
+  }
+  block.push(`${pad}definition: ${scalarToYaml(one(doc.definition))}`, `${pad}status: proposed`);
+  const notes = listOf("notes");
+  if (notes.length) block.push(`${pad}notes:`, ...notes.map(x => `${pad}  - ${scalarToYaml(x)}`));
+
+  if (old) {
+    const item = f && !f.inline && findItem(L, f, key);
+    if (!item) throw new KnowledgeError(`${id}: its lines are not in a form the CLI can change; write each concept as "- id: ..." in a block list`);
+    L.splice(item.start, item.end - item.start, ...block);
+  } else if (f && f.inline) {
+    if (f.inline !== "[]") throw new KnowledgeError(`${cid}${CONTEXT_EXT}: concepts is not a block list`);
+    L.splice(f.at, 1, "concepts:", ...block);
+  } else if (f) {
+    L.splice(f.end, 0, ...block);
+  } else {
+    const rules = findField(L, 0, L.length, 0, "rules");
+    if (rules) L.splice(rules.at, 0, "concepts:", ...block, "");
+    else L.push(...(L.length && !blankLine(L[L.length - 1]) ? [""] : []), "concepts:", ...block);
+  }
+  const out = L.join(eol) + eol;
+  const after = parseContext(out, cid);
+  const got = after.concepts.find(c => c.id === id);
+  const mine = after.problems.filter(p => p.startsWith(id + ":") || p.startsWith(`${id}.`) || p.includes(`concept ${key}:`));
+  if (!got || got.status !== "proposed" || mine.length || after.problems.length > before.problems.length)
+    throw new KnowledgeError(`${id}: the concept did not read back as written (${[...mine, ...after.problems].slice(0, 3).join("; ") || "missing"}); the file is unchanged`);
+  fs.writeFileSync(file, out);
+  return { element: id, status: "proposed", replaced: !!old, created, file };
 }
 
 // ------------------------------------------------------------------ impact

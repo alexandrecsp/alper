@@ -1,6 +1,6 @@
 # Domain lens
 
-The brainstorm runs this lens in every round, in "What" and in "How". It keeps the product's words exact: each domain word the developer uses is checked against the hub's `GLOSSARY.md`, and each term goes into the glossary when it settles.
+The brainstorm runs this lens in every round, in "What" and in "How". It keeps the product's words exact: each domain word the developer uses is checked against the hub's `GLOSSARY.md`, and each term goes into the glossary when it settles, as a concept of the ontology. The CLI writes `GLOSSARY.md` from the concepts.
 
 ## Each round
 
@@ -20,8 +20,9 @@ Done, each round, when each domain word in the latest answers is checked, and ea
 
 ## As terms settle
 
-- **Write the term.** When the developer accepts a term, add or update its row in `GLOSSARY.md`: the term, its meaning in one sentence, the words to avoid, each repo's own word for it, and the terms it is not to be confused with.
+- **Record the term.** When the developer accepts a term, run `alper knowledge propose <context>/<concept id>` with a YAML map on stdin: `name` (the term), `definition` (its meaning in one sentence), `synonyms` (each repo's own word for it), `avoid` (the words not to use), and `notes` (the terms it is not to be confused with, one line each). The concept id is the term in lowercase, with `-` for spaces. Use a context that `alper knowledge` lists. When none fits, ask the developer to name a new one, and pass `--context-name <name>`. The CLI records the term as a `proposed` concept and writes its glossary row. Check: the command exits 0.
+- **A term that the code holds.** When the CLI refuses because the concept exists, use that concept's name. A meaning that differs from its definition is a question for the developer: the code does one thing, and the developer wants another.
 - **A repo word on a contract.** When a repo's own word differs from the term, and the word crosses a cross-repo contract, ask in "How": does the provider rename it, or does the consumer translate it (the Anti-Corruption Layer in the `patterns` catalog)?
 - **Offer an ADR.** A decision that is hard to reverse, that would surprise a new reader, and that was a real trade-off becomes a question: "Record this as an ADR?" Recommend yes or no. Write each accepted ADR by step 5 of the brainstorm skill.
 
-Done when each term the brainstorm settled has its row in `GLOSSARY.md`, and each decision that passes the ADR test was offered.
+Done when each term the brainstorm settled is a concept with its row in `GLOSSARY.md`, and each decision that passes the ADR test was offered.
