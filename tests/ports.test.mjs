@@ -32,6 +32,7 @@ ports:
 concepts:
   - id: order
     name: Order
+    kind: entity
     definition: What the customer buys.
     lives:
       - api:src/orders.rb:1 [Orders]
@@ -73,6 +74,7 @@ ports:
 concepts:
   - id: invoice
     name: Invoice
+    kind: entity
     definition: The bill for one order.
     lives:
       - worker:src/consumer.rb:4 [InvoiceConsumer#handle]

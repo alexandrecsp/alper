@@ -27,6 +27,7 @@ ports:
 concepts:
   - id: carrinho
     name: Carrinho
+    kind: entity
     synonyms: [cart, cesta]
     avoid: [pedido]
     definition: Os itens que o cliente escolheu e ainda não pagou.
@@ -87,6 +88,7 @@ concepts:
 
   - id: item
     name: Item do carrinho
+    kind: entity
     synonyms: [line item]
     definition: Um produto no carrinho, com quantidade e peso.
     status: inferred
@@ -104,6 +106,7 @@ concepts:
 
   - id: frete
     name: Frete
+    kind: value
     synonyms: [shipping]
     definition: O valor e o prazo da entrega, calculados para o carrinho e o CEP.
     status: confirmed

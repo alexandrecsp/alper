@@ -1,4 +1,4 @@
-// A product's inventory for /alper:discover's catalog: facts that hold in any stack, cut into
+// A product's inventory for /alper:knowledge's catalog: facts that hold in any stack, cut into
 // areas that one explorer each can read. No LLM, no stack-specific pattern: the files git
 // tracks, their lines, which look like tests, doubt comments, and recent commits. Entry points
 // are not here on purpose: finding them needs each stack's idioms, so the explorers find them.

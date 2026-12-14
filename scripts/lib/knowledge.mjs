@@ -19,6 +19,7 @@
 //   concepts:
 //     - id: carrinho                        a-z, 0-9, -
 //       name: Carrinho
+//       kind: entity                        entity | value | event | role (on the parsed object: type)
 //       synonyms: [cart]                    each repo's own word for it
 //       avoid: [pedido]                     the words not to use for it
 //       definition: Os itens que o cliente ainda não pagou.
@@ -76,6 +77,10 @@ import { parseYaml, scalarToYaml } from "./yaml.mjs";
 
 export const STATUSES = ["inferred", "confirmed", "wrong", "proposed"];
 export const CONFIDENCE = ["high", "medium", "low"];
+// What a concept is: a thing with an identity that lasts (entity), a measure or a description
+// with no identity of its own (value), a thing that happens at a moment (event), or a part that
+// a person or a system plays (role). The ontologist decides; the CLI checks the word.
+export const CONCEPT_KINDS = ["entity", "value", "event", "role"];
 export const RISKS = ["high", "medium", "low"];
 export const FIT_KINDS = ["breaks", "fits", "new", "ambiguous"];
 export const CONTEXT_EXT = ".yaml";
@@ -164,7 +169,7 @@ export function parsePort(s) {
 // otherwise drop a value with no sign.
 const FIELDS = {
   context: ["context", "name", "language", "repos", "inferred", "description", "ports", "concepts", "rules"],
-  concept: ["id", "name", "synonyms", "avoid", "definition", "status", "confidence", "lives", "attributes", "relations", "states", "transitions", "notes", "dev"],
+  concept: ["id", "name", "kind", "synonyms", "avoid", "definition", "status", "confidence", "lives", "attributes", "relations", "states", "transitions", "notes", "dev"],
   attribute: ["id", "name", "meaning", "status", "confidence", "evidence", "notes", "dev"],
   relation: ["id", "name", "to", "cardinality", "status", "confidence", "evidence", "notes", "dev"],
   state: ["id", "name", "notes"],
@@ -227,11 +232,13 @@ export function parseContext(src, id = "context") {
     const cid = `${id}/${text(c.id)}`;
     const el = element(c, "concept", `${id}: concept ${text(c.id) || "#" + (i + 1)}`, cid);
     Object.assign(el, {
-      name: text(c.name) || text(c.id), definition: text(c.definition),
+      name: text(c.name) || text(c.id), type: text(c.kind), definition: text(c.definition),
       synonyms: lines(c.synonyms, cid, "synonyms"), avoid: lines(c.avoid, cid, "avoid"),
       lives: evidence(c.lives, cid, "lives"), attributes: [], relations: [], states: [], transitions: [],
     });
     if (!el.definition) P.push(`${cid}: no definition`);
+    // The YAML field is "kind"; on the element, "kind" is already "concept", so it reads as "type".
+    if (!CONCEPT_KINDS.includes(el.type)) P.push(`${cid}: kind "${el.type}" is not one of ${CONCEPT_KINDS.join(", ")}`);
     needEvidence(el, el.lives, "lives: where it lives in the code");
     for (const [field, kind] of Object.entries(SUBS)) {
       for (const [j, s] of list(c[field], cid, field).entries()) {
@@ -334,7 +341,7 @@ export function readKnowledge(dir) {
 
 // ------------------------------------------------------------------ catalog
 
-// knowledge/contexts.yaml: the product's contexts, as /alper:discover's catalog mode cut them.
+// knowledge/contexts.yaml: the product's contexts, as /alper:knowledge's catalog mode cut them.
 // A context's id is the name of its file once it is discovered: knowledge/<id>.yaml.
 //
 //   contexts:
@@ -416,7 +423,7 @@ export function buildGraph(contexts, catalog = []) {
     add({ id: `x:${c.id}`, kind: "context", label: c.name, ref: c.id });
     portLinks(`x:${c.id}`, c.ports);
     for (const k of c.concepts) {
-      add({ id: `k:${k.id}`, kind: "concept", label: k.name, ref: k.id, status: k.status });
+      add({ id: `k:${k.id}`, kind: "concept", label: k.name, ref: k.id, status: k.status, type: k.type });
       links.push({ source: `x:${c.id}`, target: `k:${k.id}`, kind: "holds" });
       uses(`k:${k.id}`, [...k.lives, ...k.attributes.flatMap(a => a.evidence), ...k.transitions.flatMap(t => t.evidence)]);
     }
@@ -486,12 +493,13 @@ export function danglingRelations(contexts) {
 
 export function summarize(contexts, catalog = []) {
   const status = () => Object.fromEntries(STATUSES.map(s => [s, 0]));
-  const s = { contexts: contexts.length, concepts: 0, attributes: 0, relations: 0, states: 0, transitions: 0, rules: 0, examples: 0, suspects: 0, dev: 0, rulesBy: status(), relationsBy: status() };
+  const s = { contexts: contexts.length, concepts: 0, attributes: 0, relations: 0, states: 0, transitions: 0, rules: 0, examples: 0, suspects: 0, dev: 0, rulesBy: status(), relationsBy: status(), conceptsBy: Object.fromEntries(CONCEPT_KINDS.map(k => [k, 0])) };
   for (const c of contexts) for (const e of elementsOf(c)) {
     s[e.kind + "s"]++;
     s.dev += e.dev.length;
     if (e.kind === "rule") { s.rulesBy[e.status]++; s.examples += e.examples.length; if (e.suspect) s.suspects++; }
     if (e.kind === "relation") s.relationsBy[e.status]++;
+    if (e.kind === "concept" && e.type in s.conceptsBy) s.conceptsBy[e.type]++;
   }
   const ids = new Set(contexts.map(c => c.id));
   const idx = portIndex(contexts, catalog);
@@ -703,14 +711,14 @@ const cell = s => String(s).replace(/\s*\r?\n\s*/g, " ").replace(/\|/g, "\\|").t
 export function glossaryMarkdown(contexts) {
   const terms = contexts.flatMap(c => c.concepts.filter(k => k.status !== "wrong").map(k => ({ ...k, ctx: c.name })))
     .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const rows = terms.map(k => `| ${[k.name, k.definition, k.avoid.join(", "), k.synonyms.join(", "), k.ctx, k.status].map(cell).join(" | ")} |`);
+  const rows = terms.map(k => `| ${[k.name, k.type, k.definition, k.avoid.join(", "), k.synonyms.join(", "), k.ctx, k.status].map(cell).join(" | ")} |`);
   return [
     "# Product glossary",
     "",
-    "The product's own words: one row for each concept of the ontology in `knowledge/`. The CLI writes this file (`alper knowledge glossary`), so a change goes through a concept: `/alper:discover` infers it from the code, and `/alper:brainstorm` proposes it. Prototypes, specs, tickets, and code use these words.",
+    "The product's own words: one row for each concept of the ontology in `knowledge/`. The CLI writes this file (`alper knowledge glossary`), so a change goes through a concept: `/alper:knowledge` infers it from the code, and `/alper:brainstorm` proposes it. Prototypes, specs, tickets, and code use these words.",
     "",
-    "| Term | Meaning | Words to avoid | In the repos | Context | Status |",
-    "|---|---|---|---|---|---|",
+    "| Term | Kind | Meaning | Words to avoid | In the repos | Context | Status |",
+    "|---|---|---|---|---|---|---|",
     ...rows,
     "",
   ].join("\n");
@@ -718,7 +726,7 @@ export function glossaryMarkdown(contexts) {
 
 // ------------------------------------------------------------------ propose
 
-const PROPOSE_FIELDS = ["name", "definition", "synonyms", "avoid", "notes"];
+const PROPOSE_FIELDS = ["name", "kind", "definition", "synonyms", "avoid", "notes"];
 
 // Record a term that a brainstorm settled as a proposed concept of a context: src is a YAML map
 // of the fields in PROPOSE_FIELDS. A new context gets its file. A concept that is already
@@ -735,6 +743,7 @@ export function proposeConcept(dir, id, src, { contextName = null } = {}) {
   for (const k of Object.keys(doc)) if (!PROPOSE_FIELDS.includes(k)) throw new KnowledgeError(`unknown field "${k}"; a proposed concept has ${PROPOSE_FIELDS.join(", ")}`);
   if (!text(doc.name)) throw new KnowledgeError("no name: the term as the product writes it");
   if (!text(doc.definition)) throw new KnowledgeError("no definition: the term's meaning in one sentence");
+  if (!CONCEPT_KINDS.includes(text(doc.kind))) throw new KnowledgeError(`kind "${text(doc.kind)}" is not one of ${CONCEPT_KINDS.join(", ")}`);
   const listOf = k => {
     const v = doc[k];
     if (v === undefined || v === null) return [];
@@ -759,7 +768,7 @@ export function proposeConcept(dir, id, src, { contextName = null } = {}) {
   let ind = 2;
   if (f && !f.inline) for (let i = f.at + 1; i < f.end; i++) if (!blankLine(L[i])) { ind = indentOf(L[i]); break; }
   const pad = " ".repeat(ind + 2);
-  const block = [`${" ".repeat(ind)}- id: ${key}`, `${pad}name: ${scalarToYaml(one(doc.name))}`];
+  const block = [`${" ".repeat(ind)}- id: ${key}`, `${pad}name: ${scalarToYaml(one(doc.name))}`, `${pad}kind: ${text(doc.kind)}`];
   for (const k of ["synonyms", "avoid"]) {
     const v = listOf(k);
     if (v.length) block.push(`${pad}${k}:`, ...v.map(x => `${pad}  - ${scalarToYaml(x)}`));
@@ -920,7 +929,7 @@ export function knowledgeImpact(dir, { targets = [], changes = [], head = () => 
   const coverage = { contexts: s.contexts, concepts: s.concepts, relations: s.relations, rules: s.rules, catalog: s.catalog, discovered: s.discovered, ports: s.ports };
   const uncovered = where.filter(w => !hitWhere.has(w)).map(w => w.ref);
   const next = !s.contexts && !s.catalog
-    ? "The hub has no knowledge. Go on without it, and say so; /alper:discover builds it."
+    ? "The hub has no knowledge. Go on without it, and say so; /alper:knowledge builds it."
     : "Read each element in `rules`, `relations`, and `concepts` in its knowledge/<context>.yaml before you use it. A `confirmed` rule or relation is the expert's decision: a change to it is a question for the developer. "
       + "A `wrong` or `suspect` rule is a known problem that the change can fix or keep. `match: file` means only the file is shared: read the change to decide whether the element's code unit changed. "
       + "A port's `in` and `out` lists are the contexts on each side: they are the consumers of a contract change. A `stale` context's elements may no longer hold. "

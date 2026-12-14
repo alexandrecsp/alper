@@ -256,7 +256,7 @@ export function readState(hub, { git = true } = {}) {
     })),
     handoffs: pendingHandoffs(hub, null),
     specs,
-    // The behavior that /alper:discover inferred from the code: the dashboard's Knowledge view.
+    // The behavior that /alper:knowledge inferred from the code: the dashboard's Knowledge view.
     // Each feature asks for its repo's head: one git call for each repo, not for each feature.
     knowledge: knowledgeState(hp.knowledge, { head: name => (name in heads ? heads[name] : (heads[name] = canGit(name) ? gitHead(repoDir(name)) : null)) }),
   };

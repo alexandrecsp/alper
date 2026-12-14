@@ -1,16 +1,16 @@
 ---
-name: discover
-description: Alper discover. Lists a product's domain contexts ranked by risk, or infers the ontology of contexts from the code and the schema files (concepts, relations, states, rules with examples, and ports) in the hub's knowledge/ folder, and flags code that looks like a rule bug. Use when the developer runs /alper:discover, asks which contexts or domains the product has or where to start, asks to map the domain, its concepts, or its business rules, to find rule bugs, to confirm or reject an inferred rule or relation, or to check whether a new rule fits.
+name: knowledge
+description: Alper knowledge. Lists a product's domain contexts ranked by risk, or infers the ontology of contexts from the code and the schema files (concepts, relations, states, rules with examples, and ports) in the hub's knowledge/ folder, and flags code that looks like a rule bug. Use when the developer runs /alper:knowledge, asks which contexts or domains the product has or where to start, asks to map the domain, its concepts, or its business rules, to find rule bugs, to confirm or reject an inferred rule or relation, or to check whether a new rule fits.
 argument-hint: "[what you want, in words: a context, several contexts, a rule to confirm, a rule to propose]"
 ---
 
-# Discover
+# Knowledge
 
 In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" <cmd>`. Run `alper paths` once from the hub folder, and keep its hub path. After that, put `--hub <hub>` after the command and its arguments in each call.
 
 The hub's `knowledge/` folder is the record, versioned and shared with the team: `contexts.yaml` is the catalog of the product's domain contexts, and `<id>.yaml` holds the ontology of one discovered context. A context's id is its file's name. Read both formats in `${CLAUDE_PLUGIN_ROOT}/scripts/lib/knowledge.mjs` (at the top, and above `readCatalog`) before you write or change a file.
 
-Read the opening of `${CLAUDE_PLUGIN_ROOT}/skills/discover/CONTEXT.md` (what an element is, and who the expert is) before the first mode. Its Concepts, Rules, Suspects, and Findings for the developer sections hold the element format.
+Read the opening of `${CLAUDE_PLUGIN_ROOT}/skills/knowledge/CONTEXT.md` (what an element is, and who the expert is) before the first mode. Its Concepts, Rules, Suspects, and Findings for the developer sections hold the element format.
 
 ## Intent
 
@@ -18,7 +18,7 @@ The developer gives the intent in words, or gives nothing. There is no fixed syn
 
 1. **Read the hub state.** Run `alper knowledge`, and read `knowledge/contexts.yaml` when it exists. Note: whether a catalog exists, the contexts not discovered by risk, the stale contexts, and the contexts with suspect rules, or with `inferred` rules and relations.
 2. **Read the argument.** Map it to one of the modes below, with its targets (contexts, elements). Check: when the argument names the mode and every target, skip step 3.
-3. **Ask the round.** Write `# Discover · Intent` by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`. Ask only what the argument left open. Recommend from the hub state:
+3. **Ask the round.** Write `# Knowledge · Intent` by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`. Ask only what the argument left open. Recommend from the hub state:
    - no catalog: recommend [Catalog](#catalog);
    - contexts not discovered: recommend [Discover contexts](#discover-contexts), with the 2 or 3 contexts of highest risk;
    - stale contexts: recommend [Discover contexts](#discover-contexts) on them, as a re-discovery;
@@ -52,16 +52,16 @@ The catalog answers "which domain contexts does the product have, and where do w
    Rank by the signals you saw, not by the context's name. Check: each context has a `why`.
 6. **Write the catalog.** Write `knowledge/contexts.yaml`. In a re-catalog, keep each id that exists: the id names the context's file. Run `alper knowledge check`. Check: `errors` is empty.
 7. **Show it.** Run `alper dashboard up`. Show the contexts by risk, in a table: id, name, candidate concepts, risk, why. Tell the developer that the cut is a judgment, and ask them to correct it.
-8. **Ask the next step.** Write `# Discover · Next` by ROUND-FORMAT.md, with one question: the contexts to discover, as in [Intent](#intent) step 3. Recommend the 2 or 3 contexts of highest risk. Tell the developer that a rule or relation that nobody reviews stays `inferred`, so pick only the contexts that the expert will review. Offer to commit the catalog: `alper hub-commit --subject "<state sentence>" knowledge/contexts.yaml`.
+8. **Ask the next step.** Write `# Knowledge · Next` by ROUND-FORMAT.md, with one question: the contexts to discover, as in [Intent](#intent) step 3. Recommend the 2 or 3 contexts of highest risk. Tell the developer that a rule or relation that nobody reviews stays `inferred`, so pick only the contexts that the expert will review. Offer to commit the catalog: `alper hub-commit --subject "<state sentence>" knowledge/contexts.yaml`.
 
 ## Discover contexts
 
-One `modeler` agent discovers one context. They run in parallel. You own `knowledge/contexts.yaml`, the check of all files, and the report.
+One `ontologist` agent discovers one context. They run in parallel. You own `knowledge/contexts.yaml`, the check of all files, and the report.
 
 1. **Name each context.** A context from `knowledge/contexts.yaml` keeps its id, its entry points, its candidate concepts, and its `leads`. For a context in words, agree an id with the developer (`a-z`, `0-9`, `-`, the context in a few words). When `contexts.yaml` exists, add the context to it now, before the agents start.
-2. **Agree the batch.** Each context costs one `modeler` on its model (`alper model modeler`, or its default, opus). With more than 3 contexts, tell the developer the count, and ask in one line whether to run them all at once.
+2. **Agree the batch.** Each context costs one `ontologist` on its model (`alper model ontologist`, or its default, opus). With more than 3 contexts, tell the developer the count, and ask in one line whether to run them all at once.
 3. **Read the hub.** Read `GLOSSARY.md` for the language, and run `alper config` for the repos and their local paths.
-4. **Start the agents.** Start one `modeler` for each context, all in one message, so they run in parallel. Pass the model from `alper model modeler` when the script prints one. The brief for each:
+4. **Start the agents.** Start one `ontologist` for each context, all in one message, so they run in parallel. Pass the model from `alper model ontologist` when the script prints one. The brief for each:
    - `cli`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs"`;
    - `plugin`: the value of `${CLAUDE_PLUGIN_ROOT}`; `hub`: the hub path;
    - `id`, `context`, `entries`, `concepts`, `leads`: from step 1, or none;
@@ -90,7 +90,7 @@ One `modeler` agent discovers one context. They run in parallel. You own `knowle
 The expert decides; you record the decision. The expert can answer through the developer. The expert reviews rules and relations. A concept, an attribute, a state, or a transition gets a question only when the expert asks for it.
 
 1. **Pick the elements.** Take the contexts from the intent, or the contexts with suspect rules, or with `inferred` rules and relations. Read each one.
-2. **Ask the round.** Write `# Discover · Review <context>` by ROUND-FORMAT.md. One question for each element: suspect rules first, then the rules and relations with a note that asks the expert, then the other `inferred` rules, then the `inferred` relations. `alper ask` keeps at most `roundCap` questions in each round: ask the ones in its `deferred` in the next round. In each question about a rule, write its statement, one example, and its `suspects` or note line. In each question about a relation, write it as a sentence in the expert's words ("Um carrinho tem 1 ou mais itens"), with its cardinality. Options:
+2. **Ask the round.** Write `# Knowledge · Review <context>` by ROUND-FORMAT.md. One question for each element: suspect rules first, then the rules and relations with a note that asks the expert, then the other `inferred` rules, then the `inferred` relations. `alper ask` keeps at most `roundCap` questions in each round: ask the ones in its `deferred` in the next round. In each question about a rule, write its statement, one example, and its `suspects` or note line. In each question about a relation, write it as a sentence in the expert's words ("Um carrinho tem 1 ou mais itens"), with its cardinality. Options:
    - **A** - confirm: the code does what the product must do;
    - **B** - wrong: write why in the reply;
    - **C** - no decision now;

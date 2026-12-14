@@ -216,7 +216,7 @@ Knowledge (knowledge/<context>.yaml, the ontology)
   knowledge check [context]                        each file's fields and every evidence line against the local repos (exit 1 on an error)
   knowledge set <context>/<element> [--status inferred|confirmed|wrong|proposed] [--suspect on|off] [--note TEXT]
   knowledge propose <context>/<concept> [--context-name N]   a term a brainstorm settled, as a proposed concept:
-                                                   a YAML map on stdin (name, definition, synonyms, avoid, notes)
+                                                   a YAML map on stdin (name, kind, definition, synonyms, avoid, notes)
   knowledge glossary                               write GLOSSARY.md from the concepts (set and propose also write it)
                                                    an element is a concept or a rule, or <concept>.<part>; --suspect is for rules
   knowledge impact [target...] [--repo NAME --diff BASE...HEAD]

@@ -126,6 +126,6 @@ With no fix, do items 1 and 4 only.
    - the root cause, and the repo where it is;
    - the fix, and the commit SHA in each repo;
    - the regression test, or the missing seam;
-   - when a `knowledge/` rule was wrong or missed the trap, the rule and what to change. Offer `/alper:discover` to review it.
+   - when a `knowledge/` rule was wrong or missed the trap, the rule and what to change. Offer `/alper:knowledge` to review it.
 
 Done when the tag grep finds nothing in each instrumented repo, each changed repo's checks pass and the repo holds its commit, and the developer has the report.

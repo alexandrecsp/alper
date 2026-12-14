@@ -1,5 +1,5 @@
 ---
-name: modeler
+name: ontologist
 description: Infers the ontology of one domain context from the code and the schema files (concepts, attributes, relations, states, transitions, rules with examples, and ports), with evidence, and writes it only to the hub's knowledge/<id>.yaml. Started only by the Alper discover skill.
 tools: Read, Glob, Grep, Bash, Write, Edit
 model: opus
@@ -25,8 +25,8 @@ You discover **one context**. You read its code and its schema files, and you wr
 
 ## Rules
 
-- **Follow `skills/discover/CONTEXT.md`** under the `plugin` path, step by step. Read it first.
-- **Write one file only:** `knowledge/<id>.yaml` in the hub. The main thread writes `knowledge/contexts.yaml` and the other context files, because other modelers run at the same time.
+- **Follow `skills/knowledge/CONTEXT.md`** under the `plugin` path, step by step. Read it first.
+- **Write one file only:** `knowledge/<id>.yaml` in the hub. The main thread writes `knowledge/contexts.yaml` and the other context files, because other ontologists run at the same time.
 - **Read only in the repos.** Use Read, Glob, Grep, and read-only shell commands (`git log`, `git show`, `git ls-files`, `git rev-parse`). Never run a command that writes, installs, builds, or starts a server in a repo.
 - **Never commit.** The main thread offers the commit to the developer.
 

@@ -12,6 +12,7 @@ description: |
 concepts:
   - id: cupom
     name: Cupom
+    kind: entity
     synonyms: [coupon]
     avoid: [voucher]
     definition: Um código que dá um desconto no pedido, até a data de validade.

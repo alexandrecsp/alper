@@ -18,6 +18,7 @@ ports:
 concepts:
   - id: pedido
     name: Pedido
+    kind: entity
     synonyms: [order]
     definition: O carrinho depois que o cliente escolhe pagar; tem um pagamento e um status.
     status: inferred
@@ -79,6 +80,7 @@ concepts:
 
   - id: pagamento
     name: Pagamento
+    kind: entity
     synonyms: [payment, charge]
     definition: Uma cobrança no cartão ou no Pix para um pedido.
     status: inferred

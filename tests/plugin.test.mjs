@@ -14,9 +14,9 @@ import { dashboardVersion } from "../scripts/lib/dashboard.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
 
-const COMMANDS = ["setup", "brainstorm", "prototype", "spec", "build", "status", "dashboard", "hub-sanitization", "handoff", "discover", "pull-request", "improve-codebase"];
+const COMMANDS = ["setup", "brainstorm", "prototype", "spec", "build", "status", "dashboard", "hub-sanitization", "handoff", "knowledge", "pull-request", "improve-codebase"];
 const INTERNAL = ["commit", "tdd", "patterns", "review", "judge-rules", "writing-for-agents", "html"];
-const AGENTS = ["explorer", "architect", "builder", "tester", "spec-reviewer", "standards-reviewer", "judge", "designer", "modeler"];
+const AGENTS = ["explorer", "architect", "builder", "tester", "spec-reviewer", "standards-reviewer", "judge", "designer", "ontologist"];
 
 test("manifests parse", () => {
   const p = JSON.parse(read(".claude-plugin/plugin.json"));
