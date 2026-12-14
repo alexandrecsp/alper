@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The dashboard's own version, apart from the plugin's. Bump it when this page changes. -->
-<meta name="alper-dashboard-version" content="1.20.2">
+<meta name="alper-dashboard-version" content="1.20.3">
 <title>Alper · __ALPER_TITLE__</title>
 <!-- Built by the Alper dashboard server on each request. Read-only. -->
 <script src="mermaid.min.js"></script>
@@ -1965,6 +1965,9 @@ const KN = (() => {
     if (data) { lastJson = JSON.stringify(data); D = JSON.parse(lastJson); }
     const old = new Map(N.map(n => [n.id, n]));
     FEATS = new Map(); RULES = new Map(); CODES = new Map();
+    // The state now carries the ontology (contexts, catalog); this view still draws features.
+    // Until the view reads contexts, it shows no knowledge instead of breaking the page.
+    D.features = D.features || [];
     D.flows = D.flows || [];
     FLOWS = new Map(D.flows.map(w => [w.id, w]));
     // Each port with the flows on each side. A discovered flow's feature file wins over its catalog entry.

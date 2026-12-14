@@ -1,0 +1,150 @@
+# One domain context of the product's ontology: fake data, the same product as checkout.yaml.
+# The format is documented at the top of scripts/lib/knowledge.mjs.
+
+context: pagamento
+name: Pagamento e aprovação do pedido
+language: pt
+repos: [api@3f2a91c, web@8b04d11, payments@c71e0aa]
+inferred: 2026-12-04
+description: |
+  O cliente paga com cartão ou Pix. O pedido só vai para a separação depois da aprovação.
+
+ports:
+  - out http POST /charges | api:src/checkout/totals.ts:80 [checkoutTotals]
+  - in http POST /charges | payments:src/card/authorize.ts:63 [authorize]
+  - out http POST /score @antifraude | payments:src/antifraud/client.ts:12 [antifraudClient]
+  - out event pedido.aprovado | payments:src/card/authorize.ts:63 [authorize]
+
+concepts:
+  - id: pedido
+    name: Pedido
+    synonyms: [order]
+    definition: O carrinho depois que o cliente escolhe pagar; tem um pagamento e um status.
+    status: inferred
+    confidence: high
+    lives:
+      - api:db/migrate/20240115_create_orders.rb:3 [CreateOrders] tabela orders
+      - api:src/orders/order.ts:6 [Order]
+    relations:
+      - id: vem-do-carrinho
+        name: vem de
+        to: checkout/carrinho
+        cardinality: 1
+        status: inferred
+        confidence: high
+        evidence:
+          - api:db/migrate/20240115_create_orders.rb:8 [CreateOrders] cart_id
+      - id: tem-pagamento
+        name: tem
+        to: pagamento
+        cardinality: 1..n
+        status: inferred
+        confidence: medium
+        evidence:
+          - payments:src/card/authorize.ts:63 [authorize] grava o pagamento do pedido
+    states:
+      - id: aguardando
+        name: Aguardando pagamento
+      - id: em-analise
+        name: Em análise
+      - id: aprovado
+        name: Aprovado
+      - id: cancelado
+        name: Cancelado
+    transitions:
+      - id: aprovar
+        from: aguardando
+        to: aprovado
+        trigger: O pagamento é confirmado.
+        status: inferred
+        confidence: high
+        evidence:
+          - payments:src/card/authorize.ts:63 [authorize] publica pedido.aprovado
+      - id: analisar
+        from: aguardando
+        to: em-analise
+        trigger: O antifraude pede análise.
+        status: inferred
+        confidence: medium
+        evidence:
+          - payments:src/antifraud/client.ts:12 [antifraudClient]
+      - id: expirar-pix
+        from: aguardando
+        to: cancelado
+        trigger: O código Pix expira.
+        status: confirmed
+        confidence: high
+        evidence:
+          - payments:src/pix/charge.ts:19 [createPixCharge] expiresIn 1800
+
+  - id: pagamento
+    name: Pagamento
+    synonyms: [payment, charge]
+    definition: Uma cobrança no cartão ou no Pix para um pedido.
+    status: inferred
+    confidence: high
+    lives:
+      - payments:src/card/authorize.ts:63 [authorize]
+      - payments:src/pix/charge.ts:19 [createPixCharge]
+
+rules:
+  - id: pix-expira
+    about: pedido.expirar-pix
+    statement: O código Pix expira em 30 minutos.
+    status: confirmed
+    suspect: false
+    confidence: high
+    evidence:
+      - payments:src/pix/charge.ts:19 [createPixCharge] expiresIn 1800
+      - web:src/checkout/PixQrCode.tsx:40 [PixQrCode] mostra o contador
+    examples:
+      - case: Cliente paga o Pix dentro do prazo
+        given:
+          subtotal: R$150
+          pagamento chega em: 10 minutos
+        then:
+          status: Aprovado
+      - case: O Pix expira
+        given:
+          subtotal: R$150
+          pagamento chega em: nunca, passam 30 minutos
+        then:
+          status: Cancelado
+          estoque: os itens voltam
+
+  - id: cartao-analise-antifraude
+    about: pedido.analisar
+    statement: Um pedido no cartão acima de R$1.000 passa pela análise antifraude.
+    status: inferred
+    suspect: false
+    confidence: medium
+    evidence:
+      - payments:src/card/authorize.ts:63 [authorize]
+      - payments:src/antifraud/client.ts:12 [antifraudClient]
+      - api:src/checkout/totals.ts:80 [checkoutTotals] envia o total com o frete
+    examples:
+      - case: Pedido de R$1.200 no cartão
+        given:
+          subtotal: R$1.200
+          forma de pagamento: cartão
+        then:
+          status: Em análise
+
+  - id: estoque-reservado
+    about: pedido.aprovar
+    statement: O estoque é reservado quando o pagamento é aprovado.
+    status: inferred
+    suspect: true
+    confidence: low
+    evidence:
+      - api:src/orders/on-approved.ts:8 [onApproved]
+      - api:src/stock/reserve.ts:15 [reserveStock]
+    suspects:
+      - O Pix reserva o estoque ao gerar o código, mas o cartão reserva só na aprovação. Dois clientes podem comprar o último item ao mesmo tempo no cartão.
+    examples:
+      - case: Último item comprado no cartão por dois clientes
+        given:
+          estoque do item: 1
+          clientes pagando no cartão ao mesmo tempo: 2
+        then:
+          status dos dois pedidos: Aprovado

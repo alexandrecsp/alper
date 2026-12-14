@@ -15,7 +15,7 @@ import * as O from "./lib/ops.mjs";
 import * as G from "./lib/gitops.mjs";
 import { readState, statusText } from "./lib/state.mjs";
 import * as D from "../server/control.mjs";
-import { knowledgeState, checkKnowledge, setRule, knowledgeImpact, parseDiff, KnowledgeError } from "./lib/knowledge.mjs";
+import { knowledgeState, checkKnowledge, setElement, knowledgeImpact, parseDiff, elementsOf, KnowledgeError } from "./lib/knowledge.mjs";
 import { head as gitHead, git as runGit, isRepo } from "./lib/git.mjs";
 import { inventory, hotspots, DEFAULT_BUDGET, DEFAULT_DAYS, DEFAULT_TOP } from "./lib/inventory.mjs";
 import * as HT from "./lib/html.mjs";
@@ -197,14 +197,15 @@ Status
   cost <spec> [--json]      what the spec cost, from the provider's usage records
   estimate <spec>           the build cost of a spec, from this hub's measured specs
 
-Knowledge (knowledge/*.feature)
-  knowledge                                        features, rules, and parse errors
+Knowledge (knowledge/<context>.yaml, the ontology)
+  knowledge                                        contexts, element counts, and errors
   knowledge inventory [repo...] [--budget LINES] [--days N]
                                                    the repos cut into areas, one catalog explorer each (no LLM)
-  knowledge check [feature]                        every evidence line against the local repos (exit 1 on an error)
-  knowledge set <feature>/<rule> [--status inferred|confirmed|wrong|proposed] [--suspect on|off] [--note TEXT]
+  knowledge check [context]                        each file's fields and every evidence line against the local repos (exit 1 on an error)
+  knowledge set <context>/<element> [--status inferred|confirmed|wrong|proposed] [--suspect on|off] [--note TEXT]
+                                                   an element is a concept or a rule, or <concept>.<part>; --suspect is for rules
   knowledge impact [target...] [--repo NAME --diff BASE...HEAD]
-                                                   the rules, ports, and flows that a change touches; a target is
+                                                   the rules, relations, concepts, ports, and contexts that a change touches; a target is
                                                    "repo:path[:line] [Unit]" or a port "[in|out] <kind> <name>"
 
 Hub sanitization
@@ -836,15 +837,15 @@ const C = {
     throw new Usage("dashboard [url | up [--port N] | down | status | forget [hub]]");
   },
 
-  // The hub's knowledge (knowledge/*.feature): a summary, a check against the repos on this
-  // machine, or a change to one rule.
+  // The hub's knowledge (knowledge/<context>.yaml): a summary, a check against the repos on
+  // this machine, or a change to one element.
   knowledge: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const dir = H.hubPaths(hub).knowledge;
     const sub = pos[0] || "summary";
     if (sub === "summary") {
       const k = knowledgeState(dir);
-      out({ dir, summary: k.summary, features: k.features.map(f => ({ id: f.id, name: f.name, rules: f.rules.length, repos: f.meta.repos })), errors: k.errors });
+      out({ dir, summary: k.summary, contexts: k.contexts.map(c => ({ id: c.id, name: c.name, concepts: c.concepts.length, rules: c.rules.length, elements: elementsOf(c).length, repos: c.meta.repos })), errors: k.errors });
       return k.errors.length ? 1 : 0;
     }
     if (sub === "check") {
@@ -869,12 +870,12 @@ const C = {
       return 0;
     }
     if (sub === "set") {
-      const rule = need(pos[1], "rule id (<feature>/<rule>)");
+      const element = need(pos[1], "element id (<context>/<element>, or <context>/<concept>.<part>)");
       const status = typeof opt.status === "string" ? opt.status : null;
       const suspect = opt.suspect === undefined ? null : opt.suspect === "off" || opt.suspect === "false" ? false : true;
       const note = typeof opt.note === "string" ? opt.note : null;
       if (!status && suspect === null && !note) throw new Usage("knowledge set needs --status, --suspect on|off, or --note");
-      try { out(setRule(dir, rule, { status, suspect, note })); }
+      try { out(setElement(dir, element, { status, suspect, note })); }
       catch (e) { if (e instanceof KnowledgeError) { out({ error: e.message }); return 1; } throw e; }
       return 0;
     }

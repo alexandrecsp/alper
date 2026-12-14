@@ -1,0 +1,114 @@
+# One domain context of the product's ontology: fake data, the same product as checkout.yaml.
+# The format is documented at the top of scripts/lib/knowledge.mjs.
+
+context: promocoes
+name: Promoções
+language: pt
+repos: [api@3f2a91c, web@8b04d11]
+inferred: 2026-12-04
+description: |
+  O cliente digita um código de cupom no carrinho. O desconto aparece no resumo.
+
+concepts:
+  - id: cupom
+    name: Cupom
+    synonyms: [coupon]
+    avoid: [voucher]
+    definition: Um código que dá um desconto no pedido, até a data de validade.
+    status: confirmed
+    confidence: high
+    lives:
+      - api:src/coupons/coupon.ts:4 [Coupon]
+      - web:src/cart/CouponField.tsx:14 [CouponField]
+    attributes:
+      - id: validade
+        name: Validade
+        meaning: O último dia em que o cupom vale.
+        status: inferred
+        confidence: medium
+        evidence:
+          - api:src/coupons/validate.ts:21 [validateCoupon] compara a data em UTC
+      - id: desconto
+        name: Desconto
+        meaning: Um valor em BRL ou um percentual sobre o subtotal.
+        status: inferred
+        confidence: high
+        evidence:
+          - api:src/coupons/apply.ts:44 [applyCoupon]
+
+rules:
+  - id: um-cupom-por-pedido
+    about: cupom
+    statement: Um pedido aceita só um cupom.
+    status: confirmed
+    suspect: false
+    confidence: high
+    evidence:
+      - api:src/coupons/apply.ts:30 [applyCoupon] substitui o cupom anterior
+      - web:src/cart/CouponField.tsx:14 [CouponField]
+    examples:
+      - case: Cliente aplica um segundo cupom
+        given:
+          cupom aplicado: BEMVINDO10
+          novo cupom: FRETE20
+        then:
+          cupons no resumo: FRETE20
+          mensagem: O cupom anterior foi substituído
+
+  - id: cupom-sobre-subtotal
+    about: cupom.desconto
+    statement: O desconto do cupom vale sobre o subtotal, sem o frete.
+    status: inferred
+    suspect: false
+    confidence: high
+    evidence:
+      - api:src/coupons/apply.ts:44 [applyCoupon]
+      - api:src/checkout/totals.ts:52 [computeTotals] aplica o desconto depois do frete grátis
+    examples:
+      - case: Cupom de 10% num pedido de R$200 com frete de R$25
+        given:
+          subtotal: R$200
+          frete: R$25
+          cupom: 10%
+        then:
+          desconto: R$20
+          total: R$205
+
+  - id: cupom-expirado
+    about: cupom.validade
+    statement: Um cupom expirado não é aceito.
+    status: inferred
+    suspect: true
+    confidence: medium
+    evidence:
+      - api:src/coupons/validate.ts:21 [validateCoupon] compara a data em UTC
+    suspects:
+      - A validade compara a data em UTC. Um cupom que vence hoje para de valer às 21h no horário de Brasília.
+    examples:
+      - case: Cupom vence hoje e o cliente usa às 22h
+        given:
+          validade: 2026-12-24
+          uso: 2026-12-24 às 22h, horário de Brasília
+        then:
+          mensagem: Cupom expirado
+
+  - id: cupom-frete-gratis-vip
+    about: cupom
+    statement: Clientes VIP ganham frete grátis com qualquer cupom, em todo o Brasil.
+    status: proposed
+    suspect: false
+    fits:
+      - breaks checkout/frete-gratis-sp | a regra atual limita o frete grátis a SP e a pedidos acima de R$300
+    evidence:
+      - api:src/shipping/free-shipping.ts:12 [freeShipping] não tem tratamento para VIP
+    notes:
+      - proposta da PO em 2026-12-04
+    examples:
+      - case: Cliente VIP do RJ com cupom
+        given:
+          cliente: VIP
+          subtotal: R$120
+          UF: RJ
+          cupom: BEMVINDO10
+        then:
+          frete: R$0,00

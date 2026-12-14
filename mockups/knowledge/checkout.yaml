@@ -1,0 +1,234 @@
+# One domain context of the product's ontology, inferred from the code and the schema files
+# in the repos. A draft of the format (F0 of the ontology plan): fake data, the same product
+# as checkout-frete.feature. Only the expert changes a status to confirmed or wrong.
+#
+# Each element (concept, attribute, relation, state, transition, rule) has an id, a status
+# (inferred | confirmed | wrong | proposed), a confidence (high | medium | low), and evidence
+# lines in the format "repo:path:line [Unit] what this line shows". A rule also has
+# suspect: true|false, and keeps its "suspect", "notes", and "dev" lines.
+# A relation to a concept in another context names it as "<context>/<concept>". A rule is
+# about a concept, or one of its parts: "<concept>.<attribute or transition>".
+# The format is documented at the top of scripts/lib/knowledge.mjs.
+# A rule's examples hold concrete values: "given" (the inputs) and "then" (the outcome), as
+# block maps, because a decimal comma ("R$270,00") breaks a one-line map.
+
+context: checkout
+name: Checkout
+language: pt
+repos: [api@3f2a91c, web@8b04d11]
+inferred: 2026-12-04
+description: |
+  O cliente revisa o carrinho, vê o frete e o total, e segue para o pagamento.
+
+ports:
+  - in http POST /api/cart/quote | api:src/shipping/quote.ts:18 [quoteShipping]
+  - out http POST /api/cart/quote | web:src/cart/ShippingBox.tsx:31 [ShippingBox]
+  - out http GET /v2/rates @transportadora | api:src/shipping/carrier-table.ts:5 [carrierTable]
+
+concepts:
+  - id: carrinho
+    name: Carrinho
+    synonyms: [cart, cesta]
+    avoid: [pedido]
+    definition: Os itens que o cliente escolheu e ainda não pagou.
+    status: inferred
+    confidence: high
+    lives:
+      - api:db/migrate/20240110_create_carts.rb:3 [CreateCarts] tabela carts
+      - api:src/cart/cart.ts:5 [Cart]
+      - web:src/cart/types.ts:3 [Cart]
+    attributes:
+      - id: subtotal
+        name: Subtotal
+        meaning: Soma dos itens, em BRL, antes do cupom e do frete.
+        status: inferred
+        confidence: high
+        evidence:
+          - api:src/checkout/totals.ts:40 [computeTotals] soma os itens
+      - id: total
+        name: Total
+        meaning: Subtotal menos o cupom, mais o frete, em BRL.
+        status: inferred
+        confidence: high
+        evidence:
+          - api:src/checkout/totals.ts:52 [computeTotals] subtrai o cupom e soma o frete
+    relations:
+      - id: tem-itens
+        name: tem
+        to: item
+        cardinality: 1..n
+        status: inferred
+        confidence: high
+        evidence:
+          - api:db/migrate/20240110_create_cart_items.rb:5 [CreateCartItems] cart_id
+      - id: usa-cupom
+        name: usa
+        to: promocoes/cupom
+        cardinality: 0..1
+        status: inferred
+        confidence: medium
+        evidence:
+          - api:src/checkout/totals.ts:44 [computeTotals] lê o cupom do carrinho
+    states:
+      - id: aberto
+        name: Aberto
+      - id: em-pagamento
+        name: Em pagamento
+      - id: fechado
+        name: Fechado
+    transitions:
+      - id: iniciar-pagamento
+        from: aberto
+        to: em-pagamento
+        trigger: O cliente clica em "Pagar".
+        status: inferred
+        confidence: medium
+        evidence:
+          - api:src/checkout/start.ts:12 [startPayment] muda o status para paying
+
+  - id: item
+    name: Item do carrinho
+    synonyms: [line item]
+    definition: Um produto no carrinho, com quantidade e peso.
+    status: inferred
+    confidence: high
+    lives:
+      - api:db/migrate/20240110_create_cart_items.rb:3 [CreateCartItems] tabela cart_items
+    attributes:
+      - id: peso
+        name: Peso
+        meaning: Peso de uma unidade, em kg.
+        status: inferred
+        confidence: high
+        evidence:
+          - api:db/migrate/20240110_create_cart_items.rb:9 [CreateCartItems] weight_kg
+
+  - id: frete
+    name: Frete
+    synonyms: [shipping]
+    definition: O valor e o prazo da entrega, calculados para o carrinho e o CEP.
+    status: confirmed
+    confidence: high
+    lives:
+      - api:src/shipping/quote.ts:18 [quoteShipping]
+    relations:
+      - id: de-carrinho
+        name: é calculado para
+        to: carrinho
+        cardinality: 1
+        status: inferred
+        confidence: high
+        evidence:
+          - api:src/shipping/quote.ts:20 [quoteShipping] recebe o carrinho
+
+rules:
+  - id: frete-por-cep
+    about: frete
+    statement: O frete é calculado pela tabela da transportadora, a partir do CEP e do peso.
+    status: confirmed
+    suspect: false
+    confidence: high
+    evidence:
+      - api:src/shipping/quote.ts:18 [quoteShipping] chama a tabela da transportadora
+      - api:src/shipping/carrier-table.ts:5 [carrierTable]
+      - web:src/cart/ShippingBox.tsx:31 [ShippingBox] pede o CEP
+    notes:
+      - PO confirmou em 2026-12-03
+    examples:
+      - case: CEP válido com um item de 2 kg
+        given:
+          peso: 2 kg
+          CEP: 01310-100
+        then:
+          frete: tabela da faixa de 0 a 5 kg
+      - case: CEP inválido
+        given:
+          CEP: 00000-000
+        then:
+          mensagem: CEP não encontrado
+          botão Pagar: desabilitado
+
+  - id: frete-gratis-sp
+    about: frete
+    statement: Frete grátis para SP quando o subtotal passa de R$300.
+    status: inferred
+    suspect: true
+    confidence: high
+    evidence:
+      - api:src/shipping/free-shipping.ts:12 [freeShipping] o limite de 300
+      - api:src/checkout/totals.ts:47 [computeTotals] usa o subtotal antes do cupom
+    suspects:
+      - O limite usa o subtotal ANTES do desconto do cupom. Um pedido de R$320 com cupom de R$50 paga R$270 e ainda ganha frete grátis.
+    examples:
+      - case: Pedido de R$350 para SP
+        given:
+          subtotal: R$350
+          UF: SP
+        then:
+          frete: R$0,00
+      - case: Pedido de R$320 com cupom de R$50 para SP
+        given:
+          subtotal: R$320
+          cupom: R$50
+          UF: SP
+        then:
+          total: R$270,00
+          frete: R$0,00
+
+  - id: prazo-dias-uteis
+    about: frete
+    statement: O prazo de entrega conta dias corridos.
+    status: wrong
+    suspect: false
+    confidence: medium
+    evidence:
+      - api:src/shipping/eta.ts:22 [etaFor] soma dias com addDays()
+    notes:
+      - "PO: o prazo deve contar dias úteis. O código soma dias corridos, então o prazo mostrado é curto demais."
+    examples:
+      - case: Pedido na sexta-feira, prazo de 3 dias
+        given:
+          dia do pedido: sexta-feira
+          prazo: 3
+        then:
+          entrega prevista: segunda-feira
+      - case: Pedido na segunda-feira, prazo de 2 dias
+        given:
+          dia do pedido: segunda-feira
+          prazo: 2
+        then:
+          entrega prevista: quarta-feira
+
+  - id: retirada-na-loja
+    about: frete
+    statement: Retirada na loja não tem frete.
+    status: inferred
+    suspect: false
+    confidence: low
+    evidence:
+      - web:src/cart/ShippingBox.tsx:58 [ShippingBox] opção "Retirar na loja"
+      - api:src/shipping/quote.ts:40 [quoteShipping]
+    examples:
+      - case: Cliente escolhe retirar na loja
+        given:
+          subtotal: qualquer
+          entrega: retirar na loja
+        then:
+          frete: R$0,00
+          campo de CEP: oculto
+
+  - id: iniciar-pagamento-com-cep
+    about: carrinho.iniciar-pagamento
+    statement: O carrinho só vai para pagamento com um CEP válido.
+    status: inferred
+    suspect: false
+    confidence: medium
+    evidence:
+      - api:src/checkout/start.ts:9 [startPayment] recusa sem CEP
+    examples:
+      - case: Carrinho sem CEP
+        given:
+          CEP: vazio
+        then:
+          status: aberto
+          erro: informe o CEP
