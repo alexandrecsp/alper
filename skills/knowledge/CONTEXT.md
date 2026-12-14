@@ -95,14 +95,20 @@ A rule is suspect when the code does something that looks like a bug in a busine
 For each sign:
 
 1. **Read the code that could prevent the harm** on the server side: validations, guards, the callers, the database constraints. A check that only the client applies (a screen, a hidden button, a form validation) does not prevent the harm. Write it as a `dev` line, and go on to step 2.
-2. **Look for evidence of intent:** a test that asserts the behavior, a code comment that states it, an ADR, or an expert note in the file. A reason that you can imagine is not evidence.
+2. **Look for evidence of intent:** a record of a decision that wanted this behavior. It is one of these:
+   - a code comment that states the behavior and why;
+   - an ADR, a spec, or a ticket that decided it;
+   - a test whose name or comment says why, or that points to the ADR, spec, or ticket that decided it;
+   - an expert note in the file.
+
+   A test that only asserts the current output is not evidence of intent. It proves what the code does, so it goes in `tests` and raises the `confidence`, but the harm stays. This includes a test tagged with a knowledge id (`@id:<context>-<rule>`): it was written from an inferred rule, so it repeats the inference. A reason that you can imagine is not evidence either.
 3. **Write the example that shows the harm,** with concrete values.
 4. **Flag it.** Set `suspect: true`, and add a `suspects` line with the harm in the expert's words: who loses what. When you can imagine a reason, add it as a note, as a question for the expert.
 
 Leave the rule with `suspect: false` only when one of these is true:
 
 - server-side code prevents the harm (step 1): add an evidence line for that code;
-- you found evidence of intent (step 2): add an evidence line for the test, the comment, or the ADR;
+- you found evidence of intent (step 2): add an evidence line for the comment, the decision, or the test that states why;
 - no example with concrete values shows a harm (step 3).
 
 Check: each sign is a suspect rule with a `suspects` line and a harm example, or a rule with the evidence line that clears it. Code style, speed, and code smells are never suspects.
