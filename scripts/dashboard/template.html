@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The dashboard's own version, apart from the plugin's. Bump it when this page changes. -->
-<meta name="alper-dashboard-version" content="1.20.3">
+<meta name="alper-dashboard-version" content="1.21.0">
 <title>Alper · __ALPER_TITLE__</title>
 <!-- Built by the Alper dashboard server on each request. Read-only. -->
 <script src="mermaid.min.js"></script>
@@ -34,8 +34,8 @@
     --k-wrong:     #ef8f8f;
     --k-proposed:  #c7a6f5;
     --k-code:      #7a7264;
-    --k-flow:      #4f483e;   /* a flow of the catalog that nobody discovered yet */
-    --k-port:      #b3a58c;   /* a port: a route, an event, or a call where a flow meets another */
+    --k-catalog:   #4f483e;   /* a context of the catalog that nobody discovered yet */
+    --k-port:      #b3a58c;   /* a port: a route, an event, or a call where a context meets another */
     --k-dev:       #e39a6f;   /* a finding for the developer, not the expert */
     --k-given: #a9b6c9; --k-when: #d9b88a; --k-then: #9fd3b5;
     --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -456,6 +456,9 @@
   .kn .r-row:hover { color: var(--ink); }
   .kn .r-row.on, .kn .f-row.on, .kn .att.on { background: var(--surface); border-left-color: var(--ink); color: var(--ink); }
   .kn .r-row .nm { flex: 1; }
+  .kn .r-row.k-row { color: var(--ink); }
+  .kn .r-row.r-in { padding-left: 52px; }
+  .kn .kg.sq { font-size: 9px; }
   .kn .kg { display: inline-block; width: 12px; text-align: center; font-size: 11px; flex: none; line-height: 18px; }
   .kn .s-inferred { color: var(--k-inferred); } .kn .s-confirmed { color: var(--k-confirmed); } .kn .s-wrong { color: var(--k-wrong); } .kn .s-proposed { color: var(--k-proposed); }
   .kn .bang { color: var(--stop); font-weight: 700; }
@@ -548,7 +551,7 @@
   .kn .howto code { font: 12px var(--mono); color: var(--ink); }
   .kn .err { border: 1px solid var(--k-wrong); color: var(--k-wrong); padding: 8px 12px; margin-bottom: 14px; font-size: 12px; }
   .kn .k-repos { font: 11.5px var(--mono); color: var(--ink-2); }
-  .kn .k-flow { color: var(--k-flow); }
+  .kn .k-catalog { color: var(--k-catalog); }
   .kn .risk { font: 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 0 6px; border: 1px solid var(--line-2); color: var(--ink-2); }
   .kn .risk.high { color: var(--ink); border-color: var(--ink-3); }
   .kn .stale { color: var(--stop); }
@@ -564,9 +567,9 @@
     <nav class="modes" title="Switch view"><button id="mode-hub">Hub</button><button id="mode-ws" class="on">Workshop</button><button id="mode-kn">Knowledge<span class="n" id="mode-kn-n"></span></button></nav>
     <div class="spacer"></div>
     <div class="kn-tools">
-      <label class="kn-search"><span class="faint">⌕</span><input id="kn-q" placeholder="Search rules, scenarios, code" autocomplete="off"><kbd>/</kbd></label>
-      <button class="kn-tgl on" id="kn-t-flows" title="Show the flows of the catalog that nobody discovered yet (grey)">Flows</button>
-      <button class="kn-tgl on" id="kn-t-code" title="Show the code units (methods, functions) that each rule uses">Code</button>
+      <label class="kn-search"><span class="faint">⌕</span><input id="kn-q" placeholder="Search concepts, rules, examples, code" autocomplete="off"><kbd>/</kbd></label>
+      <button class="kn-tgl on" id="kn-t-cat" title="Show the contexts of the catalog that nobody discovered yet (grey)">Catalog</button>
+      <button class="kn-tgl on" id="kn-t-code" title="Show the code units (methods, functions) that each concept and rule uses">Code</button>
       <button class="kn-tgl" id="kn-t-local" title="Show only the selection and its neighbors, 2 steps away">Local</button>
       <button class="kn-tgl" id="kn-t-sphere" title="Show the graph on a sphere you turn by dragging, or flat">Sphere</button>
       <button class="kn-tgl" id="kn-t-fit" title="Fit the graph in the view (or double-click the background)">Fit</button>
@@ -591,16 +594,17 @@
   <section class="kn" id="kn">
     <aside class="k-nav">
       <div class="k-chips" id="kn-chips"></div>
-      <div class="k-tabs"><button id="kn-tab-rules" class="on">Rules</button><button id="kn-tab-att">Attention</button><button id="kn-tab-flows">Flows</button></div>
+      <div class="k-tabs"><button id="kn-tab-tree" class="on">Ontology</button><button id="kn-tab-att">Attention</button><button id="kn-tab-cat">Catalog</button></div>
       <div class="k-list" id="kn-list"></div>
       <div class="nav-ver mono" title="Dashboard version">v__ALPER_DASH_VERSION__</div>
     </aside>
     <div class="k-stage" id="kn-stage">
       <canvas id="kn-cv"></canvas>
       <div class="k-tip" id="kn-tip"></div>
-      <div class="k-none" id="kn-none" hidden>No knowledge in this hub yet. Run <span class="mono" style="margin:0 6px">/alper:discover</span> to list the product's flows.</div>
+      <div class="k-none" id="kn-none" hidden>No knowledge in this hub yet. Run <span class="mono" style="margin:0 6px">/alper:discover</span> to list the product's contexts.</div>
       <div class="k-legend">
-        <span><i style="background:var(--ink)"></i>feature</span>
+        <span><i style="background:var(--ink)"></i>context</span>
+        <span><i style="background:var(--k-inferred);border-radius:0"></i>concept</span>
         <span><i style="background:var(--k-inferred)"></i>inferred</span>
         <span><i style="background:var(--k-confirmed)"></i>confirmed</span>
         <span><i style="background:var(--k-wrong)"></i>wrong</span>
@@ -609,7 +613,7 @@
         <span><i style="background:var(--ink);width:6px;height:6px"></i>for the expert</span>
         <span><i style="background:var(--k-dev);width:6px;height:6px"></i>for the developer</span>
         <span><i style="background:var(--k-code);width:6px;height:6px"></i>code</span>
-        <span><i style="background:var(--k-flow)"></i>flow not discovered</span>
+        <span><i style="background:var(--k-catalog)"></i>context not discovered</span>
         <span><i style="background:var(--k-port);width:7px;height:7px;transform:rotate(45deg)"></i>port</span>
       </div>
       <div class="k-hint" id="kn-hint">scroll to zoom · drag to move · click to open</div>
@@ -816,14 +820,14 @@ function renderNav(cur) {
 /* ---------------- Hub view: the hub's repos, specs, settings, and documents ---------------- */
 function renderHub() {
   const el = $("hb"), top = el.scrollTop;
-  const K = KNOW || { features: [], summary: {} }, ks = K.summary || {};
-  const feats = K.features || [];
+  const K = KNOW || { contexts: [], summary: {} }, ks = K.summary || {};
+  const ctxs = K.contexts || [];
   const all = SPECS.flatMap(s => s.milestones.flatMap(m => m.tickets));
   const nT = k => all.filter(t => t.status === k).length;
   const costed = SPECS.filter(s => s.cost);
   const usd = costed.reduce((a, s) => a + s.cost.usd, 0);
   const specRepos = s => [...new Set([...Object.keys(s.bases || {}), ...s.milestones.flatMap(m => m.tickets.map(t => t.repo))])];
-  const featsOf = r => feats.filter(f => ((f.meta || {}).repos || []).some(x => x.repo === r));
+  const ctxsOf = r => ctxs.filter(c => ((c.meta || {}).repos || []).some(x => x.repo === r));
   const remote = u => String(u || "").replace(/^(\w+:\/\/)[^@/]+@/, "$1");
   const when = d => d ? String(d).slice(0, 16).replace("T", " ") : "";
   const dash = v => v === null || v === undefined || v === "" ? `<span class="faint">—</span>` : `<span class="mono">${esc(v)}</span>`;
@@ -841,15 +845,15 @@ function renderHub() {
       ${tile("Specs", SPECS.length, states.map(([k, n]) => `${n} ${k}`).join(" · ") || "none yet")}
       ${tile("Tickets", `${nT("done")}<small>/${all.length}</small>`, `done${nT("blocked") ? ` · <span class="warn">${nT("blocked")} blocked</span>` : ""}${nT("in-progress") ? ` · ${nT("in-progress")} in progress` : ""}`)}
       ${tile("Cost", costed.length ? "$" + usd.toFixed(2) : "—", costed.length ? `measured on ${costed.length} of ${SPECS.length} specs` : "not measured")}
-      ${tile("Rules", ks.rules || 0, `${ks.features || 0} features${ks.flagged ? ` · <span class="warn">${ks.flagged} suspect</span>` : ""}${ks.stale ? ` · ${ks.stale} stale` : ""}`)}
+      ${tile("Knowledge", ks.concepts || 0, `concepts · ${ks.rules || 0} rules in ${ks.contexts || 0} contexts${ks.suspects ? ` · <span class="warn">${ks.suspects} suspect</span>` : ""}${ks.stale ? ` · ${ks.stale} stale` : ""}`)}
       ${tile("Handoffs", HANDOFFS.length, HANDOFFS.length ? "pending" : "none pending")}
     </div>`;
 
   h += `<h2>Repos <span class="n">${REPOS.length}</span></h2>`;
   h += REPOS.length ? `<div class="repos">${REPOS.map(r => {
-    const g = r.git, ch = r.checks || {}, sp = SPECS.filter(s => specRepos(s).includes(r.name)), fs = featsOf(r.name);
+    const g = r.git, ch = r.checks || {}, sp = SPECS.filter(s => specRepos(s).includes(r.name)), fs = ctxsOf(r.name);
     const stale = fs.filter(f => (f.stale || []).some(x => x.repo === r.name)).length;
-    const rules = fs.reduce((n, f) => n + f.rules.length, 0);
+    const rules = fs.reduce((n, c) => n + c.rules.length, 0), concepts = fs.reduce((n, c) => n + c.concepts.length, 0);
     return `<div class="repo">
       <div class="repo-h"><b>${esc(r.name)}</b>${g && g.branch ? `<span class="br" title="Checked-out branch">${esc(g.branch)}</span>` : ""}</div>
       <div class="repo-b">
@@ -868,7 +872,7 @@ function renderHub() {
         </div>
         <div class="kv">
           <span>Specs</span><span class="chips">${sp.length ? sp.map(s => specChip(s.id)).join("") : `<span class="faint">none</span>`}</span>
-          <span>Knowledge</span><span>${fs.length ? `${rules} rules in ${fs.length} features${stale ? ` · <span class="warn">${stale} stale</span>` : ""}` : `<span class="faint">none</span>`}</span>
+          <span>Knowledge</span><span>${fs.length ? `${concepts} concepts, ${rules} rules in ${fs.length} contexts${stale ? ` · <span class="warn">${stale} stale</span>` : ""}` : `<span class="faint">none</span>`}</span>
         </div>
       </div></div>`;
   }).join("")}</div>` : `<div class="empty">No repos registered. Run <span class="mono">/alper:setup</span>.</div>`;
@@ -1923,11 +1927,12 @@ const LIVE = (() => {
 
 
 /* ============================================================
-   Knowledge view: the product's rules as BDD, inferred from the code
-   by /alper:discover (the hub's knowledge/*.feature). A force graph of
-   features, rules, and code units (methods, functions), a tree of rules,
-   and the rule's scenarios. Two rules that use one code unit meet in the
-   graph: a change to one can break the other. Read-only, like the rest.
+   Knowledge view: the product's ontology, inferred from the code and the
+   schema files by /alper:discover (the hub's knowledge/<context>.yaml).
+   A force graph of contexts, concepts, rules, code units (methods,
+   functions), and ports, a tree of each context's concepts and rules,
+   and each rule's examples. Two elements that use one code unit meet in
+   the graph: a change to one can break the other. Read-only, like the rest.
    Hash: #k or #k/<node id>. The workshop keeps its own hash.
    ============================================================ */
 const KN = (() => {
@@ -1938,119 +1943,127 @@ const KN = (() => {
   const GLYPH = { inferred: "◌", confirmed: "●", wrong: "✕", proposed: "✚" };
   const CSS = getComputedStyle(document.documentElement);
   const C = Object.fromEntries([["ink", "ink"], ["ink2", "ink-2"], ["ink3", "ink-3"], ["page", "page"], ["line2", "line-2"], ["suspect", "stop"],
-    ["inferred", "k-inferred"], ["confirmed", "k-confirmed"], ["wrong", "k-wrong"], ["proposed", "k-proposed"], ["code", "k-code"], ["flow", "k-flow"], ["port", "k-port"], ["dev", "k-dev"]].map(([k, v]) => [k, CSS.getPropertyValue("--" + v).trim()]));
+    ["inferred", "k-inferred"], ["confirmed", "k-confirmed"], ["wrong", "k-wrong"], ["proposed", "k-proposed"], ["code", "k-code"], ["catalog", "k-catalog"], ["port", "k-port"], ["dev", "k-dev"]].map(([k, v]) => [k, CSS.getPropertyValue("--" + v).trim()]));
   const SANS = CSS.getPropertyValue("--sans");
-  const WORDS = {
-    en: { scenario: "Scenario", outline: "Scenario Outline", background: "Background", examples: "Examples" },
-    pt: { scenario: "Cenário", outline: "Esquema do Cenário", background: "Contexto", examples: "Exemplos" },
-  };
   const VERDICT = { breaks: "Breaks a rule", fits: "Fits a rule", new: "New rule", ambiguous: "Ambiguous" };
-  const LINK_LEN = { holds: 70, uses: 52, breaks: 150, fits: 150, touches: 60, in: 64, out: 64 };
+  const LINK_LEN = { holds: 70, about: 48, relation: 120, uses: 52, breaks: 150, fits: 150, touches: 60, in: 64, out: 64 };
   const RISK_R = { high: 7.5, medium: 6, low: 4.5 };
 
-  let D = { features: [], flows: [], graph: { nodes: [], links: [] }, summary: {}, errors: [] };
-  let FLOWS = new Map(), PORTS = new Map();
-  let FEATS = new Map(), RULES = new Map(), CODES = new Map(), N = [], NI = new Map(), L = [];
+  let D = { contexts: [], catalog: [], graph: { nodes: [], links: [] }, summary: {}, errors: [] };
+  let CATS = new Map(), PORTS = new Map();
+  let CTXS = new Map(), ELS = new Map(), CODES = new Map(), N = [], NI = new Map(), L = [];
   let visN = [], visL = [], visSet = new Set();
-  const V = { statuses: new Set(STATUSES), flagOnly: false, flows: true, code: true, local: false, sphere: localStorage.getItem("alper.kn.flat") !== "1", q: "", sel: null, hover: null, tab: "rules", collapsed: new Set() };
+  const V = { statuses: new Set(STATUSES), flagOnly: false, catalog: true, code: true, local: false, sphere: localStorage.getItem("alper.kn.flat") !== "1", q: "", sel: null, hover: null, tab: "tree", collapsed: new Set() };
   const sim = { alpha: 1, target: 0 };
   let seed = 7;
   const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
   /* ---- model: built again on each new state; nodes keep their places by id ---- */
   let lastJson = "";
-  // The view adds links between its objects (a rule knows its feature), so it works on its own
+  // The view adds links between its objects (a rule knows its concept), so it works on its own
   // copy: STATE stays plain JSON for the refresh, which compares it as text.
   function load(data) {
     if (data) { lastJson = JSON.stringify(data); D = JSON.parse(lastJson); }
     const old = new Map(N.map(n => [n.id, n]));
-    FEATS = new Map(); RULES = new Map(); CODES = new Map();
-    // The state now carries the ontology (contexts, catalog); this view still draws features.
-    // Until the view reads contexts, it shows no knowledge instead of breaking the page.
-    D.features = D.features || [];
-    D.flows = D.flows || [];
-    FLOWS = new Map(D.flows.map(w => [w.id, w]));
-    // Each port with the flows on each side. A discovered flow's feature file wins over its catalog entry.
+    CTXS = new Map(); ELS = new Map(); CODES = new Map();
+    D.contexts = D.contexts || [];
+    D.catalog = D.catalog || [];
+    CATS = new Map(D.catalog.map(w => [w.id, w]));
+    // Each port with the contexts on each side. A discovered context's file wins over its catalog entry.
     PORTS = new Map();
     const putPort = (owner, p) => {
       if (!p.key || !p.dir) return;
       if (!PORTS.has(p.key)) PORTS.set(p.key, { key: p.key, kind: p.kind, name: p.name, system: p.system, in: [], out: [] });
       PORTS.get(p.key)[p.dir].push({ ...owner, ev: p.evidence });
     };
-    const known = new Set(D.features.map(f => f.id));
-    for (const f of D.features) for (const p of f.ports || []) putPort({ go: "f:" + f.id, name: f.name }, p);
-    for (const w of D.flows) if (!known.has(w.id)) for (const p of w.ports || []) putPort({ go: "w:" + w.id, name: w.name, grey: true }, p);
-    for (const w of D.flows) for (const e of w.entries) if (e.code && !CODES.has(e.code)) CODES.set(e.code, { code: e.code, repo: e.repo, path: e.path, symbol: e.symbol, uses: [] });
-    for (const f of D.features) {
-      FEATS.set(f.id, f);
-      for (const r of f.rules) {
-        r.feature = f;
-        r.flag = r.flagged;
-        r.codes = new Map();
-        for (const e of [...r.evidence, ...r.scenarios.flatMap(s => s.evidence)]) if (e.code) {
-          if (!r.codes.has(e.code)) r.codes.set(e.code, []);
-          r.codes.get(e.code).push(e);
-          if (!CODES.has(e.code)) CODES.set(e.code, { code: e.code, repo: e.repo, path: e.path, symbol: e.symbol, uses: [] });
-          CODES.get(e.code).uses.push({ rule: r, ev: e });
-        }
-        r.devs = [...r.dev, ...r.scenarios.flatMap(s => s.dev || [])];
-        r.asks = r.status === "inferred" || r.status === "proposed" ? [...r.notes, ...r.scenarios.flatMap(s => s.notes || [])] : [];
-        r.text = fold([r.name, r.id, r.description, ...r.suspect, ...r.notes, ...r.devs,
-          ...r.scenarios.flatMap(s => [s.name, ...s.steps.map(x => x.text)]), ...r.codes.keys()].join(" "));
-        RULES.set(r.id, r);
+    const known = new Set(D.contexts.map(c => c.id));
+    for (const c of D.contexts) for (const p of c.ports || []) putPort({ go: "x:" + c.id, name: c.name }, p);
+    for (const w of D.catalog) if (!known.has(w.id)) for (const p of w.ports || []) putPort({ go: "w:" + w.id, name: w.name, grey: true }, p);
+    const unit = e => { if (!CODES.has(e.code)) CODES.set(e.code, { code: e.code, repo: e.repo, path: e.path, symbol: e.symbol, uses: [] }); return CODES.get(e.code); };
+    for (const w of D.catalog) for (const e of w.entries) if (e.code) unit(e);
+    // Each concept and rule knows its context and the code units that its evidence names.
+    const use = (el, evs) => { for (const e of evs || []) if (e.code) {
+      if (!el.codes.has(e.code)) el.codes.set(e.code, []);
+      el.codes.get(e.code).push(e);
+      unit(e).uses.push({ el, ev: e });
+    } };
+    const asks = e => e.status === "inferred" || e.status === "proposed" ? e.notes || [] : [];
+    for (const c of D.contexts) {
+      CTXS.set(c.id, c);
+      for (const k of c.concepts) {
+        k.ctx = c; k.codes = new Map(); k.rules = []; k.incoming = [];
+        k.parts = [...k.attributes, ...k.relations, ...k.states, ...k.transitions];
+        use(k, k.lives);
+        for (const p of k.parts) { p.ctx = c; p.owner = k; ELS.set(p.id, p); use(k, p.evidence); }
+        k.devs = [...k.dev, ...k.parts.flatMap(p => p.dev || [])];
+        k.asks = [...asks(k), ...k.parts.flatMap(p => p.kind === "state" ? [] : asks(p))];
+        k.text = fold([k.name, k.id, k.definition, ...k.synonyms, ...k.avoid, ...k.notes, ...k.parts.map(p => `${p.name} ${p.meaning || ""} ${p.trigger || ""}`)].join(" "));
+        ELS.set(k.id, k);
+      }
+      for (const r of c.rules) {
+        r.ctx = c; r.codes = new Map();
+        use(r, r.evidence);
+        r.devs = r.dev; r.asks = asks(r);
+        r.text = fold([r.statement, r.id, ...r.suspects, ...r.notes, ...r.dev,
+          ...r.examples.flatMap(x => [x.case, ...Object.entries(x.given).flat(), ...Object.entries(x.then).flat()]), ...r.codes.keys()].join(" "));
+        ELS.set(r.id, r);
       }
     }
-    N = D.graph.nodes.map(n => { const o = old.get(n.id), r = n.kind === "rule" ? RULES.get(n.ref) : null; return { ...n, ask: r ? r.asks.length : 0, dev: r ? r.devs.length : 0, x: o ? o.x : NaN, y: o ? o.y : NaN, vx: 0, vy: 0, p: o ? o.p : null, u: [0, 0, 0], deg: 0, nb: new Set(), hl: o ? o.hl : 1, la: o ? o.la : 0, fx: null, fy: null }; });
+    // A rule hangs on its concept (or the concept of the part it is about); a relation shows on both ends.
+    for (const c of D.contexts) {
+      for (const r of c.rules) { const on = ELS.get(r.about); r.on = on ? (on.kind === "concept" ? on : on.owner || null) : null; if (r.on) r.on.rules.push(r); }
+      for (const k of c.concepts) for (const rel of k.relations) { const to = ELS.get(rel.to); if (to && to.kind === "concept") to.incoming.push(rel); }
+    }
+    N = D.graph.nodes.map(n => { const o = old.get(n.id), e = n.kind === "rule" || n.kind === "concept" ? ELS.get(n.ref) : null; return { ...n, ask: e ? e.asks.length : 0, dev: e ? e.devs.length : 0, x: o ? o.x : NaN, y: o ? o.y : NaN, vx: 0, vy: 0, p: o ? o.p : null, u: [0, 0, 0], deg: 0, nb: new Set(), hl: o ? o.hl : 1, la: o ? o.la : 0, fx: null, fy: null }; });
     NI = new Map(N.map(n => [n.id, n]));
     L = D.graph.links.map(l => ({ ...l, s: NI.get(l.source), t: NI.get(l.target) })).filter(l => l.s && l.t);
     for (const l of L) { l.s.deg++; l.t.deg++; l.s.nb.add(l.t); l.t.nb.add(l.s); }
     for (const n of N) {
-      n.r = n.kind === "feature" ? 8 + Math.sqrt(n.deg) * 1.6 : n.kind === "rule" ? 5 + Math.sqrt(n.deg) * 0.9 : n.kind === "flow" ? RISK_R[n.risk] || 5 : n.kind === "port" ? 3.2 + Math.sqrt(n.deg) * 0.9 : 2 + Math.sqrt(n.deg) * 0.6;
-      n.charge = n.kind === "feature" ? 900 : n.kind === "rule" ? 380 : n.kind === "flow" ? 300 : n.kind === "port" ? 260 : 180;
+      n.r = n.kind === "context" ? 8 + Math.sqrt(n.deg) * 1.6 : n.kind === "concept" ? 5.5 + Math.sqrt(n.deg) * 1.1 : n.kind === "rule" ? 4.5 + Math.sqrt(n.deg) * 0.8 : n.kind === "catalog" ? RISK_R[n.risk] || 5 : n.kind === "port" ? 3.2 + Math.sqrt(n.deg) * 0.9 : 2 + Math.sqrt(n.deg) * 0.6;
+      n.charge = n.kind === "context" ? 900 : n.kind === "concept" ? 520 : n.kind === "rule" ? 320 : n.kind === "catalog" ? 300 : n.kind === "port" ? 260 : 180;
       if (n.kind === "port") n.port = PORTS.get(n.ref);
-      if (n.kind === "flow") n.flow = FLOWS.get(n.ref);
-      if (n.kind === "rule") n.rule = RULES.get(n.ref);
-      if (n.kind === "feature") n.feat = FEATS.get(n.ref);
+      if (n.kind === "catalog") n.cat = CATS.get(n.ref);
+      if (n.kind === "rule" || n.kind === "concept") n.el = ELS.get(n.ref);
+      if (n.kind === "context") n.ctx = CTXS.get(n.ref);
     }
-    // New nodes: features on a circle, rules near their feature, code near its rules.
-    const feats = N.filter(n => n.kind === "feature"), R0 = 140 * Math.sqrt(feats.length || 1);
-    feats.forEach((f, i) => { if (isNaN(f.x)) { const a = i / feats.length * Math.PI * 2; f.x = Math.cos(a) * R0; f.y = Math.sin(a) * R0; } });
-    const lone = N.filter(n => n.kind === "flow" && isNaN(n.x) && ![...n.nb].some(m => !isNaN(m.x)));
+    // New nodes: contexts on a circle, concepts near their context, rules and code near their neighbors.
+    const tops = N.filter(n => n.kind === "context"), R0 = 140 * Math.sqrt(tops.length || 1);
+    tops.forEach((f, i) => { if (isNaN(f.x)) { const a = i / tops.length * Math.PI * 2; f.x = Math.cos(a) * R0; f.y = Math.sin(a) * R0; } });
+    const lone = N.filter(n => n.kind === "catalog" && isNaN(n.x) && ![...n.nb].some(m => !isNaN(m.x)));
     lone.forEach((n, i) => { const a = i / lone.length * Math.PI * 2; n.x = Math.cos(a) * (R0 + 220); n.y = Math.sin(a) * (R0 + 220); });
-    for (const l of L) if (l.kind === "holds" && isNaN(l.t.x)) { const a = rnd() * Math.PI * 2; l.t.x = l.s.x + Math.cos(a) * 70; l.t.y = l.s.y + Math.sin(a) * 70; }
+    for (const l of L) if ((l.kind === "holds" || l.kind === "about") && isNaN(l.t.x) && !isNaN(l.s.x)) { const a = rnd() * Math.PI * 2; l.t.x = l.s.x + Math.cos(a) * 70; l.t.y = l.s.y + Math.sin(a) * 70; }
     for (const n of N) if (isNaN(n.x)) {
       const at = [...n.nb].filter(m => !isNaN(m.x));
       n.x = (at.length ? at.reduce((s, m) => s + m.x, 0) / at.length : 0) + (rnd() - .5) * 60;
       n.y = (at.length ? at.reduce((s, m) => s + m.y, 0) / at.length : 0) + (rnd() - .5) * 60;
     }
-    // The sphere: every node on one shell. Features spread evenly (a golden spiral); rules start
-    // near their feature, code near its rules, and anything else near its neighbors or at a stable random place.
-    feats.forEach((f, i) => { if (!f.p) { const y = feats.length === 1 ? 0 : 1 - 2 * (i + .5) / feats.length, r = Math.sqrt(1 - y * y), t = i * 2.39996; f.p = [r * Math.cos(t), y, r * Math.sin(t)]; } });
-    for (let pass = 0; pass < 3; pass++) for (const n of N) if (!n.p) {
+    // The sphere: every node on one shell. Contexts spread evenly (a golden spiral); the others
+    // start near their neighbors, or at a stable random place.
+    tops.forEach((f, i) => { if (!f.p) { const y = tops.length === 1 ? 0 : 1 - 2 * (i + .5) / tops.length, r = Math.sqrt(1 - y * y), t = i * 2.39996; f.p = [r * Math.cos(t), y, r * Math.sin(t)]; } });
+    for (let pass = 0; pass < 4; pass++) for (const n of N) if (!n.p) {
       const at = [...n.nb].filter(m => m.p);
-      if (!at.length && pass < 2) continue;
+      if (!at.length && pass < 3) continue;
       const mean = at.reduce((s, m) => vadd(s, m.p), [0, 0, 0]);
       n.p = norm(vadd(len(mean) > .05 ? norm(mean) : hashv(n.id).v, sc(hashv(n.id + "~").v, .25)));
     }
     if (V.sel && !NI.has(V.sel)) V.sel = null;
     if (V.hover && !NI.has(V.hover.id)) V.hover = null; else if (V.hover) V.hover = NI.get(V.hover.id);
     computeVisible();
-    $("mode-kn-n").textContent = D.summary.flagged ? "!" + D.summary.flagged : "";
-    $("mode-kn-n").title = D.summary.flagged ? `${D.summary.flagged} suspect rules` : "";
+    $("mode-kn-n").textContent = D.summary.suspects ? "!" + D.summary.suspects : "";
+    $("mode-kn-n").title = D.summary.suspects ? `${D.summary.suspects} suspect rules` : "";
   }
 
-  const ruleShown = r => V.statuses.has(r.status) && (!V.flagOnly || r.flag);
-  const matches = n => !V.q || (n.kind === "rule" ? n.rule.text.includes(V.q) : fold(n.label + " " + n.ref).includes(V.q));
+  // The status chips filter the rules. Contexts and concepts always show: they are the frame.
+  const ruleShown = r => V.statuses.has(r.status) && (!V.flagOnly || r.suspect);
+  const matches = n => !V.q || (n.el ? n.el.text.includes(V.q) : fold(n.label + " " + n.ref).includes(V.q));
 
   function computeVisible() {
     const vis = new Set();
-    for (const n of N) if (n.kind === "rule" && ruleShown(n.rule)) vis.add(n);
-    for (const n of N) if (n.kind === "flow" && V.flows && !V.flagOnly) vis.add(n);
-    for (const n of N) {
-      if (n.kind === "feature") vis.add(n);
-      if (n.kind === "code" && V.code && [...n.nb].some(r => vis.has(r))) vis.add(n);
-    }
-    // A port shows with the features and flows that it links.
+    for (const n of N) if (n.kind === "rule" && n.el && ruleShown(n.el)) vis.add(n);
+    for (const n of N) if (n.kind === "catalog" && V.catalog && !V.flagOnly) vis.add(n);
+    for (const n of N) if (n.kind === "context" || n.kind === "concept") vis.add(n);
+    for (const n of N) if (n.kind === "code" && V.code && [...n.nb].some(m => vis.has(m))) vis.add(n);
+    // A port shows with the contexts that it links.
     for (const n of N) if (n.kind === "port" && [...n.nb].some(m => vis.has(m))) vis.add(n);
     if (V.local && V.sel && NI.has(V.sel)) {
       const start = NI.get(V.sel), keep = new Set([start]);
@@ -2188,42 +2201,45 @@ const KN = (() => {
     const f = focusNode();
     if (f && visSet.has(f) && (n === f || f.nb.has(n))) return 1;
     if (V.q && matches(n)) return 1;
-    const start = n.kind === "feature" ? 0.3 : n.kind === "rule" || n.kind === "flow" ? 0.85 : n.kind === "port" ? 1.1 : 1.5;
+    const start = n.kind === "context" ? 0.3 : n.kind === "concept" ? 0.6 : n.kind === "rule" || n.kind === "catalog" ? 0.85 : n.kind === "port" ? 1.1 : 1.5;
     return Math.max(0, Math.min(1, (scale() - start) / 0.35));
   }
-  const nodeColor = n => n.kind === "feature" ? C.ink : n.kind === "code" ? C.code : n.kind === "flow" ? C.flow : n.kind === "port" ? C.port : C[n.status];
+  const nodeColor = n => n.kind === "context" ? C.ink : n.kind === "code" ? C.code : n.kind === "catalog" ? C.catalog : n.kind === "port" ? C.port : C[n.status];
 
   // One node on the screen at (x, y), radius r in pixels. u: the zoom, for the rings and dots.
   function drawNode(n, x, y, r, u, fade) {
     ctx.globalAlpha = Math.max(0.1, n.hl) * fade * kindFade(n);
     ctx.beginPath();
-    // A port is a diamond: it is a place between flows, not a piece of one.
+    // A port is a diamond: it is a place between contexts, not a piece of one. A concept is a square.
     if (n.kind === "port") { const d = r * 1.25; ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y); ctx.closePath(); }
+    else if (n.kind === "concept") { const d = r * 0.9; ctx.rect(x - d, y - d, d * 2, d * 2); }
     else ctx.arc(x, y, r, 0, TAU);
-    if (n.kind === "rule" && n.status === "proposed") { ctx.fillStyle = C.page; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.proposed; ctx.stroke(); }
+    if ((n.kind === "rule" || n.kind === "concept") && n.status === "proposed") { ctx.fillStyle = C.page; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.proposed; ctx.stroke(); }
     else { ctx.fillStyle = nodeColor(n); ctx.fill(); }
-    if (n.kind === "rule" && n.flagged) {
+    if (n.kind === "rule" && n.suspect) {
       ctx.beginPath(); ctx.arc(x, y, r + 3.5 * u, 0, TAU);
       ctx.lineWidth = 1.6 * Math.max(1, u * 0.8); ctx.strokeStyle = C.suspect; ctx.stroke();
     }
     // Dots on the rim: white for open questions to the expert, orange for the developer.
     const dot = (ang, color) => {
-      const d = r + (n.flagged ? 3.5 : 0.5) * u, rr = Math.max(2.4 * u, r * 0.42);
+      const d = r + (n.suspect ? 3.5 : 0.5) * u, rr = Math.max(2.4 * u, r * 0.42);
       ctx.beginPath(); ctx.arc(x + Math.cos(ang) * d, y + Math.sin(ang) * d, rr, 0, TAU);
       ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = C.page; ctx.stroke();
     };
     if (n.ask) dot(-Math.PI / 4, C.ink);
     if (n.dev) dot(-3 * Math.PI / 4, C.dev);
     if (V.sel === n.id) {
-      ctx.globalAlpha = fade; ctx.beginPath(); ctx.arc(x, y, r + (n.flagged ? 7 : 4) * u, 0, TAU);
+      ctx.globalAlpha = fade; ctx.beginPath(); ctx.arc(x, y, r + (n.suspect ? 7 : 4) * u, 0, TAU);
       ctx.lineWidth = 1.2; ctx.strokeStyle = C.ink; ctx.stroke();
     }
   }
   // One link's look, in pixels. al: the link's highlight, lit: it touches the focus.
-  // The color says the kind: a feature's and a code unit's links take the rule's status color,
-  // a flow's link is the flow's grey. Code links stay the faintest.
+  // The color says the kind: a context's, a concept's, and a code unit's links take the status color
+  // of the element they reach, a relation its own status, a catalog context's link its grey. Code links stay the faintest.
   const LINK_LOOK = {
     holds:   { dash: [],     w: 1,   dim: 0.3,  lit: 0.7 },
+    about:   { dash: [],     w: 1,   dim: 0.3,  lit: 0.7 },
+    relation:{ dash: [],     w: 1.4, dim: 0.45, lit: 0.85 },
     uses:    { dash: [],     w: 0.8, dim: 0.08, lit: 0.4 },
     touches: { dash: [2, 4], w: 1,   dim: 0.18, lit: 0.5 },
     in:      { dash: [],     w: 1,   dim: 0.22, lit: 0.6 },
@@ -2232,9 +2248,10 @@ const KN = (() => {
     fits:    { dash: [6, 5], w: 1.6, dim: 0.6,  lit: 0.8 },
   };
   function linkColor(l) {
-    if (l.kind === "holds") return C[l.t.status] || C.ink3;
+    if (l.kind === "holds" || l.kind === "about") return C[l.t.status] || C.ink3;
+    if (l.kind === "relation") return C[l.status] || C.inferred;
     if (l.kind === "uses") return C[l.s.status] || C.code;
-    if (l.kind === "touches") return C.flow;
+    if (l.kind === "touches") return C.catalog;
     if (l.kind === "in" || l.kind === "out") return C.port;
     return l.kind === "breaks" ? C.wrong : C.confirmed;
   }
@@ -2254,7 +2271,7 @@ const KN = (() => {
     ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineJoin = "round";
     for (const { n, x, y, a } of items) {
       if (a < 0.03 || x < -200 || x > W + 200 || y < -40 || y > H + 40) continue;
-      ctx.font = `${n.kind === "feature" ? 600 : 400} ${n.kind === "feature" ? 12.5 : n.kind === "rule" ? 11.5 : 10.5}px ${SANS}`;
+      ctx.font = `${n.kind === "context" ? 600 : n.kind === "concept" ? 500 : 400} ${n.kind === "context" ? 12.5 : n.kind === "concept" ? 12 : n.kind === "rule" ? 11.5 : 10.5}px ${SANS}`;
       let t = n.label;
       const max = n === focus ? 80 : 42;
       if (t.length > max) t = t.slice(0, max - 1) + "…";
@@ -2264,7 +2281,7 @@ const KN = (() => {
         placed.push(box);
       }
       ctx.globalAlpha = a * kindFade(n); ctx.lineWidth = 3; ctx.strokeStyle = C.page; ctx.strokeText(t, x, y);
-      ctx.fillStyle = n === focus || n.kind === "feature" ? C.ink : n.kind === "code" || n.kind === "flow" || n.kind === "port" ? C.ink3 : C.ink2;
+      ctx.fillStyle = n === focus || n.kind === "context" || n.kind === "concept" ? C.ink : n.kind === "code" || n.kind === "catalog" || n.kind === "port" ? C.ink3 : C.ink2;
       ctx.fillText(t, x, y);
     }
     ctx.globalAlpha = 1; ctx.setLineDash([]);
@@ -2310,11 +2327,11 @@ const KN = (() => {
     ctx.setLineDash([]);
     const order = [...visN].sort((a, b) => a.sz - b.sz);
     for (const n of order) drawNode(n, n.sx, n.sy, n.sr, u * n.sp, depthFade(n.sz));
-    // A rule, code, or flow name shows only near the middle of the screen: turn the sphere to read a part
-    // of it. Feature names always show, as landmarks. The focus, its neighbors, and search matches always show.
+    // A rule, code, or catalog name shows only near the middle of the screen: turn the sphere to read a part
+    // of it. Context and concept names always show, as landmarks. The focus, its neighbors, and search matches always show.
     const half = Math.min(W, H) / 2 || 1;
     const centre = n => {
-      if (n.kind === "feature" || n === focus || (focus && focus.nb.has(n)) || (V.q && matches(n))) return 1;
+      if (n.kind === "context" || n.kind === "concept" || n === focus || (focus && focus.nb.has(n)) || (V.q && matches(n))) return 1;
       const d = Math.hypot(n.sx - W / 2, n.sy - H / 2) / half;
       return Math.max(0, Math.min(1, (CENTRE_OUT - d) / (CENTRE_OUT - CENTRE_IN)));
     };
@@ -2418,14 +2435,16 @@ const KN = (() => {
   cv.addEventListener("dblclick", e => { const p = pos(e); if (!hit(p.x, p.y)) fit(); });
 
   const codeName = c => c.symbol ? c.symbol : c.path.split("/").pop();
+  const elName = e => e.kind === "rule" ? e.statement : e.name;
   function showTip(n, p) {
     if (!n) { tip.style.display = "none"; return; }
     let h;
-    if (n.kind === "rule") { const r = n.rule; h = `<div class="k">${kesc(r.status)}${r.flag ? ' · <span class="bang">suspect</span>' : ""} · ${kesc(r.feature.name)}</div>${kesc(r.name)}`; }
-    else if (n.kind === "feature") h = `<div class="k">feature · ${n.feat.rules.length} rules${n.feat.stale && n.feat.stale.length ? ' · <span class="stale">stale</span>' : ""}</div>${kesc(n.label)}`;
-    else if (n.kind === "flow") h = `<div class="k">flow · not discovered · risk ${kesc(n.flow.risk)}</div>${kesc(n.label)}`;
+    if (n.kind === "rule") { const r = n.el; h = `<div class="k">rule · ${kesc(r.status)}${r.suspect ? ' · <span class="bang">suspect</span>' : ""} · ${kesc(r.ctx.name)}</div>${kesc(r.statement)}`; }
+    else if (n.kind === "concept") { const k = n.el; h = `<div class="k">concept · ${kesc(k.status)} · ${kesc(k.ctx.name)} · ${k.rules.length} rules</div><b>${kesc(k.name)}</b>${k.definition ? `<div class="faint" style="font-size:11.5px">${kesc(k.definition)}</div>` : ""}`; }
+    else if (n.kind === "context") h = `<div class="k">context · ${n.ctx.concepts.length} concepts · ${n.ctx.rules.length} rules${n.ctx.stale && n.ctx.stale.length ? ' · <span class="stale">stale</span>' : ""}</div>${kesc(n.label)}`;
+    else if (n.kind === "catalog") h = `<div class="k">context · not discovered · risk ${kesc(n.cat.risk)}</div>${kesc(n.label)}`;
     else if (n.kind === "port") { const p = n.port; h = `<div class="k">${kesc(p.kind)} port · ${p.out.length} out · ${p.in.length} in${p.system ? " · @" + kesc(p.system) : ""}</div><span class="mono">${kesc(p.name)}</span>`; }
-    else { const c = CODES.get(n.ref); h = `<div class="k">code · used by ${new Set(c.uses.map(u => u.rule)).size} rules</div><span class="mono">${kesc(codeName(c))}</span><div class="faint mono" style="font-size:11px">${kesc(c.repo)}:${kesc(c.path)}</div>`; }
+    else { const c = CODES.get(n.ref); h = `<div class="k">code · used by ${new Set(c.uses.map(u => u.el)).size} elements</div><span class="mono">${kesc(codeName(c))}</span><div class="faint mono" style="font-size:11px">${kesc(c.repo)}:${kesc(c.path)}</div>`; }
     tip.innerHTML = h; tip.style.display = "block";
     tip.style.left = Math.min(p.x + 14, W - tip.offsetWidth - 8) + "px";
     tip.style.top = Math.min(p.y + 14, H - tip.offsetHeight - 8) + "px";
@@ -2451,9 +2470,9 @@ const KN = (() => {
 
   /* ---- left ---- */
   function renderChips() {
-    const s = D.summary;
-    $k("chips").innerHTML = STATUSES.map(st => `<button class="k-chip ${V.statuses.has(st) ? "on" : ""}" data-st="${st}"><span class="kg s-${st}">${GLYPH[st]}</span>${st}<span class="n">${s[st] || 0}</span></button>`).join("")
-      + `<button class="k-chip ${V.flagOnly ? "on" : ""}" data-flag="1" title="Show only the rules that look like a bug"><span class="kg bang">!</span>suspect only<span class="n">${s.flagged || 0}</span></button>`;
+    const s = D.summary, by = s.rulesBy || {};
+    $k("chips").innerHTML = STATUSES.map(st => `<button class="k-chip ${V.statuses.has(st) ? "on" : ""}" data-st="${st}" title="Show the ${st} rules"><span class="kg s-${st}">${GLYPH[st]}</span>${st}<span class="n">${by[st] || 0}</span></button>`).join("")
+      + `<button class="k-chip ${V.flagOnly ? "on" : ""}" data-flag="1" title="Show only the rules that look like a bug"><span class="kg bang">!</span>suspect only<span class="n">${s.suspects || 0}</span></button>`;
   }
   $k("chips").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
@@ -2461,43 +2480,54 @@ const KN = (() => {
     else { const st = b.dataset.st; V.statuses.has(st) ? V.statuses.delete(st) : V.statuses.add(st); }
     renderChips(); computeVisible(); reheat(0.5); renderList(); dirty = true;
   });
+  const goOf = e => (e.kind === "rule" ? "r:" : "k:") + e.id;
   const ruleGlyph = r => `<span class="kg s-${r.status}" title="${r.status}">${GLYPH[r.status]}</span>`;
-  const bang = r => r.flag ? ` <span class="bang" title="suspect">!</span>` : "";
+  const conceptGlyph = k => `<span class="kg sq s-${k.status}" title="concept · ${k.status}">■</span>`;
+  const elGlyph = e => e.kind === "concept" ? conceptGlyph(e) : ruleGlyph(e);
+  const bang = r => r.suspect ? ` <span class="bang" title="suspect">!</span>` : "";
 
   function renderList() {
-    $k("tab-rules").classList.toggle("on", V.tab === "rules");
+    $k("tab-tree").classList.toggle("on", V.tab === "tree");
     $k("tab-att").classList.toggle("on", V.tab === "att");
-    $k("tab-flows").classList.toggle("on", V.tab === "flows");
-    $k("tab-flows").textContent = D.flows.length ? `Flows (${D.summary.discovered}/${D.flows.length})` : "Flows";
-    const att = [...RULES.values()].filter(r => r.flag || r.status === "wrong" || r.status === "proposed" || r.devs.length || r.asks.length);
+    $k("tab-cat").classList.toggle("on", V.tab === "cat");
+    $k("tab-cat").textContent = D.catalog.length ? `Catalog (${D.summary.discovered}/${D.catalog.length})` : "Catalog";
+    const att = [...ELS.values()].filter(e => (e.kind === "rule" || e.kind === "concept") && (e.suspect || e.status === "wrong" || e.status === "proposed" || e.devs.length || e.asks.length));
     $k("tab-att").textContent = `Attention (${att.length})`;
     let h = "";
-    if (V.tab === "rules") {
-      for (const f of D.features) {
-        const rules = f.rules.filter(r => ruleShown(r) && (!V.q || r.text.includes(V.q)));
-        if (V.q && !rules.length && !fold(f.name).includes(V.q)) continue;
-        const open = !V.collapsed.has(f.id) || !!V.q;
-        h += `<button class="f-row ${V.sel === "f:" + f.id ? "on" : ""}" data-go="f:${kesc(f.id)}"><span class="caret" data-c="${kesc(f.id)}">${open ? "▾" : "▸"}</span><span class="nm">${kesc(f.name)}</span><span class="n">${rules.length}</span></button>`;
-        if (open) for (const r of rules) h += `<button class="r-row ${V.sel === "r:" + r.id ? "on" : ""}" data-go="r:${kesc(r.id)}">${ruleGlyph(r)}<span class="nm">${kesc(r.name)}${bang(r)}</span></button>`;
+    if (V.tab === "tree") {
+      const hit = r => ruleShown(r) && (!V.q || r.text.includes(V.q));
+      for (const c of D.contexts) {
+        const ks = c.concepts.map(k => ({ k, rules: k.rules.filter(hit) })).filter(x => !V.q || x.rules.length || x.k.text.includes(V.q));
+        const loose = c.rules.filter(r => !r.on && hit(r));
+        if (V.q && !ks.length && !loose.length && !fold(c.name).includes(V.q)) continue;
+        const open = !V.collapsed.has(c.id) || !!V.q;
+        h += `<button class="f-row ${V.sel === "x:" + c.id ? "on" : ""}" data-go="x:${kesc(c.id)}"><span class="caret" data-c="${kesc(c.id)}">${open ? "▾" : "▸"}</span><span class="nm">${kesc(c.name)}</span><span class="n">${c.concepts.length} · ${c.rules.length}</span></button>`;
+        if (!open) continue;
+        for (const { k, rules } of ks) {
+          h += `<button class="r-row k-row ${V.sel === "k:" + k.id ? "on" : ""}" data-go="k:${kesc(k.id)}">${conceptGlyph(k)}<span class="nm">${kesc(k.name)}</span></button>`;
+          for (const r of rules) h += `<button class="r-row r-in ${V.sel === "r:" + r.id ? "on" : ""}" data-go="r:${kesc(r.id)}">${ruleGlyph(r)}<span class="nm">${kesc(r.statement)}${bang(r)}</span></button>`;
+        }
+        for (const r of loose) h += `<button class="r-row ${V.sel === "r:" + r.id ? "on" : ""}" data-go="r:${kesc(r.id)}">${ruleGlyph(r)}<span class="nm">${kesc(r.statement)}${bang(r)}</span></button>`;
       }
-      if (!h) h = `<div class="k-empty">${D.features.length ? "No rule matches." : "No knowledge yet."}</div>`;
-    } else if (V.tab === "flows") {
+      if (!h) h = `<div class="k-empty">${D.contexts.length ? "Nothing matches." : "No knowledge yet."}</div>`;
+    } else if (V.tab === "cat") {
       const order = { high: 0, medium: 1, low: 2 };
-      const todo = D.flows.filter(w => !w.discovered && (!V.q || fold(w.name + " " + w.id).includes(V.q))).sort((a, b) => order[a.risk] - order[b.risk]);
-      const done = D.flows.filter(w => w.discovered && (!V.q || fold(w.name + " " + w.id).includes(V.q)));
-      if (!D.flows.length) h = `<div class="k-empty">No catalog yet. Run <span class="mono">/alper:discover</span> with no flow to list the product's flows.</div>`;
+      const todo = D.catalog.filter(w => !w.discovered && (!V.q || fold(w.name + " " + w.id).includes(V.q))).sort((a, b) => order[a.risk] - order[b.risk]);
+      const done = D.catalog.filter(w => w.discovered && (!V.q || fold(w.name + " " + w.id).includes(V.q)));
+      if (!D.catalog.length) h = `<div class="k-empty">No catalog yet. Run <span class="mono">/alper:discover</span> with no context to list the product's contexts.</div>`;
       if (todo.length) h += `<div class="att-h lb">Not discovered · ${todo.length}</div>` + todo.map(w =>
-        `<button class="att ${V.sel === "w:" + w.id ? "on" : ""}" data-go="w:${kesc(w.id)}"><div class="t"><span class="kg k-flow">●</span><span>${kesc(w.name)}</span><span class="risk ${kesc(w.risk)}" style="margin-left:auto">${kesc(w.risk)}</span></div>${w.why ? `<div class="x">${kesc(w.why)}</div>` : ""}</button>`).join("");
-      if (done.length) h += `<div class="att-h lb">Discovered · ${done.length}</div>` + done.map(w => { const ft = FEATS.get(w.id), st = ft && ft.stale && ft.stale.length;
-        return `<button class="att ${V.sel === "f:" + w.id ? "on" : ""}" data-go="f:${kesc(w.id)}"><div class="t"><span class="kg">◆</span><span>${kesc(w.name)}</span>${st ? '<span class="stale" style="margin-left:auto">stale</span>' : ""}</div><div class="x">${ft ? ft.rules.length + " rules" + (ft.rules.some(r => r.flag) ? " · " + ft.rules.filter(r => r.flag).length + " suspect" : "") : ""}</div></button>`; }).join("");
+        `<button class="att ${V.sel === "w:" + w.id ? "on" : ""}" data-go="w:${kesc(w.id)}"><div class="t"><span class="kg k-catalog">●</span><span>${kesc(w.name)}</span><span class="risk ${kesc(w.risk)}" style="margin-left:auto">${kesc(w.risk)}</span></div>${w.why ? `<div class="x">${kesc(w.why)}</div>` : ""}</button>`).join("");
+      if (done.length) h += `<div class="att-h lb">Discovered · ${done.length}</div>` + done.map(w => { const c = CTXS.get(w.id), st = c && c.stale && c.stale.length, sus = c ? c.rules.filter(r => r.suspect).length : 0;
+        return `<button class="att ${V.sel === "x:" + w.id ? "on" : ""}" data-go="x:${kesc(w.id)}"><div class="t"><span class="kg">◆</span><span>${kesc(w.name)}</span>${st ? '<span class="stale" style="margin-left:auto">stale</span>' : ""}</div><div class="x">${c ? `${c.concepts.length} concepts · ${c.rules.length} rules${sus ? ` · ${sus} suspect` : ""}` : ""}</div></button>`; }).join("");
     } else {
-      const group = (title, list, line) => list.length ? `<div class="att-h lb">${title} · ${list.length}</div>` + list.map(r =>
-        `<button class="att ${V.sel === "r:" + r.id ? "on" : ""}" data-go="r:${kesc(r.id)}"><div class="t">${ruleGlyph(r)}<span>${kesc(r.name)}${bang(r)}</span></div><div class="x">${kesc(line(r))}</div></button>`).join("") : "";
-      h += group("Suspect", att.filter(r => r.flag), r => r.suspect[0] || "Marked suspect.");
-      h += group("Wrong", att.filter(r => r.status === "wrong"), r => r.notes[0] || "The expert marked this rule wrong.");
-      h += group("For the expert", att.filter(r => r.asks.length), r => r.asks[0] + (r.asks.length > 1 ? ` (+${r.asks.length - 1})` : ""));
-      h += group("For the developer", att.filter(r => r.devs.length), r => r.devs[0] + (r.devs.length > 1 ? ` (+${r.devs.length - 1})` : ""));
-      h += group("Proposed", att.filter(r => r.status === "proposed"), r => { const v = r.verdicts[0]; return v ? `${v.kind}${v.ref ? " " + v.ref : ""}: ${v.reason}` : "No verdict yet."; });
+      const group = (title, list, line) => list.length ? `<div class="att-h lb">${title} · ${list.length}</div>` + list.map(e =>
+        `<button class="att ${V.sel === goOf(e) ? "on" : ""}" data-go="${kesc(goOf(e))}"><div class="t">${elGlyph(e)}<span>${kesc(elName(e))}${bang(e)}</span></div><div class="x">${kesc(line(e))}</div></button>`).join("") : "";
+      const fit = r => { const v = r.fits[0]; return v ? `${v.kind}${v.ref ? " " + v.ref : ""}: ${v.reason}` : "No fit yet."; };
+      h += group("Suspect", att.filter(e => e.suspect), r => r.suspects[0] || "Marked suspect.");
+      h += group("Wrong", att.filter(e => e.status === "wrong"), e => e.notes[0] || "The expert marked this wrong.");
+      h += group("For the expert", att.filter(e => e.asks.length), e => e.asks[0] + (e.asks.length > 1 ? ` (+${e.asks.length - 1})` : ""));
+      h += group("For the developer", att.filter(e => e.devs.length), e => e.devs[0] + (e.devs.length > 1 ? ` (+${e.devs.length - 1})` : ""));
+      h += group("Proposed", att.filter(e => e.status === "proposed"), e => e.kind === "rule" ? fit(e) : e.definition || "A term from a brainstorm.");
       if (!h) h = `<div class="k-empty">Nothing needs attention.</div>`;
     }
     $k("list").innerHTML = h;
@@ -2507,161 +2537,184 @@ const KN = (() => {
     if (c) { const id = c.dataset.c; V.collapsed.has(id) ? V.collapsed.delete(id) : V.collapsed.add(id); renderList(); return; }
     const b = e.target.closest("[data-go]"); if (b) select(b.dataset.go);
   });
-  $k("tab-rules").onclick = () => { V.tab = "rules"; renderList(); };
+  $k("tab-tree").onclick = () => { V.tab = "tree"; renderList(); };
   $k("tab-att").onclick = () => { V.tab = "att"; renderList(); };
-  $k("tab-flows").onclick = () => { V.tab = "flows"; renderList(); };
+  $k("tab-cat").onclick = () => { V.tab = "cat"; renderList(); };
 
   /* ---- right ---- */
-  const fmt = s => kesc(s).replace(/&quot;(.*?)&quot;/g, '<span class="q">"$1"</span>').replace(/&lt;([^&]{1,40}?)&gt;/g, '<span class="p">&lt;$1&gt;</span>');
-  const ruleLink = id => { const r = RULES.get(id); return r ? `<a data-go="r:${kesc(id)}">${kesc(r.name)}</a> <span class="faint mono">${kesc(id)}</span>` : `<span class="mono">${kesc(id)}</span>`; };
-  // link: false for code that has no node in the graph (a flow's leads).
+  // A link to an element by id: a part (an attribute, a relation) opens its concept.
+  const elLink = id => {
+    const e = ELS.get(id);
+    if (!e) return `<span class="mono">${kesc(id)}</span>`;
+    const go = e.kind === "rule" || e.kind === "concept" ? goOf(e) : "k:" + e.owner.id;
+    return `<a data-go="${kesc(go)}">${kesc(e.kind === "rule" || e.kind === "concept" ? elName(e) : `${e.owner.name} · ${e.name}`)}</a> <span class="faint mono">${kesc(id)}</span>`;
+  };
+  // link: false for code that has no node in the graph (a catalog context's leads).
   const evList = (evs, link = true) => evs.length ? `<ul class="ev">${evs.map(e => `<li><span class="rp">${kesc(e.repo || "")}</span><span>${e.symbol ? (link ? `<a class="sym link" data-go="c:${kesc(e.code)}">${kesc(e.symbol)}</a> ` : `<span class="sym">${kesc(e.symbol)}</span> `) : ""}<code ${link && e.code && !e.symbol ? `class="link" data-go="c:${kesc(e.code)}"` : ""}>${kesc(e.ref.replace(/^[\w.-]+:/, ""))}</code>${e.note ? ` <span class="muted">${kesc(e.note)}</span>` : ""}</span></li>`).join("")}</ul>` : "";
+  const calls = e => (e.notes || []).map(n => `<div class="call note"><span class="lb">For the expert</span>${kesc(n)}</div>`).join("")
+    + (e.dev || []).map(g => `<div class="call dev"><span class="lb">For the developer</span>${kesc(g)}</div>`).join("");
 
-  function stepsHtml(steps) {
-    let prev = "given";
-    return steps.map(s => {
-      const k = s.kind === "and" ? prev : s.kind; prev = k;
-      let h = `<div class="stp ${s.kind === "and" ? "k-and " : ""}k-${k}"><b>${kesc(s.word)}</b><span>${fmt(s.text)}</span></div>`;
-      if (s.table) h += `<table class="ex">${s.table.map(r => `<tr>${r.map(c => `<td>${kesc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
-      if (s.doc) h += `<pre class="k-doc">${kesc(s.doc.join("\n"))}</pre>`;
-      return h;
-    }).join("");
-  }
-  function scenarioHtml(s, lang) {
-    const w = WORDS[lang] || WORDS.en;
-    let h = `<div class="sc"><div class="sc-h"><span class="kw">${kesc(w[s.kind] || w.scenario)}</span><span>${kesc(s.name)}</span></div><div class="sc-b">${stepsHtml(s.steps)}`;
-    for (const ex of s.examples) {
-      h += `<div class="faint" style="margin-top:6px;font-size:11px">${kesc(w.examples)}${ex.name ? ": " + kesc(ex.name) : ""}</div>`;
-      h += `<table class="ex">${ex.rows.map(r => `<tr>${r.map(c => `<td>${kesc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+  // A rule's example: the case, its inputs (given), and its outcome (then), as concrete values.
+  const values = (word, m) => `<div class="stp k-${word === "Given" ? "given" : "then"}"><b>${word}</b><span>${Object.entries(m).map(([a, b]) => `${kesc(a)} <span class="q">${kesc(b)}</span>`).join("<br>")}</span></div>`;
+  const exampleHtml = x => `<div class="sc"><div class="sc-h"><span>${kesc(x.case)}</span></div><div class="sc-b">${values("Given", x.given)}${values("Then", x.then)}</div></div>`;
+
+  // The elements that share a code unit with this one: where a change to it can break another.
+  // skip: elements the page already lists (a concept's own rules).
+  function sharesHtml(el, extra = [], skip = []) {
+    const near = new Map(), own = new Set(skip);
+    for (const code of el.codes.keys()) for (const u of CODES.get(code).uses) if (u.el !== el && !own.has(u.el)) {
+      if (!near.has(u.el)) near.set(u.el, new Set());
+      near.get(u.el).add(codeName(CODES.get(code)));
     }
-    h += `</div>`;
-    if (s.suspect.length) h += `<div class="sc-ev">${s.suspect.map(x => `<div class="call suspect"><span class="lb">Suspect</span>${kesc(x)}</div>`).join("")}</div>`;
-    if (s.evidence.length) h += `<div class="sc-ev">${evList(s.evidence)}</div>`;
-    return h + `</div>`;
+    for (const o of extra) if (o && o !== el && !near.has(o)) near.set(o, new Set());
+    if (!near.size) return "";
+    return `<h2>Shares code with</h2>` + [...near].sort((a, b) => b[1].size - a[1].size).map(([o, names]) =>
+      `<button class="share" data-go="${kesc(goOf(o))}"><div class="t">${elGlyph(o)}<span>${kesc(elName(o))}${bang(o)}</span></div><div class="x">${names.size ? [...names].map(kesc).join(" · ") : "named in a fit"}</div></button>`).join("");
   }
 
   function ruleDetail(r) {
-    const f = r.feature;
-    let h = `<div class="d-kind"><span class="k-badge s-${r.status}">${GLYPH[r.status]} ${r.status}</span>${r.flag ? `<span class="k-badge bang">! suspect</span>` : ""}<span class="lb">Rule</span></div>`;
-    h += `<h1>${kesc(r.name)}</h1>`;
-    h += `<div class="k-meta"><span>in <a class="link" data-go="f:${kesc(f.id)}">${kesc(f.name)}</a></span>${r.confidence ? `<span>confidence: <b>${kesc(r.confidence)}</b></span>` : ""}<span>${r.scenarios.length} scenarios</span>${r.tags.length ? `<span class="mono faint">${r.tags.map(t => "@" + kesc(t)).join(" ")}</span>` : ""}</div>`;
+    const c = r.ctx;
+    let h = `<div class="d-kind"><span class="k-badge s-${r.status}">${GLYPH[r.status]} ${r.status}</span>${r.suspect ? `<span class="k-badge bang">! suspect</span>` : ""}<span class="lb">Rule</span></div>`;
+    h += `<h1>${kesc(r.statement)}</h1>`;
+    h += `<div class="k-meta"><span>in <a class="link" data-go="x:${kesc(c.id)}">${kesc(c.name)}</a></span>${r.about ? `<span>about ${elLink(r.about)}</span>` : ""}${r.confidence ? `<span>confidence: <b>${kesc(r.confidence)}</b></span>` : ""}<span>${r.examples.length} examples</span></div>`;
     h += `<div class="rid"><code>${kesc(r.id)}</code><button class="copy" data-copy="${kesc(r.id)}">copy id</button></div>`;
-    if (r.description) h += `<p class="desc">${kesc(r.description)}</p>`;
-    for (const v of r.verdicts) h += `<div class="call ${kesc(v.kind)}"><span class="lb">${kesc(VERDICT[v.kind] || v.kind)}</span>${v.ref ? ruleLink(v.ref) + "<br>" : ""}${kesc(v.reason)}</div>`;
-    for (const s of r.suspect) h += r.flag ? `<div class="call suspect"><span class="lb">Suspect</span>${kesc(s)}</div>` : `<div class="call note"><span class="lb">Was suspect</span>${kesc(s)}</div>`;
-    for (const n of r.notes) h += `<div class="call note"><span class="lb">For the expert</span>${kesc(n)}</div>`;
-    for (const g of r.devs) h += `<div class="call dev"><span class="lb">For the developer</span>${kesc(g)}</div>`;
-    // The scenarios first: they are what the expert checks.
-    const bg = r.background || f.background;
-    h += `<h2>Scenarios</h2>`;
-    if (bg) h += scenarioHtml(bg, f.lang);
-    h += r.scenarios.map(s => scenarioHtml(s, f.lang)).join("") || `<p class="faint">No scenario.</p>`;
-    // Rules that use the same code units: where this rule can break another one.
-    const near = new Map();
-    for (const code of r.codes.keys()) for (const u of CODES.get(code).uses) if (u.rule !== r) {
-      if (!near.has(u.rule)) near.set(u.rule, new Set());
-      near.get(u.rule).add(codeName(CODES.get(code)));
-    }
-    for (const o of RULES.values()) if (o !== r && !near.has(o) && (o.verdicts.some(v => v.ref === r.id) || r.verdicts.some(v => v.ref === o.id))) near.set(o, new Set());
-    if (near.size) {
-      h += `<h2>Shares code with</h2>`;
-      for (const [o, names] of [...near].sort((a, b) => b[1].size - a[1].size))
-        h += `<button class="share" data-go="r:${kesc(o.id)}"><div class="t">${ruleGlyph(o)}<span>${kesc(o.name)}${bang(o)}</span></div><div class="x">${names.size ? [...names].map(kesc).join(" · ") : "named in a verdict"}</div></button>`;
-    }
+    for (const v of r.fits) h += `<div class="call ${kesc(v.kind)}"><span class="lb">${kesc(VERDICT[v.kind] || v.kind)}</span>${v.ref ? elLink(v.ref) + "<br>" : ""}${kesc(v.reason)}</div>`;
+    for (const s of r.suspects) h += r.suspect ? `<div class="call suspect"><span class="lb">Suspect</span>${kesc(s)}</div>` : `<div class="call note"><span class="lb">Was suspect</span>${kesc(s)}</div>`;
+    h += calls(r);
+    // The examples first: they are what the expert checks.
+    h += `<h2>Examples</h2>` + (r.examples.map(exampleHtml).join("") || `<p class="faint">No example.</p>`);
+    const named = [...ELS.values()].filter(o => o.kind === "rule" && o !== r && (o.fits.some(v => v.ref === r.id) || r.fits.some(v => v.ref === o.id)));
+    h += sharesHtml(r, named);
     if (r.evidence.length) h += `<h2>Evidence</h2>${evList(r.evidence)}`;
     h += `<h2>Decide</h2><div class="howto">This page is read-only. In Claude Code, in the hub, ask for one of:<ul>
       <li>confirm <code>${kesc(r.id)}</code></li><li>mark <code>${kesc(r.id)}</code> wrong, and say why</li>
-      <li>propose a new rule or scenario for <code>${kesc(f.id)}</code></li></ul></div>`;
+      <li>propose a new rule for <code>${kesc(c.id)}</code></li></ul></div>`;
     return h;
   }
-  function featureDetail(f) {
-    const c = Object.fromEntries(STATUSES.map(s => [s, f.rules.filter(r => r.status === s).length]));
-    let h = `<div class="d-kind"><span class="lb">Feature</span><span class="faint mono">knowledge/${kesc(f.file || f.id + ".feature")}</span></div><h1>${kesc(f.name)}</h1>`;
-    h += `<div class="k-meta">${STATUSES.filter(s => c[s]).map(s => `<span><span class="kg s-${s}">${GLYPH[s]}</span>${c[s]} ${s}</span>`).join("")}</div>`;
-    if (f.description) h += `<p class="desc" style="margin-top:10px">${kesc(f.description)}</p>`;
-    if (f.flow) h += `<div class="k-meta"><span class="risk ${kesc(f.flow.risk)}">risk ${kesc(f.flow.risk)}</span>${f.flow.why ? `<span>${kesc(f.flow.why)}</span>` : ""}</div>`;
-    if (f.stale && f.stale.length) h += `<div class="call suspect"><span class="lb">Stale</span>The code moved on since these rules were inferred: ${f.stale.map(x => `${kesc(x.repo)} ${kesc(x.was)} → ${kesc(x.now)}`).join(", ")}. The rules may no longer hold. Run ${cmd("/alper:discover " + f.id)} again.</div>`;
-    if (f.meta.repos.length || f.meta.inferred) h += `<h2>Inferred from</h2><div class="k-repos">${f.meta.repos.map(x => `${kesc(x.repo)}@${kesc(x.sha || "?")}`).join(" · ")}${f.meta.inferred ? `<br><span class="faint">on ${kesc(f.meta.inferred)}</span>` : ""}</div>`;
-    if (f.ports && f.ports.length) h += `<h2>Ports</h2>${portList(f.ports)}`;
-    if (f.background) h += `<h2>Background</h2>${scenarioHtml(f.background, f.lang)}`;
-    h += `<h2>Rules</h2>` + f.rules.map(r => `<button class="rule-li" data-go="r:${kesc(r.id)}">${ruleGlyph(r)}<span class="nm">${kesc(r.name)}${bang(r)}</span></button>`).join("");
+  function conceptDetail(k) {
+    const c = k.ctx, st = p => p.status ? `<span class="kg s-${p.status}" title="${p.status}">${GLYPH[p.status]}</span>` : "";
+    let h = `<div class="d-kind"><span class="k-badge s-${k.status}">${GLYPH[k.status]} ${k.status}</span><span class="lb">Concept</span><span class="faint mono">knowledge/${kesc(c.file || c.id + ".yaml")}</span></div>`;
+    h += `<h1>${kesc(k.name)}</h1>`;
+    h += `<div class="k-meta"><span>in <a class="link" data-go="x:${kesc(c.id)}">${kesc(c.name)}</a></span>${k.confidence ? `<span>confidence: <b>${kesc(k.confidence)}</b></span>` : ""}<span>${k.rules.length} rules</span></div>`;
+    h += `<div class="rid"><code>${kesc(k.id)}</code><button class="copy" data-copy="${kesc(k.id)}">copy id</button></div>`;
+    if (k.definition) h += `<p class="desc">${kesc(k.definition)}</p>`;
+    if (k.synonyms.length || k.avoid.length) h += `<div class="k-meta">${k.synonyms.length ? `<span>in the repos: <b>${k.synonyms.map(kesc).join(", ")}</b></span>` : ""}${k.avoid.length ? `<span>words to avoid: <b>${k.avoid.map(kesc).join(", ")}</b></span>` : ""}</div>`;
+    h += calls(k);
+    if (k.status === "proposed" && !k.lives.length) h += `<div class="call note"><span class="lb">Proposed</span>A term from a brainstorm. No code holds it yet: the next discovery of <code>${kesc(c.id)}</code> finds it, or leaves it proposed.</div>`;
+    if (k.attributes.length) h += `<h2>Attributes</h2>` + k.attributes.map(a => `<div class="rule-li">${st(a)}<span class="nm"><b>${kesc(a.name)}</b>${a.meaning ? ` <span class="muted">${kesc(a.meaning)}</span>` : ""}</span></div>`).join("");
+    if (k.relations.length || k.incoming.length) {
+      h += `<h2>Relations</h2>`;
+      h += k.relations.map(rel => `<div class="rule-li">${st(rel)}<span class="nm">${kesc(rel.name)} ${elLink(rel.to)}${rel.cardinality ? ` <span class="faint mono">${kesc(rel.cardinality)}</span>` : ""}</span></div>`).join("");
+      h += k.incoming.map(rel => `<div class="rule-li">${st(rel)}<span class="nm">${elLink(rel.owner.id)} ${kesc(rel.name)} ${kesc(k.name)}${rel.cardinality ? ` <span class="faint mono">${kesc(rel.cardinality)}</span>` : ""}</span></div>`).join("");
+    }
+    if (k.states.length) {
+      h += `<h2>States</h2><p class="desc">${k.states.map(s => kesc(s.name)).join(" · ")}</p>`;
+      const name = id => (k.states.find(s => s.key === id) || {}).name || id;
+      h += k.transitions.map(t => `<div class="rule-li">${st(t)}<span class="nm">${kesc(name(t.from))} → ${kesc(name(t.to))}${t.trigger ? ` <span class="muted">${kesc(t.trigger)}</span>` : ""}</span></div>`).join("");
+    }
+    if (k.rules.length) h += `<h2>Rules</h2>` + k.rules.map(r => `<button class="rule-li" data-go="r:${kesc(r.id)}">${ruleGlyph(r)}<span class="nm">${kesc(r.statement)}${bang(r)}</span></button>`).join("");
+    h += sharesHtml(k, [], k.rules);
+    if (k.lives.length) h += `<h2>Where it lives</h2>${evList(k.lives)}`;
+    h += `<h2>Decide</h2><div class="howto">This page is read-only. In Claude Code, in the hub, ask for one of:<ul>
+      <li>confirm or mark wrong a relation of <code>${kesc(k.id)}</code>, and say why</li>
+      <li>add a note for <code>${kesc(k.id)}</code></li></ul></div>`;
+    return h;
+  }
+  function contextDetail(c) {
+    const n = Object.fromEntries(STATUSES.map(s => [s, c.rules.filter(r => r.status === s).length]));
+    let h = `<div class="d-kind"><span class="lb">Context</span><span class="faint mono">knowledge/${kesc(c.file || c.id + ".yaml")}</span></div><h1>${kesc(c.name)}</h1>`;
+    h += `<div class="k-meta"><span>${c.concepts.length} concepts</span>${STATUSES.filter(s => n[s]).map(s => `<span><span class="kg s-${s}">${GLYPH[s]}</span>${n[s]} ${s} rules</span>`).join("")}</div>`;
+    if (c.description) h += `<p class="desc" style="margin-top:10px">${kesc(c.description)}</p>`;
+    if (c.entry) h += `<div class="k-meta"><span class="risk ${kesc(c.entry.risk)}">risk ${kesc(c.entry.risk)}</span>${c.entry.why ? `<span>${kesc(c.entry.why)}</span>` : ""}</div>`;
+    if (c.stale && c.stale.length) h += `<div class="call suspect"><span class="lb">Stale</span>The code moved on since this context was inferred: ${c.stale.map(x => `${kesc(x.repo)} ${kesc(x.was)} → ${kesc(x.now)}`).join(", ")}. Its elements may no longer hold. Run ${cmd("/alper:discover " + c.id)} again.</div>`;
+    if (c.meta.repos.length || c.meta.inferred) h += `<h2>Inferred from</h2><div class="k-repos">${c.meta.repos.map(x => `${kesc(x.repo)}@${kesc(x.sha || "?")}`).join(" · ")}${c.meta.inferred ? `<br><span class="faint">on ${kesc(c.meta.inferred)}</span>` : ""}</div>`;
+    if (c.ports && c.ports.length) h += `<h2>Ports</h2>${portList(c.ports)}`;
+    h += `<h2>Concepts</h2>` + (c.concepts.map(k => `<button class="rule-li" data-go="k:${kesc(k.id)}">${conceptGlyph(k)}<span class="nm">${kesc(k.name)}</span><span class="faint mono" style="margin-left:auto">${k.rules.length}</span></button>`).join("") || `<p class="faint">No concept.</p>`);
+    const loose = c.rules.filter(r => !r.on);
+    if (loose.length) h += `<h2>Other rules</h2>` + loose.map(r => `<button class="rule-li" data-go="r:${kesc(r.id)}">${ruleGlyph(r)}<span class="nm">${kesc(r.statement)}${bang(r)}</span></button>`).join("");
     return h;
   }
   // A command for the developer to paste into a Claude Code session, with a copy button.
   const COPY_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>';
   const DONE_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
   const cmd = t => `<span class="cmd"><code>${kesc(t)}</code><button class="copy ico" data-copy="${kesc(t)}" title="Copy to the clipboard" aria-label="Copy to the clipboard">${COPY_SVG}</button></span>`;
-  function flowDetail(w) {
-    let h = `<div class="d-kind"><span class="k-badge k-flow" style="color:var(--ink-3)">● not discovered</span><span class="risk ${kesc(w.risk)}">risk ${kesc(w.risk)}</span><span class="lb">Flow</span></div><h1>${kesc(w.name)}</h1>`;
+  function catalogDetail(w) {
+    let h = `<div class="d-kind"><span class="k-badge k-catalog" style="color:var(--ink-3)">● not discovered</span><span class="risk ${kesc(w.risk)}">risk ${kesc(w.risk)}</span><span class="lb">Context</span></div><h1>${kesc(w.name)}</h1>`;
     h += `<div class="rid"><code>${kesc(w.id)}</code><button class="copy" data-copy="${kesc(w.id)}">copy id</button></div>`;
     if (w.why) h += `<div class="call note"><span class="lb">Why this risk</span>${kesc(w.why)}</div>`;
+    if (w.concepts && w.concepts.length) h += `<h2>Candidate concepts</h2><p class="desc">${w.concepts.map(kesc).join(" · ")}</p>`;
     h += `<h2>Entry points</h2>${evList(w.entries)}`;
     if (w.ports && w.ports.length) h += `<h2>Ports</h2>${portList(w.ports)}`;
-    if (w.leads && w.leads.length) h += `<h2>Leads</h2><p class="muted" style="font-size:12px;margin-bottom:6px">Found while another flow was discovered. The discovery of this flow checks each one.</p>${evList(w.leads, false)}`;
-    const near = new Map();
-    for (const e of w.entries) if (e.code && CODES.has(e.code)) for (const u of CODES.get(e.code).uses) near.set(u.rule, (near.get(u.rule) || 0) + 1);
-    if (near.size) h += `<h2>Shares code with</h2>` + [...near.keys()].map(o => `<button class="share" data-go="r:${kesc(o.id)}"><div class="t">${ruleGlyph(o)}<span>${kesc(o.name)}${bang(o)}</span></div></button>`).join("");
+    if (w.leads && w.leads.length) h += `<h2>Leads</h2><p class="muted" style="font-size:12px;margin-bottom:6px">Found while another context was discovered. The discovery of this context checks each one.</p>${evList(w.leads, false)}`;
+    const near = new Set();
+    for (const e of w.entries) if (e.code && CODES.has(e.code)) for (const u of CODES.get(e.code).uses) near.add(u.el);
+    if (near.size) h += `<h2>Shares code with</h2>` + [...near].map(o => `<button class="share" data-go="${kesc(goOf(o))}"><div class="t">${elGlyph(o)}<span>${kesc(elName(o))}${bang(o)}</span></div></button>`).join("");
     h += `<h2>Discover it</h2><div class="howto">In Claude Code, in the hub, run ${cmd("/alper:discover " + w.id)}</div>`;
     return h;
   }
-  // A flow's ports: each one opens the port, which lists the flows on its other side.
+  // A context's ports: each one opens the port, which lists the contexts on its other side.
   function portList(ports) {
     return ports.filter(p => p.key).map(p => { const e = PORTS.get(p.key), other = e ? e[p.dir === "in" ? "out" : "in"].length : 0;
-      return `<button class="share" data-go="p:${kesc(p.key)}"><div class="t"><span class="kg" style="color:var(--k-port)">◆</span><span class="mono">${kesc(p.dir)} ${kesc(p.kind)} ${kesc(p.name)}${p.system ? " @" + kesc(p.system) : ""}</span></div><div class="x">${p.system ? "outside the hub" : other ? `${other} flow${other === 1 ? "" : "s"} on the other side` : "no known peer in the hub"}</div></button>`; }).join("");
+      return `<button class="share" data-go="p:${kesc(p.key)}"><div class="t"><span class="kg" style="color:var(--k-port)">◆</span><span class="mono">${kesc(p.dir)} ${kesc(p.kind)} ${kesc(p.name)}${p.system ? " @" + kesc(p.system) : ""}</span></div><div class="x">${p.system ? "outside the hub" : other ? `${other} context${other === 1 ? "" : "s"} on the other side` : "no known peer in the hub"}</div></button>`; }).join("");
   }
   function portDetail(p) {
     if (!p) return overview();
     let h = `<div class="d-kind"><span class="lb">Port</span><span class="faint mono">${kesc(p.kind)}${p.system ? " · @" + kesc(p.system) : ""}</span></div><h1 class="mono" style="font-size:15px;word-break:break-all">${kesc(p.name)}</h1>`;
-    const side = (title, list, none) => `<h2>${title}</h2>` + (list.length ? list.map(o => `<button class="share" data-go="${kesc(o.go)}"><div class="t"><span class="kg ${o.grey ? "k-flow" : ""}">${o.grey ? "●" : "◆"}</span><span>${kesc(o.name)}</span></div>${o.ev ? `<div class="x mono">${kesc(o.ev.ref)}${o.ev.symbol ? " [" + kesc(o.ev.symbol) + "]" : ""}</div>` : ""}</button>`).join("") : `<p class="muted" style="font-size:12px">${none}</p>`);
+    const side = (title, list, none) => `<h2>${title}</h2>` + (list.length ? list.map(o => `<button class="share" data-go="${kesc(o.go)}"><div class="t"><span class="kg ${o.grey ? "k-catalog" : ""}">${o.grey ? "●" : "◆"}</span><span>${kesc(o.name)}</span></div>${o.ev ? `<div class="x mono">${kesc(o.ev.ref)}${o.ev.symbol ? " [" + kesc(o.ev.symbol) + "]" : ""}</div>` : ""}</button>`).join("") : `<p class="muted" style="font-size:12px">${none}</p>`);
     const send = p.kind === "event" ? "Publish it" : p.kind === "job" ? "Enqueue it" : "Call it";
     const take = p.kind === "event" ? "Consume it" : p.kind === "job" ? "Run it" : "Serve it";
-    h += `<p class="muted" style="font-size:12px;margin-top:8px">A change to its shape reaches each flow on both sides.</p>`;
-    h += side(send, p.out, p.system ? "A system outside the hub." : "No discovered flow in the hub. A client outside the hub, or a flow not discovered yet.");
-    h += side(take, p.in, p.system ? `@${kesc(p.system)}, outside the hub.` : "No discovered flow in the hub. A flow not discovered yet, or nobody.");
+    h += `<p class="muted" style="font-size:12px;margin-top:8px">A change to its shape reaches each context on both sides.</p>`;
+    h += side(send, p.out, p.system ? "A system outside the hub." : "No discovered context in the hub. A client outside the hub, or a context not discovered yet.");
+    h += side(take, p.in, p.system ? `@${kesc(p.system)}, outside the hub.` : "No discovered context in the hub. A context not discovered yet, or nobody.");
     return h;
   }
   function codeDetail(id) {
     const c = CODES.get(id);
+    if (!c) return overview();
     let h = `<div class="d-kind"><span class="lb">Code</span><span class="faint mono">${kesc(c.repo)}</span></div><h1 class="mono" style="font-size:15px;word-break:break-all">${kesc(codeName(c))}</h1>`;
     h += `<div class="k-repos">${kesc(c.path)}</div>`;
     const by = new Map();
-    for (const u of c.uses) { if (!by.has(u.rule)) by.set(u.rule, []); by.get(u.rule).push(u.ev); }
-    h += `<h2>Used by ${by.size} rule${by.size === 1 ? "" : "s"}</h2>`;
-    if (by.size > 1) h += `<p class="muted" style="font-size:12px;margin-bottom:6px">A change here can change each of these rules.</p>`;
-    for (const [r, evs] of by) h += `<button class="share" data-go="r:${kesc(r.id)}"><div class="t">${ruleGlyph(r)}<span>${kesc(r.name)}${bang(r)}</span></div><div class="x">${evs.map(e => kesc((e.line ? "line " + e.line : "file") + (e.note ? " · " + e.note : ""))).join("<br>")}</div></button>`;
+    for (const u of c.uses) { if (!by.has(u.el)) by.set(u.el, []); by.get(u.el).push(u.ev); }
+    h += `<h2>Used by ${by.size} element${by.size === 1 ? "" : "s"}</h2>`;
+    if (by.size > 1) h += `<p class="muted" style="font-size:12px;margin-bottom:6px">A change here can change each of these concepts and rules.</p>`;
+    for (const [e, evs] of by) h += `<button class="share" data-go="${kesc(goOf(e))}"><div class="t">${elGlyph(e)}<span>${kesc(elName(e))}${bang(e)}</span></div><div class="x">${evs.map(v => kesc((v.line ? "line " + v.line : "file") + (v.note ? " · " + v.note : ""))).join("<br>")}</div></button>`;
     return h;
   }
   function overview() {
-    const s = D.summary;
+    const s = D.summary, by = s.rulesBy || {};
     let h = "";
     if (D.errors.length) h += `<div class="err"><b>Files not read</b><br>${D.errors.map(kesc).join("<br>")}</div>`;
     h += `<div class="d-kind"><span class="lb">Knowledge</span></div><h1>${kesc(HUB.name)}</h1>`;
-    if (!D.features.length && !D.flows.length) return h + `<p class="muted">No knowledge in this hub yet. In Claude Code, run ${cmd("/alper:discover")} to list the product's flows, then <span class="mono">/alper:discover &lt;flow&gt;</span> to infer the rules of one flow from the code.</p>`;
-    h += `<div class="k-stats"><div><b>${s.features}</b><span>features</span></div><div><b>${s.rules}</b><span>rules</span></div><div><b>${s.scenarios}</b><span>scenarios</span></div>`
-      + `<div><b class="s-confirmed">${s.confirmed}</b><span>confirmed</span></div><div><b class="s-inferred">${s.inferred}</b><span>to review</span></div><div><b class="bang">${s.flagged}</b><span>suspect</span></div>`
-      + `<div><b>${s.flows ? s.discovered + "/" + s.flows : "–"}</b><span>flows discovered</span></div><div><b class="${s.stale ? "stale" : ""}">${s.stale}</b><span>stale features</span></div><div><b class="${s.dev ? "devn" : ""}">${s.dev || 0}</b><span>for the developer</span></div></div>`;
+    if (!D.contexts.length && !D.catalog.length) return h + `<p class="muted">No knowledge in this hub yet. In Claude Code, run ${cmd("/alper:discover")} to list the product's contexts, then <span class="mono">/alper:discover &lt;context&gt;</span> to infer the concepts and rules of one context from the code.</p>`;
+    h += `<div class="k-stats"><div><b>${s.contexts}</b><span>contexts</span></div><div><b>${s.concepts}</b><span>concepts</span></div><div><b>${s.relations}</b><span>relations</span></div>`
+      + `<div><b>${s.rules}</b><span>rules</span></div><div><b>${s.examples}</b><span>examples</span></div><div><b class="s-confirmed">${by.confirmed || 0}</b><span>rules confirmed</span></div>`
+      + `<div><b class="s-inferred">${by.inferred || 0}</b><span>rules to review</span></div><div><b class="bang">${s.suspects}</b><span>suspect</span></div><div><b class="${s.dev ? "devn" : ""}">${s.dev || 0}</b><span>for the developer</span></div>`
+      + `<div><b>${s.catalog ? s.discovered + "/" + s.catalog : "–"}</b><span>contexts discovered</span></div><div><b class="${s.stale ? "stale" : ""}">${s.stale}</b><span>stale contexts</span></div><div><b>${s.ports}</b><span>ports</span></div></div>`;
     const row = (mark, text) => `<tr><td>${mark}</td><td>${text}</td></tr>`;
-    h += `<h2>How to read it</h2><p class="howto" style="margin-bottom:8px">Alper read the code and wrote each <b>rule</b> it found, with <b>scenarios</b> as examples. The <b>expert</b> is the person who knows how the product must behave: a PO, an analyst, or a domain specialist.</p><table class="k-key">`
-      + `<tr><th colspan="2">Status of a rule</th></tr>`
+    h += `<h2>How to read it</h2><p class="howto" style="margin-bottom:8px">Alper read the code and the schema files, and wrote the product's <b>ontology</b>: each domain <b>context</b>, its <b>concepts</b> with their attributes, relations, and states, and the <b>rules</b> the code follows, with <b>examples</b> of concrete values. The <b>expert</b> is the person who knows how the product must behave: a PO, an analyst, or a domain specialist. The expert reviews the rules and the relations.</p><table class="k-key">`
+      + `<tr><th colspan="2">Status of a rule, a relation, or a concept</th></tr>`
       + row(`<span class="s-inferred">◌ inferred</span>`, "The code does this. Nobody checked it yet.")
       + row(`<span class="s-confirmed">● confirmed</span>`, "The expert says the code does the right thing.")
-      + row(`<span class="s-wrong">✕ wrong</span>`, "The expert says the rule must be different.")
-      + row(`<span class="s-proposed">✚ proposed</span>`, "A new rule, with Alper's verdict against the other rules and the code.")
-      + `<tr><th colspan="2">Marks on a rule</th></tr>`
-      + row(`<span class="bang">! suspect</span>`, "The code does something that looks like a bug. A ring around the node.")
-      + row(`<span class="askn"><i class="mk" style="background:var(--ink)"></i>for the expert</span>`, "A question that only the expert can answer, on a rule that nobody decided yet. A white dot on the node.")
+      + row(`<span class="s-wrong">✕ wrong</span>`, "The expert says it must be different.")
+      + row(`<span class="s-proposed">✚ proposed</span>`, "A new rule, with Alper's fit against the other rules and the code, or a term from a brainstorm that no code holds yet.")
+      + `<tr><th colspan="2">Marks on a node</th></tr>`
+      + row(`<span class="bang">! suspect</span>`, "The code does something that looks like a bug. A ring around the rule.")
+      + row(`<span class="askn"><i class="mk" style="background:var(--ink)"></i>for the expert</span>`, "A question that only the expert can answer, on an element that nobody decided yet. A white dot on the node.")
       + row(`<span class="devn"><i class="mk" style="background:var(--k-dev)"></i>for the developer</span>`, "Code to fix that does not change the rule, such as a check that only the screen applies. An orange dot on the node.")
       + `<tr><th colspan="2">The graph</th></tr>`
-      + row(`<span class="faint">◦ code</span>`, "A method or a function. Two rules that use it meet there: a change to one can break the other.")
-      + row(`<span class="k-flow">● grey</span>`, "A flow of the catalog that nobody discovered yet. The <b>Flows</b> tab lists them by risk.")
+      + row(`<span>■ concept</span>`, "A thing the business names. A line between two concepts is a relation. Its rules hang on it.")
+      + row(`<span class="faint">◦ code</span>`, "A method or a function. Two elements that use it meet there: a change to one can break the other.")
+      + row(`<span class="k-catalog">● grey</span>`, "A context of the catalog that nobody discovered yet. The <b>Catalog</b> tab lists them by risk.")
       + `</table>`;
-    h += `<h2>Features</h2>` + D.features.map(f => `<button class="rule-li" data-go="f:${kesc(f.id)}"><span class="kg">◆</span><span class="nm">${kesc(f.name)}</span><span class="faint mono" style="margin-left:auto">${f.rules.length}</span></button>`).join("");
+    h += `<h2>Contexts</h2>` + D.contexts.map(c => `<button class="rule-li" data-go="x:${kesc(c.id)}"><span class="kg">◆</span><span class="nm">${kesc(c.name)}</span><span class="faint mono" style="margin-left:auto">${c.concepts.length} · ${c.rules.length}</span></button>`).join("");
     return h;
   }
   let lastDetail = "";
   function renderDetail() {
-    const id = V.sel, el = $k("detail");
-    const html = !id ? overview() : id.startsWith("r:") ? ruleDetail(RULES.get(id.slice(2))) : id.startsWith("f:") ? featureDetail(FEATS.get(id.slice(2))) : id.startsWith("w:") ? flowDetail(FLOWS.get(id.slice(2))) : id.startsWith("p:") ? portDetail(PORTS.get(id.slice(2))) : codeDetail(id.slice(2));
+    const id = V.sel, el = $k("detail"), ref = id ? id.slice(2) : "";
+    const pick = (map, f) => map.has(ref) ? f(map.get(ref)) : overview();
+    const html = !id ? overview() : id.startsWith("r:") || id.startsWith("k:") ? pick(ELS, e => e.kind === "rule" ? ruleDetail(e) : conceptDetail(e))
+      : id.startsWith("x:") ? pick(CTXS, contextDetail) : id.startsWith("w:") ? pick(CATS, catalogDetail) : id.startsWith("p:") ? portDetail(PORTS.get(ref)) : codeDetail(ref);
     const key = id || "";
     const keep = key === lastDetail ? el.scrollTop : 0;
     el.innerHTML = html; el.scrollTop = keep; lastDetail = key;
@@ -2683,7 +2736,7 @@ const KN = (() => {
   /* ---- header tools ---- */
   let qTimer = 0;
   $k("q").addEventListener("input", e => { clearTimeout(qTimer); qTimer = setTimeout(() => { V.q = fold(e.target.value.trim()); renderList(); dirty = true; }, 80); });
-  $k("t-flows").onclick = e => { V.flows = !V.flows; e.currentTarget.classList.toggle("on", V.flows); computeVisible(); reheat(0.5); dirty = true; };
+  $k("t-cat").onclick = e => { V.catalog = !V.catalog; e.currentTarget.classList.toggle("on", V.catalog); computeVisible(); reheat(0.5); dirty = true; };
   $k("t-code").onclick = e => { V.code = !V.code; e.currentTarget.classList.toggle("on", V.code); computeVisible(); reheat(0.5); dirty = true; };
   $k("t-local").onclick = e => { V.local = !V.local; e.currentTarget.classList.toggle("on", V.local); computeVisible(); reheat(0.5); setTimeout(() => fit(), 350); dirty = true; };
   $k("t-fit").onclick = () => fit();
@@ -2710,14 +2763,14 @@ const KN = (() => {
     // The view is on screen. The canvas only draws while it is.
     show(yes) {
       on = yes;
-      if (yes) { $k("none").hidden = D.features.length > 0 || D.flows.length > 0; renderChips(); fromHash(); resize(); }
+      if (yes) { $k("none").hidden = D.contexts.length > 0 || D.catalog.length > 0; renderChips(); fromHash(); resize(); }
     },
     fromHash,
     // New state from the refresh: same picture, new data. The graph keeps its places.
     update(data) {
       if (!data || JSON.stringify(data) === lastJson) return;
       load(data); reheat(0.3);
-      if (on) { $k("none").hidden = D.features.length > 0 || D.flows.length > 0; renderChips(); renderList(); renderDetail(); }
+      if (on) { $k("none").hidden = D.contexts.length > 0 || D.catalog.length > 0; renderChips(); renderList(); renderDetail(); }
       dirty = true;
     },
   };
