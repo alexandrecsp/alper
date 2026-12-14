@@ -38,7 +38,8 @@
 //       status: inferred
 //       suspect: true                       the code looks like a bug in a business rule
 //       confidence: high
-//       evidence: [...]
+//       evidence: [...]                     the product code that does it
+//       tests: [...]                        the test cases that check it; confidence high needs one
 //       suspects: [...]                     why it is suspect: the harm, in the expert's words
 //       fits: ["breaks promocoes/cupom-vip | reason"]   proposed rules only: breaks | fits | new | ambiguous
 //       examples:
@@ -174,7 +175,7 @@ const FIELDS = {
   relation: ["id", "name", "to", "cardinality", "status", "confidence", "evidence", "notes", "dev"],
   state: ["id", "name", "notes"],
   transition: ["id", "from", "to", "trigger", "status", "confidence", "evidence", "notes", "dev"],
-  rule: ["id", "about", "statement", "status", "suspect", "confidence", "evidence", "suspects", "notes", "dev", "fits", "examples"],
+  rule: ["id", "about", "statement", "status", "suspect", "confidence", "evidence", "tests", "suspects", "notes", "dev", "fits", "examples"],
   example: ["case", "given", "then"],
 };
 const SUBS = { attributes: "attribute", relations: "relation", states: "state", transitions: "transition" };
@@ -275,11 +276,14 @@ export function parseContext(src, id = "context") {
     if (r.suspect !== undefined && r.suspect !== null && typeof r.suspect !== "boolean") P.push(`${rid}: suspect is true or false`);
     Object.assign(el, {
       statement: text(r.statement), about: text(r.about) ? `${id}/${text(r.about)}` : null, suspect: r.suspect === true,
-      evidence: evidence(r.evidence, rid), suspects: lines(r.suspects, rid, "suspects"), fits: lines(r.fits, rid, "fits").map(parseFit), examples: [],
+      evidence: evidence(r.evidence, rid), tests: evidence(r.tests, rid, "tests"), suspects: lines(r.suspects, rid, "suspects"), fits: lines(r.fits, rid, "fits").map(parseFit), examples: [],
     });
     if (!el.statement) P.push(`${rid}: no statement`);
     if (!el.about) P.push(`${rid}: no about: the concept, attribute, or transition the rule is about`);
     if (el.suspect && !el.suspects.length) P.push(`${rid}: suspect with no suspects line that says why`);
+    // A rule's confidence is high only when a test checks it: the model's own sense of certainty
+    // was high for nearly every rule, so the word carried nothing for the expert.
+    if (el.confidence === "high" && !el.tests.length) P.push(`${rid}: confidence high needs a tests line: a test case that checks the rule; with none, the confidence is medium or low`);
     if (el.status === "proposed" && !el.fits.length) P.push(`${rid}: proposed with no fits line`);
     for (const f of el.fits) if (!FIT_KINDS.includes(f.kind)) P.push(`${rid}: fit "${f.kind}" is not ${FIT_KINDS.join(", ")}`);
     needEvidence(el, el.evidence);
@@ -493,11 +497,11 @@ export function danglingRelations(contexts) {
 
 export function summarize(contexts, catalog = []) {
   const status = () => Object.fromEntries(STATUSES.map(s => [s, 0]));
-  const s = { contexts: contexts.length, concepts: 0, attributes: 0, relations: 0, states: 0, transitions: 0, rules: 0, examples: 0, suspects: 0, dev: 0, rulesBy: status(), relationsBy: status(), conceptsBy: Object.fromEntries(CONCEPT_KINDS.map(k => [k, 0])) };
+  const s = { contexts: contexts.length, concepts: 0, attributes: 0, relations: 0, states: 0, transitions: 0, rules: 0, examples: 0, suspects: 0, tested: 0, dev: 0, rulesBy: status(), relationsBy: status(), conceptsBy: Object.fromEntries(CONCEPT_KINDS.map(k => [k, 0])) };
   for (const c of contexts) for (const e of elementsOf(c)) {
     s[e.kind + "s"]++;
     s.dev += e.dev.length;
-    if (e.kind === "rule") { s.rulesBy[e.status]++; s.examples += e.examples.length; if (e.suspect) s.suspects++; }
+    if (e.kind === "rule") { s.rulesBy[e.status]++; s.examples += e.examples.length; if (e.suspect) s.suspects++; if (e.tests.length) s.tested++; }
     if (e.kind === "relation") s.relationsBy[e.status]++;
     if (e.kind === "concept" && e.type in s.conceptsBy) s.conceptsBy[e.type]++;
   }
@@ -576,6 +580,7 @@ export function checkKnowledge(dir, { repoDirs, head = () => null, only = null }
     for (const p of c.ports) if (p.evidence) checkEvidence(`${c.id} port ${p.dir || "?"} ${p.key || p.name}`, p.evidence);
     for (const e of elementsOf(c)) {
       for (const ev of evidenceOf(e)) checkEvidence(e.id, ev);
+      for (const ev of e.tests || []) checkEvidence(`${e.id} test`, ev);
       if (e.kind === "rule") for (const f of e.fits)
         if ((f.kind === "breaks" || f.kind === "fits") && !rules.has(f.ref)) errors.push(`${e.id}: fit names "${f.ref}", which is not a rule id`);
     }

@@ -73,7 +73,7 @@ rules:
     about: carrinho
     statement: O frete vem da tabela, pelo CEP.
     status: confirmed
-    confidence: high
+    confidence: medium
     evidence:
       - api:src/quote.ts:18 [Cart.quote] a tabela
     notes:
@@ -477,4 +477,46 @@ test("cli: knowledge propose and set write the glossary; knowledge glossary refu
   assert.equal(b.code, 1);
   assert.match(b.json.reason, /1 error/);
   fs.rmSync(hub, { recursive: true, force: true });
+});
+
+test("tests: a rule's confidence is high only with a test case that checks it, and the check reads each test line", () => {
+  const ctx = (confidence, tests) => `name: Caixa
+repos: [api@abc1234]
+concepts:
+  - id: conta
+    name: Conta
+    kind: entity
+    definition: O que o cliente deve.
+    lives:
+      - api:src/conta.ts:1 [Conta]
+rules:
+  - id: arredonda
+    about: conta
+    statement: O total arredonda para cima.
+    confidence: ${confidence}
+    evidence:
+      - api:src/conta.ts:3 [total]
+${tests ? `    tests:\n${tests.map(t => `      - ${t}`).join("\n")}\n` : ""}    examples:
+      - case: Centavo
+        given:
+          itens: R$1,005
+        then:
+          total: R$1,01
+`;
+  const bare = parseContext(ctx("high"), "caixa");
+  assert.deepEqual(bare.problems, ["caixa/arredonda: confidence high needs a tests line: a test case that checks the rule; with none, the confidence is medium or low"]);
+  assert.deepEqual(parseContext(ctx("medium"), "caixa").problems, []);
+
+  const good = parseContext(ctx("high", ["api:test/conta.test.ts:2 [arredonda] R$1,005 vira R$1,01"]), "caixa");
+  assert.deepEqual(good.problems, []);
+  assert.deepEqual(good.rules[0].tests.map(t => [t.path, t.line, t.symbol]), [["test/conta.test.ts", 2, "arredonda"]]);
+  assert.equal(summarize([good]).tested, 1);
+
+  const api = repoWith({ "src/conta.ts": "class Conta {\n\n  total() {}\n}\n", "test/conta.test.ts": "describe('Conta', () => {\n  it('arredonda', () => {})\n})\n" });
+  const ok = hubWith({ "caixa.yaml": ctx("high", ["api:test/conta.test.ts:2 [arredonda]"]) });
+  assert.deepEqual(checkKnowledge(path.join(ok, "knowledge"), { repoDirs: { api } }).errors, []);
+  const bad = hubWith({ "caixa.yaml": ctx("high", ["api:test/nada.test.ts:2 [arredonda]"]) });
+  const errs = checkKnowledge(path.join(bad, "knowledge"), { repoDirs: { api } }).errors;
+  assert.ok(errs.some(e => e.startsWith("caixa/arredonda test:")), errs.join(" | "));
+  for (const d of [api, ok, bad]) fs.rmSync(d, { recursive: true, force: true });
 });

@@ -37,7 +37,7 @@ Return only this block. Put each line in the words that the main thread can show
 ```
 STATUS: done | blocked
 CONTEXT: <id>
-CONCEPTS: <count>   RELATIONS: <count>   TRANSITIONS: <count>   RULES: <count>   EXAMPLES: <count>   PORTS: <count>
+CONCEPTS: <count>   RELATIONS: <count>   TRANSITIONS: <count>   RULES: <count>   TESTED: <rules with a tests line>   EXAMPLES: <count>   PORTS: <count>
 SUSPECTS:
 - <rule id> | <the harm: who loses what>
 DEV:

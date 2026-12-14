@@ -95,7 +95,7 @@ rules:
     statement: O código Pix expira em 30 minutos.
     status: confirmed
     suspect: false
-    confidence: high
+    confidence: medium
     evidence:
       - payments:src/pix/charge.ts:19 [createPixCharge] expiresIn 1800
       - web:src/checkout/PixQrCode.tsx:40 [PixQrCode] mostra o contador

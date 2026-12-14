@@ -43,7 +43,7 @@ rules:
     statement: Um pedido aceita só um cupom.
     status: confirmed
     suspect: false
-    confidence: high
+    confidence: medium
     evidence:
       - api:src/coupons/apply.ts:30 [applyCoupon] substitui o cupom anterior
       - web:src/cart/CouponField.tsx:14 [CouponField]
@@ -61,7 +61,7 @@ rules:
     statement: O desconto do cupom vale sobre o subtotal, sem o frete.
     status: inferred
     suspect: false
-    confidence: high
+    confidence: medium
     evidence:
       - api:src/coupons/apply.ts:44 [applyCoupon]
       - api:src/checkout/totals.ts:52 [computeTotals] aplica o desconto depois do frete grátis

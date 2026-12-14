@@ -134,6 +134,8 @@ rules:
       - api:src/shipping/quote.ts:18 [quoteShipping] chama a tabela da transportadora
       - api:src/shipping/carrier-table.ts:5 [carrierTable]
       - web:src/cart/ShippingBox.tsx:31 [ShippingBox] pede o CEP
+    tests:
+      - api:test/shipping/quote.test.ts:12 [quoteShipping por CEP] o frete de 01310-100 com 2 kg vem da tabela
     notes:
       - PO confirmou em 2026-12-03
     examples:
@@ -155,7 +157,7 @@ rules:
     statement: Frete grátis para SP quando o subtotal passa de R$300.
     status: inferred
     suspect: true
-    confidence: high
+    confidence: medium
     evidence:
       - api:src/shipping/free-shipping.ts:12 [freeShipping] o limite de 300
       - api:src/checkout/totals.ts:47 [computeTotals] usa o subtotal antes do cupom

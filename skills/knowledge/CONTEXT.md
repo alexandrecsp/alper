@@ -54,8 +54,12 @@ Read the format at the top of `scripts/lib/knowledge.mjs` under the brief's `plu
 - **One context fits one review session with the expert.** When the rules do not fit one session, return `STATUS: blocked` with a split into two contexts, each with its entry points and concepts.
 - **At least one example for each rule**, with concrete values (amounts, dates, statuses), so the expert can check it by hand: a `case`, the inputs under `given`, and the outcome under `then`, each a block map. Write an example for each branch that the expert would decide differently.
 - **Write in the brief's language**, and use the glossary's words.
-- **Each rule has evidence**: `repo:path:line [Unit] what this line decides`. The unit is the method or function that holds the line, so the graph links elements by the logic they share.
-- **`confidence`**: `high` when you read the whole path from the entry point; `medium` when a step is inferred (a value from configuration, a caller you did not read); `low` when you are unsure what the code does at run time.
+- **Each rule has evidence**: `repo:path:line [Unit] what this line decides`, in the product code. The unit is the method or function that holds the line, so the graph links elements by the logic they share.
+- **`tests`** lists each test case that checks the rule, in the same format: the line of the case, and the case's name as the unit (`api:test/conta.test.ts:42 [arredonda para cima]`). A test case checks the rule when it calls the code and asserts the rule's outcome. A test that only passes through the code is not one. Search the repo's tests for each rule. Check: each rule has a `tests` line, or you searched the tests and found none.
+- **`confidence`** says how the rule is known:
+  - `high`: a test case in `tests` checks it. `cli knowledge check` refuses `high` with no `tests` line.
+  - `medium`: no test checks it, and you read every step from the entry point to the outcome.
+  - `low`: no test checks it, and a step is inferred: a value from configuration or data, a caller you did not read, or code you are unsure of at run time.
 - **Ask, do not guess.** A note holds a question that only the expert can answer: a business choice that the code made, such as which contract a ticket goes to. A suspect sign is not a note: see [Suspects](#suspects).
 - **Quote a line that holds ": "** in `notes`, `dev`, and `suspects`: unquoted, YAML reads it as a map, and the check refuses it.
 

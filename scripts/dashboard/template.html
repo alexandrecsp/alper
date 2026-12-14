@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The dashboard's own version, apart from the plugin's. Bump it when this page changes. -->
-<meta name="alper-dashboard-version" content="1.21.1">
+<meta name="alper-dashboard-version" content="1.21.2">
 <title>Alper · __ALPER_TITLE__</title>
 <!-- Built by the Alper dashboard server on each request. Read-only. -->
 <script src="mermaid.min.js"></script>
@@ -2576,7 +2576,7 @@ const KN = (() => {
     const c = r.ctx;
     let h = `<div class="d-kind"><span class="k-badge s-${r.status}">${GLYPH[r.status]} ${r.status}</span>${r.suspect ? `<span class="k-badge bang">! suspect</span>` : ""}<span class="lb">Rule</span></div>`;
     h += `<h1>${kesc(r.statement)}</h1>`;
-    h += `<div class="k-meta"><span>in <a class="link" data-go="x:${kesc(c.id)}">${kesc(c.name)}</a></span>${r.about ? `<span>about ${elLink(r.about)}</span>` : ""}${r.confidence ? `<span>confidence: <b>${kesc(r.confidence)}</b></span>` : ""}<span>${r.examples.length} examples</span></div>`;
+    h += `<div class="k-meta"><span>in <a class="link" data-go="x:${kesc(c.id)}">${kesc(c.name)}</a></span>${r.about ? `<span>about ${elLink(r.about)}</span>` : ""}${r.confidence ? `<span>confidence: <b>${kesc(r.confidence)}</b></span>` : ""}<span>${r.examples.length} examples</span><span>${r.tests && r.tests.length ? `${r.tests.length} test${r.tests.length === 1 ? "" : "s"}` : "no test"}</span></div>`;
     h += `<div class="rid"><code>${kesc(r.id)}</code><button class="copy" data-copy="${kesc(r.id)}">copy id</button></div>`;
     for (const v of r.fits) h += `<div class="call ${kesc(v.kind)}"><span class="lb">${kesc(VERDICT[v.kind] || v.kind)}</span>${v.ref ? elLink(v.ref) + "<br>" : ""}${kesc(v.reason)}</div>`;
     for (const s of r.suspects) h += r.suspect ? `<div class="call suspect"><span class="lb">Suspect</span>${kesc(s)}</div>` : `<div class="call note"><span class="lb">Was suspect</span>${kesc(s)}</div>`;
@@ -2586,6 +2586,7 @@ const KN = (() => {
     const named = [...ELS.values()].filter(o => o.kind === "rule" && o !== r && (o.fits.some(v => v.ref === r.id) || r.fits.some(v => v.ref === o.id)));
     h += sharesHtml(r, named);
     if (r.evidence.length) h += `<h2>Evidence</h2>${evList(r.evidence)}`;
+    h += `<h2>Tests</h2>` + (r.tests && r.tests.length ? evList(r.tests, false) : `<p class="muted" style="font-size:12px">No test checks this rule.</p>`);
     h += `<h2>Decide</h2><div class="howto">This page is read-only. In Claude Code, in the hub, ask for one of:<ul>
       <li>confirm <code>${kesc(r.id)}</code></li><li>mark <code>${kesc(r.id)}</code> wrong, and say why</li>
       <li>propose a new rule for <code>${kesc(c.id)}</code></li></ul></div>`;
@@ -2688,7 +2689,7 @@ const KN = (() => {
     if (!D.contexts.length && !D.catalog.length) return h + `<p class="muted">No knowledge in this hub yet. In Claude Code, run ${cmd("/alper:knowledge")} to list the product's contexts, then <span class="mono">/alper:knowledge &lt;context&gt;</span> to infer the concepts and rules of one context from the code.</p>`;
     h += `<div class="k-stats"><div><b>${s.contexts}</b><span>contexts</span></div><div><b>${s.concepts}</b><span>concepts${s.conceptsBy ? ` · ${s.conceptsBy.entity} entities` : ""}</span></div><div><b>${s.relations}</b><span>relations</span></div>`
       + `<div><b>${s.rules}</b><span>rules</span></div><div><b>${s.examples}</b><span>examples</span></div><div><b class="s-confirmed">${by.confirmed || 0}</b><span>rules confirmed</span></div>`
-      + `<div><b class="s-inferred">${by.inferred || 0}</b><span>rules to review</span></div><div><b class="bang">${s.suspects}</b><span>suspect</span></div><div><b class="${s.dev ? "devn" : ""}">${s.dev || 0}</b><span>for the developer</span></div>`
+      + `<div><b class="s-inferred">${by.inferred || 0}</b><span>rules to review</span></div><div><b>${s.tested || 0}/${s.rules}</b><span>rules with a test</span></div><div><b class="bang">${s.suspects}</b><span>suspect</span></div><div><b class="${s.dev ? "devn" : ""}">${s.dev || 0}</b><span>for the developer</span></div>`
       + `<div><b>${s.catalog ? s.discovered + "/" + s.catalog : "–"}</b><span>contexts discovered</span></div><div><b class="${s.stale ? "stale" : ""}">${s.stale}</b><span>stale contexts</span></div><div><b>${s.ports}</b><span>ports</span></div></div>`;
     const row = (mark, text) => `<tr><td>${mark}</td><td>${text}</td></tr>`;
     h += `<h2>How to read it</h2><p class="howto" style="margin-bottom:8px">Alper read the code and the schema files, and wrote the product's <b>ontology</b>: each domain <b>context</b>, its <b>concepts</b> with their attributes, relations, and states, and the <b>rules</b> the code follows, with <b>examples</b> of concrete values. The <b>expert</b> is the person who knows how the product must behave: a PO, an analyst, or a domain specialist. The expert reviews the rules and the relations.</p><table class="k-key">`
