@@ -1,6 +1,5 @@
 # One domain context of the product's ontology, inferred from the code and the schema files
-# in the repos. A draft of the format (F0 of the ontology plan): fake data, the same product
-# as checkout-frete.feature. Only the expert changes a status to confirmed or wrong.
+# in the repos. A sample of the format: fake data for a fake shop. Only the expert changes a status to confirmed or wrong.
 #
 # Each element (concept, attribute, relation, state, transition, rule) has an id, a status
 # (inferred | confirmed | wrong | proposed), a confidence (high | medium | low), and evidence

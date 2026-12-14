@@ -41,7 +41,7 @@ From a clone of this repo:
 /alper:improve-codebase      # deepening candidates as an offline HTML review; the one you pick becomes a spec
 ```
 
-`/alper:discover` asks your intent in a round, as brainstorm does, or takes it in words (`/alper:discover checkout and refund`). It writes the business rules of each flow as Gherkin in the hub's `knowledge/` folder, with the code each rule comes from, and flags rules that look like a bug. Several flows run in parallel, one `discoverer` agent each. The expert (a PO, an analyst, or anyone who knows how the product must behave) reads them in the dashboard's Knowledge view, and decides on the rules in a review round. A proposed rule is checked against the other rules and the code.
+`/alper:discover` asks your intent in a round, as brainstorm does, or takes it in words (`/alper:discover checkout and refund`). It infers the product's ontology: for each domain context, its concepts, their attributes, relations, states, and transitions, and the business rules, each with concrete examples and the code or schema file it comes from. It writes one YAML file for each context in the hub's `knowledge/` folder, and flags rules that look like a bug. Several contexts run in parallel, one `modeler` agent each. The CLI writes `GLOSSARY.md` from the concepts. The expert (a PO, an analyst, or anyone who knows how the product must behave) reads them in the dashboard's Knowledge view, and decides on the rules and relations in a review round. A proposed rule is checked against the other rules and the code.
 
 `/alper:handoff` writes a side task that came up mid-phase into one file, so a fresh session picks it up with `/alper:handoff pickup` while this one goes on. `/alper:status` lists the pending ones.
 
@@ -63,7 +63,7 @@ The **hub** is a git repo for one product. Run Alper from it.
 | `repos/<name>.yaml` | yes | One profile for each repo: remote, check commands, architecture, commit prefix, test mode |
 | `GLOSSARY.md` | yes | The product's words |
 | `docs/adr/` | yes | Cross-repo ADRs |
-| `knowledge/` | yes | One `.feature` file for each flow that `/alper:discover` inferred |
+| `knowledge/` | yes | The ontology that `/alper:discover` inferred: one `<context>.yaml` file for each domain context, and the `contexts.yaml` catalog |
 | `.local/repos.yaml` | no | The local path of each repo on this machine |
 | `.local/specs/<id>/` | no | The spec, brainstorm record, prototype records, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
 | `.local/archive/<id>/` | no | Specs that `/alper:hub-sanitization` archived |
@@ -132,7 +132,7 @@ Unblock runs only after you pick an option. It resets only the counter of the br
 | `standards-reviewer` | Diff against the repo profile, pattern picks, a security checklist, and a smell baseline | sonnet |
 | `judge` | Gives each finding a verdict: fix, defer, or reject | opus |
 | `designer` | Writes one piece of a prototype: a UI variant, the switcher, or a state demo | sonnet |
-| `discoverer` | Infers the business rules of one flow from the code, as one feature file. Runs in parallel with the other flows. | opus |
+| `modeler` | Infers the ontology of one domain context (concepts, relations, states, rules) from the code and the schema files, as one YAML file. Runs in parallel with the other contexts. | opus |
 
 Override a model in `alper.yaml`: `models: { designer: opus, judge: opus }`.
 
