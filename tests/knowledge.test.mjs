@@ -413,14 +413,14 @@ test("propose: a term becomes a proposed concept; a new context gets its file; a
   const hub = hubWith({ "frete.yaml": FRETE });
   const dir = path.join(hub, "knowledge"), file = path.join(dir, "frete.yaml");
   const before = fs.readFileSync(file, "utf8");
-  const r = proposeConcept(dir, "frete/lista", "name: Lista de desejos\nkind: entity\ndefinition: \"Itens: para depois.\"\nsynonyms: [wishlist]\navoid:\n  - favoritos\n");
+  const r = proposeConcept(dir, "frete/lista", "name: Lista de desejos\nkind: entity\ndefinition: \"Itens: para depois.\"\nsynonyms: [wishlist]\navoid:\n  - favoritos\ndistinct:\n  - Carrinho\n");
   assert.deepEqual([r.element, r.status, r.replaced, r.created], ["frete/lista", "proposed", false, false]);
   const after = fs.readFileSync(file, "utf8");
   assert.ok(after.startsWith(before.slice(0, before.indexOf("rules:"))), "the lines before stay as they are");
   const c = parseContext(after, "frete");
   assert.deepEqual(c.problems, parseContext(before, "frete").problems);
   const k = c.concepts.find(x => x.id === "frete/lista");
-  assert.deepEqual([k.name, k.type, k.definition, k.synonyms, k.avoid, k.status, k.lives], ["Lista de desejos", "entity", "Itens: para depois.", ["wishlist"], ["favoritos"], "proposed", []]);
+  assert.deepEqual([k.name, k.type, k.definition, k.synonyms, k.avoid, k.distinct, k.status, k.lives], ["Lista de desejos", "entity", "Itens: para depois.", ["wishlist"], ["favoritos"], ["Carrinho"], "proposed", []]);
   assert.equal(c.rules.length, parseContext(before, "frete").rules.length);
 
   // A proposed concept is replaced: the brainstorm settled a new meaning.
@@ -452,8 +452,8 @@ test("glossary: one row for each concept that is not wrong, by name, with its st
   const md = glossaryMarkdown([c]);
   const rows = md.split("\n").filter(l => l.startsWith("| ") && !l.startsWith("| Term"));
   assert.deepEqual(rows, [
-    "| Carrinho | entity | Os itens ainda não pagos. | pedido | cart | Frete | confirmed |",
-    "| Item \\| linha | entity | Um produto no carrinho. |  |  | Frete | inferred |",
+    "| Carrinho | entity | Os itens ainda não pagos. | pedido | cart |  | Frete | confirmed |",
+    "| Item \\| linha | entity | Um produto no carrinho. |  |  |  | Frete | inferred |",
   ]);
   assert.equal(glossaryMarkdown([]), fs.readFileSync(path.join(ROOT, "templates", "GLOSSARY.md"), "utf8").replace(/\r\n/g, "\n"));
 });
@@ -461,10 +461,10 @@ test("glossary: one row for each concept that is not wrong, by name, with its st
 test("cli: knowledge propose and set write the glossary; knowledge glossary refuses while a file has an error", () => {
   const hub = hubWith({ "frete.yaml": FRETE });
   const gl = path.join(hub, "GLOSSARY.md");
-  const p = alperIn(hub, "name: Lista\nkind: entity\ndefinition: Itens salvos.\n", "knowledge", "propose", "frete/lista");
+  const p = alperIn(hub, "name: Lista\nkind: entity\ndefinition: Itens salvos.\ndistinct: [Carrinho]\n", "knowledge", "propose", "frete/lista");
   assert.equal(p.code, 0, p.out);
   assert.deepEqual([p.json.status, p.json.glossary.written, p.json.glossary.terms], ["proposed", true, 3]);
-  assert.match(fs.readFileSync(gl, "utf8"), /\| Lista \| entity \| Itens salvos\. \|  \|  \| Frete \| proposed \|/);
+  assert.match(fs.readFileSync(gl, "utf8"), /\| Lista \| entity \| Itens salvos\. \|  \|  \| Carrinho \| Frete \| proposed \|/);
   const no = alperIn(hub, "name: Carrinho\nkind: entity\ndefinition: x\n", "knowledge", "propose", "frete/carrinho");
   assert.equal(no.code, 1);
   const s = alper(hub, "knowledge", "set", "frete/item", "--status", "wrong");

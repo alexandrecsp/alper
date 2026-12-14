@@ -22,6 +22,7 @@
 //       kind: entity                        entity | value | event | role (on the parsed object: type)
 //       synonyms: [cart]                    each repo's own word for it
 //       avoid: [pedido]                     the words not to use for it
+//       distinct: [Pedido]                  the terms it is not to be confused with
 //       definition: Os itens que o cliente ainda não pagou.
 //       status: inferred                    inferred (the default) | confirmed | wrong | proposed
 //       confidence: high                    high | medium | low
@@ -170,7 +171,7 @@ export function parsePort(s) {
 // otherwise drop a value with no sign.
 const FIELDS = {
   context: ["context", "name", "language", "repos", "inferred", "description", "ports", "concepts", "rules"],
-  concept: ["id", "name", "kind", "synonyms", "avoid", "definition", "status", "confidence", "lives", "attributes", "relations", "states", "transitions", "notes", "dev"],
+  concept: ["id", "name", "kind", "synonyms", "avoid", "distinct", "definition", "status", "confidence", "lives", "attributes", "relations", "states", "transitions", "notes", "dev"],
   attribute: ["id", "name", "meaning", "status", "confidence", "evidence", "notes", "dev"],
   relation: ["id", "name", "to", "cardinality", "status", "confidence", "evidence", "notes", "dev"],
   state: ["id", "name", "notes"],
@@ -234,7 +235,7 @@ export function parseContext(src, id = "context") {
     const el = element(c, "concept", `${id}: concept ${text(c.id) || "#" + (i + 1)}`, cid);
     Object.assign(el, {
       name: text(c.name) || text(c.id), type: text(c.kind), definition: text(c.definition),
-      synonyms: lines(c.synonyms, cid, "synonyms"), avoid: lines(c.avoid, cid, "avoid"),
+      synonyms: lines(c.synonyms, cid, "synonyms"), avoid: lines(c.avoid, cid, "avoid"), distinct: lines(c.distinct, cid, "distinct"),
       lives: evidence(c.lives, cid, "lives"), attributes: [], relations: [], states: [], transitions: [],
     });
     if (!el.definition) P.push(`${cid}: no definition`);
@@ -716,14 +717,14 @@ const cell = s => String(s).replace(/\s*\r?\n\s*/g, " ").replace(/\|/g, "\\|").t
 export function glossaryMarkdown(contexts) {
   const terms = contexts.flatMap(c => c.concepts.filter(k => k.status !== "wrong").map(k => ({ ...k, ctx: c.name })))
     .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const rows = terms.map(k => `| ${[k.name, k.type, k.definition, k.avoid.join(", "), k.synonyms.join(", "), k.ctx, k.status].map(cell).join(" | ")} |`);
+  const rows = terms.map(k => `| ${[k.name, k.type, k.definition, k.avoid.join(", "), k.synonyms.join(", "), k.distinct.join(", "), k.ctx, k.status].map(cell).join(" | ")} |`);
   return [
     "# Product glossary",
     "",
     "The product's own words: one row for each concept of the ontology in `knowledge/`. The CLI writes this file (`alper knowledge glossary`), so a change goes through a concept: `/alper:knowledge` infers it from the code, and `/alper:brainstorm` proposes it. Prototypes, specs, tickets, and code use these words.",
     "",
-    "| Term | Kind | Meaning | Words to avoid | In the repos | Context | Status |",
-    "|---|---|---|---|---|---|---|",
+    "| Term | Kind | Meaning | Words to avoid | In the repos | Not to be confused with | Context | Status |",
+    "|---|---|---|---|---|---|---|---|",
     ...rows,
     "",
   ].join("\n");
@@ -731,7 +732,7 @@ export function glossaryMarkdown(contexts) {
 
 // ------------------------------------------------------------------ propose
 
-const PROPOSE_FIELDS = ["name", "kind", "definition", "synonyms", "avoid", "notes"];
+const PROPOSE_FIELDS = ["name", "kind", "definition", "synonyms", "avoid", "distinct", "notes"];
 
 // Record a term that a brainstorm settled as a proposed concept of a context: src is a YAML map
 // of the fields in PROPOSE_FIELDS. A new context gets its file. A concept that is already
@@ -774,7 +775,7 @@ export function proposeConcept(dir, id, src, { contextName = null } = {}) {
   if (f && !f.inline) for (let i = f.at + 1; i < f.end; i++) if (!blankLine(L[i])) { ind = indentOf(L[i]); break; }
   const pad = " ".repeat(ind + 2);
   const block = [`${" ".repeat(ind)}- id: ${key}`, `${pad}name: ${scalarToYaml(one(doc.name))}`, `${pad}kind: ${text(doc.kind)}`];
-  for (const k of ["synonyms", "avoid"]) {
+  for (const k of ["synonyms", "avoid", "distinct"]) {
     const v = listOf(k);
     if (v.length) block.push(`${pad}${k}:`, ...v.map(x => `${pad}  - ${scalarToYaml(x)}`));
   }

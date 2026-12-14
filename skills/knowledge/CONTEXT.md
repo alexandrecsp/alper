@@ -39,7 +39,7 @@ Read the format at the top of `scripts/lib/knowledge.mjs` under the brief's `plu
   - `value`: a measure or a description with no identity of its own, that the business names and decides on (the shipping cost, a delivery window). A value that only one concept holds, with no rule of its own, is an attribute of that concept, not a concept.
   - `event`: a thing that happens at a moment, that the code records or publishes (a payment approved, an order shipped). A change of status is a transition; it is an event only when the code records or publishes it on its own.
   - `role`: a part that a person or a system plays (a VIP customer, the carrier). A role that is only a flag on an entity is an attribute or a state of it.
-- **Name it in the glossary's words**, in the brief's language. Put each repo's own word for it in `synonyms`, and the words the glossary avoids in `avoid`. A code name goes in the evidence, never in a name.
+- **Name it in the glossary's words**, in the brief's language. Put each repo's own word for it in `synonyms`, the words the glossary avoids in `avoid`, and the glossary's "Not to be confused with" terms in `distinct`. A code name goes in the evidence, never in a name.
 - **`definition`** is one sentence that a person who does not read code understands.
 - **`lives`** lists where the concept is declared: its schema line and its class or type, one line in each repo that holds it.
 - **An attribute** is a field with a business meaning that the expert can check: an amount and its currency, a unit, a date and what it marks, the values it takes. An id, a timestamp with no business meaning, and a foreign key are not attributes.

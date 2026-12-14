@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The dashboard's own version, apart from the plugin's. Bump it when this page changes. -->
-<meta name="alper-dashboard-version" content="1.21.2">
+<meta name="alper-dashboard-version" content="1.21.3">
 <title>Alper · __ALPER_TITLE__</title>
 <!-- Built by the Alper dashboard server on each request. Read-only. -->
 <script src="mermaid.min.js"></script>
@@ -2599,7 +2599,7 @@ const KN = (() => {
     h += `<div class="k-meta"><span>in <a class="link" data-go="x:${kesc(c.id)}">${kesc(c.name)}</a></span>${k.confidence ? `<span>confidence: <b>${kesc(k.confidence)}</b></span>` : ""}<span>${k.rules.length} rules</span></div>`;
     h += `<div class="rid"><code>${kesc(k.id)}</code><button class="copy" data-copy="${kesc(k.id)}">copy id</button></div>`;
     if (k.definition) h += `<p class="desc">${kesc(k.definition)}</p>`;
-    if (k.synonyms.length || k.avoid.length) h += `<div class="k-meta">${k.synonyms.length ? `<span>in the repos: <b>${k.synonyms.map(kesc).join(", ")}</b></span>` : ""}${k.avoid.length ? `<span>words to avoid: <b>${k.avoid.map(kesc).join(", ")}</b></span>` : ""}</div>`;
+    if (k.synonyms.length || k.avoid.length || (k.distinct && k.distinct.length)) h += `<div class="k-meta">${k.synonyms.length ? `<span>in the repos: <b>${k.synonyms.map(kesc).join(", ")}</b></span>` : ""}${k.avoid.length ? `<span>words to avoid: <b>${k.avoid.map(kesc).join(", ")}</b></span>` : ""}${k.distinct && k.distinct.length ? `<span>not to be confused with: <b>${k.distinct.map(kesc).join(", ")}</b></span>` : ""}</div>`;
     h += calls(k);
     if (k.status === "proposed" && !k.lives.length) h += `<div class="call note"><span class="lb">Proposed</span>A term from a brainstorm. No code holds it yet: the next discovery of <code>${kesc(c.id)}</code> finds it, or leaves it proposed.</div>`;
     if (k.attributes.length) h += `<h2>Attributes</h2>` + k.attributes.map(a => `<div class="rule-li">${st(a)}<span class="nm"><b>${kesc(a.name)}</b>${a.meaning ? ` <span class="muted">${kesc(a.meaning)}</span>` : ""}</span></div>`).join("");
