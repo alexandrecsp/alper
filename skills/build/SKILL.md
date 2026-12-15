@@ -138,7 +138,7 @@ When Unblock ends with the stop cleared, end the call with this line: `Run /clea
 
 ## Unblock
 
-The developer decides how to clear a stop. You find the facts, ask, and run the commands. The developer types no shell command.
+The developer decides how to clear a stop. You find the facts, ask, and run the commands.
 
 1. **Find the cause.** Read the stop line in `alper status <spec>`, the stopped ticket file (its `stopReason`, Test plan, and `unblocks`), and the ticket's `stash` from `resume`. Run `alper handoff list`. When a pending handoff has this spec as `spec` or `from`, and its phase is `build`, read it with `alper handoff show <name>` first: it can hold the cause and a fix already applied. Check each fact in its Verified section against git, and each Assumed one before you rely on it. The step ends when you can state the cause in one sentence, with its evidence.
 2. **Ask.** Ask the developer one round with `AskUserQuestion`. Each option is one way to resolve the cause, with the commands you will run for it and their effect. Mark your recommended option. Always add the option "Keep the stop". The options for each brake:

@@ -63,7 +63,7 @@ Read each sentence and ask: does the agent act differently with it? When the ans
 - [ ] **Test seam** names the interface the tests go through, and one prior-art file.
 - [ ] Each **acceptance criterion** is observable through the seam: an input and the expected result.
 - [ ] **Context** holds pointers with conditions: spec sections, ADRs, the provider ticket of a contract, the prototype's `verdict.md` for a screen.
-- [ ] Each **acceptance criterion** splits into clauses that builder can each give one Test plan row. The Test plan table stays empty: builder writes it with `alper plan`, and only `alper commit` marks a criterion `[x]`.
+- [ ] Each **acceptance criterion** splits into clauses that builder can each give one Test plan row.
 - [ ] A ticket on a changed contract names its step (expand, migrate, or contract) and points to the pinned shape in the spec.
 - [ ] The ticket, its pointers, and the code it touches fit one fresh context window.
 
@@ -78,7 +78,7 @@ Read each sentence and ask: does the agent act differently with it? When the ans
 - [ ] **Goal** states what works end to end, across which repos.
 - [ ] **Shape** marks only this milestone's modules `new` or `changed`, with the same names as the spec's module map.
 - [ ] **Acceptance check** names behavior that a person could observe, not code.
-- [ ] `stories` lists each user story that the acceptance check proves. Each story of the spec is in at least one milestone (`alper validate` refuses an orphan story).
+- [ ] `stories` lists each user story that the acceptance check proves.
 - [ ] `check.md` says how to run the check from the hub, and what a pass looks like.
 
 ### Spec and brainstorm record

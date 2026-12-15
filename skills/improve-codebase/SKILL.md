@@ -85,7 +85,7 @@ Done when both questions have an answer.
       - **Verified:** the survey's FACTS and DELETION lines, each with its source.
       - **Assumed:** each claim that no file or command proved, and each domain word for the new module that `GLOSSARY.md` does not hold.
       - **Next step:** `/alper:brainstorm <spec ID>`.
-      - **Suggested skills:** `brainstorm` for What (which behavior stays) and How; `patterns` DESIGN-TWICE.md for the deeper interface.
+      - **Suggested skills:** `brainstorm` for What (which behavior stays) and How; `brainstorm` DESIGN-TWICE.md for the deeper interface.
       - **Pointers:** the review's absolute path and the candidate's `id`, and its files.
    3. Tell the developer the spec ID, and that `/alper:brainstorm <spec ID>` starts from the handoff.
 3. **For the picked candidate, with no hub:** show the candidate's title, problem, solution, and files in chat. Say that brainstorm and spec need a hub, and offer `/alper:setup`.

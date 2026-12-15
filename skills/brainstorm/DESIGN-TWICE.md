@@ -2,7 +2,7 @@
 
 The first design of an interface is rarely the best one (Ousterhout, _A Philosophy of Software Design_). Several `architect` agents each design the interface under a different constraint. You compare their designs, and the designs become the options of one round question.
 
-Use it in brainstorm's "How" phase, before you ask a question about a module's interface or a cross-repo contract whose shape the developer has not named. The words come from [MODULES.md](MODULES.md).
+Use it in brainstorm's "How" phase, before you ask a question about a module's interface or a cross-repo contract whose shape the developer has not named. The words come from [MODULES.md](../patterns/MODULES.md).
 
 ## Steps
 

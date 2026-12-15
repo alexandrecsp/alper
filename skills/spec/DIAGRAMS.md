@@ -11,7 +11,7 @@ You draw each diagram. The CLI checks only what a script can check, and refuses 
 | Milestone shape | `milestone.md`, `## Shape` | a `flowchart` or `graph` (`alper new-milestone`, `alper validate`) |
 | Tracer bullet | the ticket, `## Tracer bullet` | a `flowchart` or `graph`, with a node marked `seam`, except a test-setup ticket or a no-tests repo (`alper new-ticket`, `alper validate`) |
 
-**Syntax.** The same commands, and `alper spec-confirm`, parse every `mermaid` block with the plugin's own mermaid, the copy that the dashboard draws with. A block that does not parse is an error that names the block, its line, and the fix. Fix it and run the command again. `alper mermaid-check <file>...` checks any markdown or HTML file. The usual cause: a label with `( ) [ ] { } |` and no double quotes. Write `a["Call foo(x)"]`, not `a[Call foo(x)]`.
+The same commands, and `alper spec-confirm`, also parse each block: see [Syntax](#syntax).
 
 Draw the **smallest view** that makes the point: one idea for each diagram, about 12 nodes or fewer, labeled with the glossary's words. When a diagram needs a paragraph to be understood, draw it again. When the prose only repeats the diagram, cut the prose.
 
@@ -89,8 +89,8 @@ flowchart LR
 
 ## Syntax
 
-A block that does not parse shows as code in the dashboard. Write it to parse the first time:
+The commands parse every `mermaid` block with the plugin's own mermaid, the copy that the dashboard draws with. A block that does not parse is an error that names the block, its line, and the fix. Fix it and run the command again. `alper mermaid-check <file>...` checks any markdown or HTML file. Write each block to parse the first time:
 
-- Give each node a short camelCase id (`exporter`, `invoiceRepo`), and put its name in a quoted label: `exporter["InvoiceExporter.toCsv()"]`. The quotes keep parentheses, slashes, and commas from breaking the parse.
+- Give each node a short camelCase id (`exporter`, `invoiceRepo`), and put its name in a quoted label: `exporter["InvoiceExporter.toCsv()"]`. The quotes keep `( ) [ ] { } |`, slashes, and commas from breaking the parse.
 - The word `end` breaks the parse as an id. Name that node `done`.
 - Write one statement on each line, and the `classDef` lines last.

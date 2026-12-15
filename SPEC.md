@@ -268,7 +268,7 @@ Each repo profile holds:
 - "What" runs first. When its frontier is empty, Alper shows a summary and waits for confirmation. Then "How" starts.
 - "How" picks a pattern or "none" for each module and each cross-repo contract, from the `patterns` skill.
 - Every question goes to the developer in words first. A question that comes back unsettled, about how a screen looks or how a state model behaves, can return with "build a prototype" as one option. That option is never the recommendation, so "ok" never starts a prototype. The `prototype` skill runs only when the developer picks it.
-- **Design it twice:** before "How" asks about a module's interface or a cross-repo contract whose shape is open, several `architect` agents each design it under a different constraint (small, flexible, common caller, ports, additive). Their designs become the question's options. The `patterns` skill's `DESIGN-TWICE.md` holds the steps.
+- **Design it twice:** before "How" asks about a module's interface or a cross-repo contract whose shape is open, several `architect` agents each design it under a different constraint (small, flexible, common caller, ports, additive). Their designs become the question's options. The `brainstorm` skill's `DESIGN-TWICE.md` holds the steps.
 - Output: the product glossary and cross-repo ADRs in the hub, and the prototype records in the spec folder. Repo-only ADRs go in that repo on the spec branch.
 
 ### Prototype (`prototype` skill)

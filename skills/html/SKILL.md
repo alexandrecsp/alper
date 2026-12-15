@@ -15,8 +15,6 @@ You write only the **body**: the sections, the cards, and the diagrams. `alper h
 - the file path: `<hub>/.local/reports/<kind>-<stamp>.html`, or the OS temp folder with no hub;
 - the offline mermaid: it copies the plugin's own copy next to the file when the body draws a mermaid diagram. It refuses a mermaid block that does not parse, with its line and the fix.
 
-The page works offline, by double-click, with no network. The CDN pages that other tools write break with no error when a proxy, a firewall, or a security hook blocks the CDN. Alper's pages do not.
-
 ## 1. Pick the kind
 
 | Kind | Use it for | Template |

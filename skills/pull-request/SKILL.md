@@ -204,5 +204,3 @@ sequenceDiagram
 ```
 
 - **The whole block**, when most of it is new, or when a cut would hide the order or the owner.
-
-The menu of visuals comes from Dex Horthy's `show-me` skill (humanlayer), through Matt Pocock's `pr` skill.

@@ -35,7 +35,7 @@ Each round:
 
    The step ends when the round holds no question that a pending fact can settle.
 4. Write the round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`: questions grouped under categories, each with its options and a recommended answer. Send every frontier question in it through `alper ask --spec <id>`. It puts the keystone first, keeps at most `roundCap` questions, numbers them, and records the round.
-5. Read the developer's reply by ROUND-FORMAT.md's **Reading the answers**. Record it with `alper answer --spec <id> <token>...`.
+5. Record the developer's reply with `alper answer --spec <id> <token>...`, by ROUND-FORMAT.md's step 4.
 6. When an answer is not clear, ask again in the next round.
 
 **What, then How.** A "What" decision leaves the implementation open: two different builds could both satisfy it. A "How" decision picks between builds. During "What", **park** each "How" question: write it under Parked for How in `brainstorm.md`, and keep it out of the round. During "How", a gap in "What" goes into the next round with the `(What)` tag. Hold back the "How" questions that depend on it until it is answered.
@@ -56,7 +56,7 @@ When the developer confirms it, run `alper what-confirm <id>`. It checks that th
 
 1. Read the cross-repo ADRs in the hub's `docs/adr/`. Then start `architect` with `task: how` (model from `alper model architect`). Brief: `cli`, `hub`, `spec`, `brainstorm`, `profiles`, and `repos`.
 2. Ask its decisions as rounds, with the parked questions in the first one: each module's and each contract's pattern pick (or `none`, the default) with its reason, the cross-repo contracts, the test seams, and the base branch rules. Its options, recommendations, and flips become the round's options, recommendations, and `flip` fields. Give `assume: true` to each question whose wrong answer is cheap to undo (ROUND-FORMAT.md, **Assumed questions**).
-3. **Design it twice.** Before you ask a question about a module's interface or a cross-repo contract, and the developer has not named its shape, run `${CLAUDE_PLUGIN_ROOT}/skills/patterns/DESIGN-TWICE.md`. Its designs become that question's options.
+3. **Design it twice.** Before you ask a question about a module's interface or a cross-repo contract, and the developer has not named its shape, run `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/DESIGN-TWICE.md`. Its designs become that question's options.
 4. **Each changed contract** gets a question: do its consumers change too, or does the contract stay compatible (an additive change)? Name the consumers in the question.
 5. A pick that changes a brownfield repo's architecture needs an ADR in that repo. No ADR, no change.
 6. Record the answers under How decisions, Contracts, and Test seams.

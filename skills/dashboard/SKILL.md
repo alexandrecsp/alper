@@ -49,13 +49,4 @@ The server starts on the saved port, else 7480. When that port is busy, the serv
 
 ## The page
 
-- Only the server serves the page. No command writes a page into the hub. Other skills run `alper dashboard up` to give the developer the URL.
-- The server reads the hub fresh from its files and git on each request. It writes nothing to a hub. It also serves the files of each spec's `prototypes/` folder at `/h/<id>/f/<path>`, in a sandbox, so the Prototypes links open. It listens on 127.0.0.1 only, and answers only to `127.0.0.1` and `localhost`. It is never published or shared.
-- `/` lists the hubs. With one hub, it opens that hub.
-- The page loads its state again every 10 seconds (the hub's `dashboard.refresh`) and redraws in place, with no reload. The **Live** button pauses and resumes it. When a read fails or the server does not answer, the button shows **Stale**, and the page keeps its last state. The selection lives in the URL hash, and the main panel keeps its scroll position.
-- Shows a live view in the right sidebar: the selected spec as a turning ball of nodes (milestones, repos, branches, tickets, touched files, findings, follow-ups), with an event log below it. Small events glow in place. A stop, a blocked ticket, or a finished milestone turns the ball to bring its node to the front, one at a time. Click a node or a log line to go to it.
-- Shows its own version (the `alper-dashboard-version` meta tag in `scripts/dashboard/template.html`) at the bottom of the left sidebar. This version is apart from the plugin version. Bump it when any of the page's files changes: the template, `dashboard.css`, or a module in `scripts/dashboard/js/`. When the template version changes, an open page reloads itself.
-- Shows the spec's cost in the Overview tiles (total, planning and build, against `budget.spec.usd`) and each milestone's cost in its panel (against `budget.milestone.usd`). It is the last cost that `alper cost` wrote to `cost.json`, not a live number, so the tile shows when it was measured. The page never measures.
-- Has two views behind a switch in the header: **Hub** (the hub's repos with their branch, last commit, and checks; its specs, settings, ADRs, pending handoffs, and glossary; the hash `#h`), and **Workshop** (the pipeline).
-- Has a **Brainstorm** tab when the spec has a `brainstorm.md`. It shows the record's phase, its counts, and an alert when Open questions is not empty. Each round is a group of question cards: options, the recommendation, and the answer, with a mark when the answer is not the recommendation. A line that does not follow the record's question format shows as plain markdown. Sections that hold only template hints stay hidden.
-- Is read-only. It never writes to the hub.
+The server reads each hub fresh from its files and git, and writes nothing to a hub. It listens on 127.0.0.1 only, and is never published or shared.

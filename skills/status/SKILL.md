@@ -7,7 +7,7 @@ argument-hint: "[spec ID]"
 # Status
 
 1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" status <spec ID, if given>`. Add `--hub <hub>` after the arguments when the current folder is not inside the hub.
-2. Show the output as is, in a code block, with nothing added: the state reader is the single source, and the dashboard shows the same data.
+2. Show the output as is, in a code block, with nothing added.
 3. Add one line with the next step:
    - A stop: the brake, and how to resume: `/alper:build <spec>`. It finds the cause and resolves the stop with the developer in the conversation.
    - A milestone done, and others not: `/alper:build <spec>` builds the next one. `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mjs" cost <spec>` shows the cost so far, when the provider can measure.
