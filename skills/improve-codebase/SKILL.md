@@ -56,7 +56,7 @@ Done when each kept candidate has every field of the architect's survey block, a
 
 ## 3. Write the review
 
-Write the page by the `html` skill (`${CLAUDE_PLUGIN_ROOT}/skills/html/SKILL.md`), kind `architecture-review`, by its template in `${CLAUDE_PLUGIN_ROOT}/skills/html/ARCHITECTURE-REVIEW.md`. Each survey field becomes one part of the card: BEFORE and AFTER become the two diagrams, WINS the wins, STRENGTH the `data-strength`, DEPENDENCY the `data-dependency`, ADR the callout. Give each candidate an `id` that can be a spec slug.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/html/SKILL.md` and `${CLAUDE_PLUGIN_ROOT}/skills/html/ARCHITECTURE-REVIEW.md`. Then write the page by them, kind `architecture-review`. Each survey field becomes one part of the card: BEFORE and AFTER become the two diagrams, WINS the wins, STRENGTH the `data-strength`, DEPENDENCY the `data-dependency`, ADR the callout. Give each candidate an `id` that can be a spec slug.
 
 The `coverage` section lists each area that no agent read, with its paths, lines, and changes, from the list of step 1. When the developer named the focus, its one item says so: "Focus: <the direction>; the rest of the app was not surveyed".
 
