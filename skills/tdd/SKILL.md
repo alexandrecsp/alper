@@ -21,7 +21,7 @@ Before the first test, the ticket's Test plan has one row for each clause of eac
 
 1. **Red.** Write the test of one Test plan row. Run it. It fails for the right reason: the behavior is missing, not a typo.
 2. **Green.** Write the least code that passes it. Run the test again.
-3. **Refactor.** Remove duplication and fix names, in code and tests, while all tests stay green. Follow the repo's architecture and the spec's pattern pick.
+3. **Refactor.** Remove duplication and fix names, in code and tests, while all tests stay green. Follow the repo's architecture and the spec's pattern pick. The builder's rules for clean code and small refactors set the limits.
 4. Next behavior.
 
 Run the repo's full test command before you commit. The CLI runs the full check gate on commit, and a failed gate counts an attempt.
