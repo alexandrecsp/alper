@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: Alper brainstorm. Grills the developer in rounds of questions with options and a recommendation, first the What, then the How (pattern picks, contracts, test seams, ADRs). Use when the developer runs /alper:brainstorm or wants to plan a new feature or product change with Alper.
+description: Alper brainstorm. Grills the developer in rounds with options and a recommendation, the What, then the How. Use when the developer wants to plan a feature or product change with Alper.
 argument-hint: "<slug or spec ID>"
 ---
 

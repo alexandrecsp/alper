@@ -1,6 +1,6 @@
 ---
 name: review
-description: Alper milestone review. The spec and standards axes, the finding format, the security checklist, and the code smell baseline. Used by spec-reviewer and standards-reviewer.
+description: Alper milestone review. The spec and standards axes, the finding format, the security checklist, and the smell baseline. Use when you review a milestone diff.
 user-invocable: false
 ---
 
@@ -47,17 +47,17 @@ This list catches what one milestone adds. It does not replace a security review
 
 From Fowler, _Refactoring_, chapter 3. A documented repo standard always overrides it. Each smell is a **judgement call, never a hard violation**: write "possible <smell>".
 
-| Smell | Sign |
-|---|---|
-| Mysterious Name | A name that does not say what the thing does or holds. |
-| Duplicated Code | The same logic in two places in this diff, or copied from existing code. |
-| Feature Envy | A function that uses another module's data more than its own. |
-| Data Clumps | The same group of values passed together in many places, with no type of their own. |
-| Primitive Obsession | A domain idea (money, an ID, a token) carried as a raw string or number. |
-| Repeated Switches | The same `switch` or `if` chain on the same type in more than one place. |
-| Shotgun Surgery | One change in behavior needs small edits in many modules. |
-| Divergent Change | One module changes for many unrelated reasons. |
-| Speculative Generality | Hooks, parameters, or abstractions for a variation that does not exist today. |
-| Message Chains | `a.b().c().d()`: the caller knows too much of the structure. |
-| Middle Man | A module or class that only forwards calls. |
-| Refused Bequest | A subtype that ignores or overrides most of what it inherits. |
+| Smell | Sign | Fix |
+|---|---|---|
+| Mysterious Name | A name that does not say what the thing does or holds. | Rename it to what it does or holds. When no honest name fits, the design is unclear. |
+| Duplicated Code | The same logic in two places in this diff, or copied from existing code. | Move the logic into one function, and call it from both places. |
+| Feature Envy | A function that uses another module's data more than its own. | Move the function into the module whose data it uses. |
+| Data Clumps | The same group of values passed together in many places, with no type of their own. | Give the group its own type, and pass that type. |
+| Primitive Obsession | A domain idea (money, an ID, a token) carried as a raw string or number. | Give the idea a small type of its own (a Value Object). |
+| Repeated Switches | The same `switch` or `if` chain on the same type in more than one place. | Replace the chains with one map, or one polymorphic call, that each place uses. |
+| Shotgun Surgery | One change in behavior needs small edits in many modules. | Gather the parts that change together into one module. |
+| Divergent Change | One module changes for many unrelated reasons. | Split the module, so that each part changes for one reason. |
+| Speculative Generality | Hooks, parameters, or abstractions for a variation that does not exist today. | Delete it. Inline it back until a real variation exists. |
+| Message Chains | `a.b().c().d()`: the caller knows too much of the structure. | Hide the walk behind one function on the first object. |
+| Middle Man | A module or class that only forwards calls. | Delete it, and call the real target. |
+| Refused Bequest | A subtype that ignores or overrides most of what it inherits. | Replace the inheritance with composition. |

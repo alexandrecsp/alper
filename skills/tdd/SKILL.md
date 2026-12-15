@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: Alper test-driven development. Red, green, refactor, one behavior at a time, through the spec's test seams. Used by builder in each repo not marked no-tests.
+description: Alper test-driven development. Red, green, refactor, through the spec's test seams. Use when you build a behavior test-first in an Alper repo.
 user-invocable: false
 ---
 
@@ -37,3 +37,5 @@ Run the repo's full test command before you commit. The CLI runs the full check 
 - A test that checks a private function or a call order. Test the behavior that the caller sees instead.
 - Many tests break after a small refactor. They test implementation details.
 - You write code that no failing test asks for. Delete it, or write the test first.
+- **Tautological test:** the test computes its expected value the way the code does, so it cannot fail. Take each expected value from the ticket, the spec, or a worked example.
+- **Mock drift:** a fake returns, throws, or stores what the real dependency never would. Take each fake's behavior from the contract that the spec pins, a recorded response, or the dependency's types.

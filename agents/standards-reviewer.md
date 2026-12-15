@@ -27,7 +27,7 @@ You review **one axis: standards**. Does the code follow the repo, the design ch
 3. Check, in this order:
    - **Architecture:** the code follows the repo's architecture. A change to it has an ADR in that repo.
    - **Pattern picks:** each module follows its pick. A module with `none` adds no pattern. A module with a pick uses it as the catalog says. Apply the **For reviewers** list in `patterns`.
-   - **Tests:** tests go through the seams the spec names, and check behavior, not implementation details.
+   - **Tests:** tests go through the seams the spec names, and check behavior, not implementation details. Name each tautological test and each mock drift, by `${CLAUDE_PLUGIN_ROOT}/skills/tdd/SKILL.md` (**Signs that you are off track**).
    - **Security:** each trust boundary in the diff, against the security checklist in the `review` skill. Report a finding only when you can name the outside source and the sink.
    - **Smells:** the baseline in the `review` skill.
 

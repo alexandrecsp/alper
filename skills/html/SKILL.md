@@ -1,6 +1,6 @@
 ---
 name: html
-description: Alper HTML documents. How to write a page that a person reads (a report, a review, an explainer) as a body that `alper html build` checks and writes offline, with the component templates. Used by any Alper skill that shows a person a page instead of chat text.
+description: Alper HTML pages. A body that `alper html build` checks and writes as an offline page. Use before an Alper skill shows a person a page instead of chat text.
 user-invocable: false
 ---
 

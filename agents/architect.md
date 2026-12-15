@@ -59,6 +59,8 @@ Cut the spec into milestones, and each milestone into tickets. Write each file w
 
 - One ticket belongs to exactly one repo and makes exactly one commit.
 - Blocking edges: the provider ticket (the repo that exposes a contract) blocks the consumer ticket. Edges may cross repos and may point to earlier milestones, never to later ones.
+- **Prefactor first.** When the code that a milestone changes must change shape before the new behavior fits ("make the change easy, then make the easy change"), cut that change into its own ticket. It keeps the behavior. Its criteria name the existing tests that still pass, and the new shape that callers use. The tickets that build on it are blocked by it.
+- **Wide refactor.** One mechanical change in one repo whose call sites do not fit one ticket (a rename or a retype across many files) goes in three steps: an expand ticket that adds the new form beside the old one; one migrate ticket for each batch of call sites (one package or one folder), each blocked by the expand; and a contract ticket that deletes the old form, blocked by every migrate ticket. The old form exists until the end, so each ticket passes the checks.
 - A changed contract follows `contractChange`: an expand ticket in the provider, a migrate ticket for each consumer that `consumers` marks breaks or unknown, and the contract step as a ticket or a follow-up.
 - A ticket that builds a screen or a prototyped state model points, in its Context, to that prototype's `verdict.md`.
 - A repo with no test command and test mode `default` gets a ticket with `--kind test-setup` in the first milestone that touches it. The other tickets of that repo in that milestone are blocked by it.

@@ -1,6 +1,6 @@
 ---
 name: writing-for-agents
-description: Alper writing rules for documents that an agent acts on (tickets, milestones, briefs, acceptance checks, specs, the brainstorm record, and Alper's skill and agent files). Use before you write or change one of them.
+description: Alper writing rules for documents that an agent acts on (tickets, milestones, briefs, acceptance checks, specs, the brainstorm record, and Alper's skill and agent files). Use before you write or change one.
 user-invocable: false
 ---
 
@@ -53,6 +53,15 @@ Read each sentence and ask: does the agent act differently with it? When the ans
 - A fact that two files state is a fact that one file will get wrong. Keep it in one place, and point to it.
 - A line that described the old behavior is worse than no line. When the behavior changes, change or delete the line in the same edit.
 
+## 7. Keep the always-loaded text small
+
+Each skill's `description` and each agent's `description` load in every session, also in the sessions that never use them. This is **context load**: each word costs on each turn.
+
+- Write the description as what the file is, then one trigger for each distinct case. Two wordings of one case are one case: keep one.
+- Cut from the description what the body already says.
+- A skill that only the developer starts gets `disable-model-invocation: true`. Its description is then one line for the developer, with no triggers.
+- A skill that an agent preloads (`skills:`), or that another skill must reach, stays model-invoked.
+
 ## Checklists
 
 ### Ticket (architect writes it, builder reads it)
@@ -89,6 +98,6 @@ Read each sentence and ask: does the agent act differently with it? When the ans
 
 ### Alper's own skills and agent files
 
-- [ ] The `description` starts with what the file is, then lists each distinct case that should trigger it, once.
+- [ ] The `description` starts with what the file is, then lists each distinct case that should trigger it, once (rule 7).
 - [ ] Each step ends on a check (rule 3).
 - [ ] The CLI's `--help`, the hub layout, and the templates are the source for commands and paths. The skill points to them.

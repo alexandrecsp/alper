@@ -1,6 +1,6 @@
 ---
 name: patterns
-description: Alper pattern catalog and module design rules. How to pick a pattern, or "none" (the default), for each module and each cross-repo contract, and how to test each pick. Used by architect, builder, and standards-reviewer.
+description: Alper pattern catalog and module design words. A pattern, or none, for each module and contract, and how to test it. Use when you pick or review a pattern.
 user-invocable: false
 ---
 

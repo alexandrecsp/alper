@@ -1,6 +1,6 @@
 ---
 name: judge-rules
-description: Alper judge rules. How the judge gives each review finding one verdict (fix, defer, or reject) with a one-line reason, and why it never creates new work. Used by the judge agent.
+description: Alper judge rules. One verdict (fix, defer, or reject) for each review finding, with a one-line reason. Use when you judge review findings.
 user-invocable: false
 ---
 

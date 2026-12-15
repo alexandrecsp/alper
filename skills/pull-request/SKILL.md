@@ -1,6 +1,6 @@
 ---
 name: pull-request
-description: Alper pull request. Writes a PR body (a visual Summary, Evidence as a before and an after, and the Merge Danger) from any branch to any other, checks it, and offers to open the PR with gh. Use when the developer runs /alper:pull-request, asks for a PR body or description, or asks to open a PR from one branch to another in any language ("open a PR from x to y", "abra PR de x para y"). Use it instead of a direct gh pr create.
+description: Alper pull request. Writes a PR body (Summary, Evidence, Merge Danger) between two branches, checks it, and offers to open the PR. Use when the developer asks for a PR body or to open a PR, in place of a direct gh pr create.
 argument-hint: "[head branch] [base branch] [--repo NAME|PATH] [--draft]"
 ---
 

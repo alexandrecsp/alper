@@ -1,6 +1,6 @@
 ---
 name: spec
-description: Alper spec. Writes the spec from the brainstorm record, asks only its gaps, has spec-reviewer challenge its assumptions, asks the developer to confirm it, has architect cut it into milestones and single-repo tickets, and asks the developer to approve, change, or reject it. Use when the developer runs /alper:spec after a brainstorm.
+description: Alper spec. Writes the spec from the brainstorm record, has it challenged and confirmed, and cuts it into milestones and tickets for approval. Use after a brainstorm, or to amend an approved spec.
 argument-hint: "<spec ID> [--amend]"
 ---
 

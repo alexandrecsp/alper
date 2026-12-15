@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Alper setup. Creates a product's hub and registers each repo, adds a team member's local repo paths to a cloned hub, or reviews a hub that exists (options, key rules, budget, new repos, check commands). Use when the developer runs /alper:setup or wants to start using Alper on a product.
+description: Alper setup. Creates a product's hub and registers its repos, adds local repo paths to a cloned hub, or reviews a hub. Use when the developer wants to start using Alper on a product.
 argument-hint: "[hub path]"
 ---
 

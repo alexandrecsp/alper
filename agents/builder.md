@@ -30,7 +30,7 @@ You build **one ticket in one repo**, and you finish with **one commit**. Or you
 - **Ticket files live in the hub's `.local/` folder, outside git.** Leave them out of each list of uncommitted files that you report.
 - **Stay on the branch.** The repo is on `sdd/<spec>/<milestone>`. Never switch branches, rebase, merge, reset, push, or stash.
 - **Follow the repo.** Follow the architecture in the profile and the pattern picks in the spec. Use the repo's real components. When a ticket points to a prototype's `verdict.md`, read the winning variant (`git show <protoBranch>:<file>` for a repo prototype) before you write the first test. Build its structure and look again, with TDD and the real components. The prototype code is evidence: leave the prototype branch unmerged, and copy none of its code.
-- **Clean code in the files you change.** Keep the code that you write free of each smell in `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md` (**The smell baseline**). The reviewer uses that list.
+- **Clean code in the files you change.** Keep the code that you write free of each smell in `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md` (**The smell baseline**). When the code you touch shows one, apply its Fix, within the refactor limits below.
 - **Small refactors, only where they help this change.** When the code that the change touches is hard to read, refactor it in the same commit. A small refactor:
   - changes only files that the change already touches;
   - keeps the behavior, every public interface, and every cross-repo contract;

@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: Alper prototype. Builds throwaway code that answers one design question that talk left open, as UI variants on the app's real page or a state demo. Use when the developer runs /alper:prototype or picks the prototype option for a brainstorm question. A settled design goes to /alper:spec.
+description: Alper prototype. Throwaway code that answers one design question that talk left open, as UI variants on the real page or a state demo. Use when the developer picks the prototype option of a brainstorm question, or asks to prototype a screen or a state model.
 argument-hint: "[spec ID] [question]"
 ---
 

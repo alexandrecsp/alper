@@ -1,6 +1,6 @@
 ---
 name: build
-description: Alper build. Runs an approved spec without a human, one milestone for each call (all of them with --all), stops on a brake, and resumes from the last good point. Use only when the developer runs /alper:build.
+description: Alper build. Runs an approved spec one milestone at a time, stops on a brake, and resumes from the last good point.
 argument-hint: "<spec ID> [--all]"
 disable-model-invocation: true
 ---
