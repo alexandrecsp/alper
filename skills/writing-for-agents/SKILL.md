@@ -60,7 +60,7 @@ Each skill's `description` and each agent's `description` load in every session,
 - Write the description as what the file is, then one trigger for each distinct case. Two wordings of one case are one case: keep one.
 - Cut from the description what the body already says.
 - A skill that only the developer starts gets `disable-model-invocation: true`. Its description is then one line for the developer, with no triggers.
-- A skill that an agent preloads (`skills:`), or that another skill must reach, stays model-invoked.
+- A skill that an agent preloads (`skills:`), or that another skill must reach, stays model-invoked. An agent does not preload a skill with `disable-model-invocation: true`, and it gives no error.
 
 ## Checklists
 
