@@ -9,6 +9,7 @@
 //   /h/<id>/state.js   the hub's state, which the open page loads again on each refresh
 //   /h/<id>/doc.json   ?k=<key>: one part of the state that a view loads when it opens (splitParts)
 //   /h/<id>/f/<path>   a file of a spec's prototypes/ folder, which the page links to
+//   /ui/<path>         the page's own CSS and ES modules, the same for every hub
 //
 // Each request reads the hub fresh from its files and git (the state reader). The server
 // writes nothing to a hub. It listens on 127.0.0.1 only, and refuses a request whose Host
@@ -20,7 +21,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { readState, stamp } from "../scripts/lib/state.mjs";
-import { buildPage, staleJs, sameJs, MERMAID } from "../scripts/lib/dashboard.mjs";
+import { buildPage, staleJs, sameJs, MERMAID, uiFile } from "../scripts/lib/dashboard.mjs";
 import { esc } from "../scripts/lib/markdown.mjs";
 import { CONFIG_FILE, SPECS_DIR } from "../scripts/lib/hub.mjs";
 import { readHubs, files, writeJson, ROOT, pluginVersion, codeHash, DEFAULT_PORT, PORT_TRIES } from "./control.mjs";
@@ -121,6 +122,11 @@ function handle(req, res) {
   if (p === "/hubs") return send(res, 301, TEXT, "", { location: "/hubs/" });
   if (p === "/hubs/") return send(res, 200, HTML, hubsPage(hubs, new URL(req.url, "http://x").searchParams.get("from")));
   if (p === "/hubs.json") return send(res, 200, JSON_T, JSON.stringify(hubs.map(h => ({ id: h.id, name: h.name, path: h.path, found: fs.existsSync(path.join(h.path, CONFIG_FILE)) }))));
+  if (p.startsWith("/ui/")) {
+    const file = uiFile(p.slice(4));
+    if (!file) return send(res, 404, TEXT, "Not found.\n");
+    return send(res, 200, TYPES[path.extname(file)], req.method === "HEAD" ? "" : fs.readFileSync(file));
+  }
   if (p === "/health") return send(res, 200, JSON_T, JSON.stringify({ ok: true, pid: process.pid, root: ROOT, version: pluginVersion(), code: CODE }));
 
   const m = p.match(/^\/h\/([^/]+)(\/.*)?$/);

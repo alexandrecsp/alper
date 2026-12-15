@@ -85,10 +85,19 @@ test("dashboard server: serves many hubs, one page each, read only, and stops", 
     assert.match(js.body, /^window\.__alperNext && window\.__alperNext\(/);
     assert.equal(js.headers["cache-control"], "no-store");
     // The page's state tag: the same tag gets a short "no change"; another tag, the state.
-    const tag = page.body.match(/let STATE_TAG = "([0-9a-f]{16})";/)[1];
+    const tag = page.body.match(/\n  tag: "([0-9a-f]{16})",\n/)[1];
     assert.ok(js.body.trimEnd().endsWith(`"${tag}");`), "state.js carries the tag of its state");
     assert.equal((await get(`${upA.url}state.js?t=${tag}&n=1`)).body, "window.__alperSame && window.__alperSame();\n");
     assert.match((await get(`${upA.url}state.js?t=0000000000000000&n=1`)).body, /^window\.__alperNext/);
+    // The page's own CSS and ES modules, the same for every hub. Nothing else under /ui/.
+    const mod = await get(`${base}/ui/js/main.js`);
+    assert.equal(mod.status, 200);
+    assert.match(mod.headers["content-type"], /^text\/javascript/);
+    assert.match(mod.body, /^import /m);
+    assert.match((await get(`${base}/ui/dashboard.css`)).headers["content-type"], /^text\/css/);
+    assert.equal((await get(`${base}/ui/template.html`)).status, 404);
+    assert.equal((await get(`${base}/ui/%2e%2e/lib/state.mjs`)).status, 404, "no path out of the page's folder");
+    assert.equal((await get(`${base}/ui/js/none.js`)).status, 404);
     // A part that a view loads when it opens: a ticket's sections, with the tag the state has.
     const sp = state.specs[0], m0 = sp.milestones[0], t0 = m0.tickets[0];
     const doc = await get(`${upA.url}doc.json?k=${encodeURIComponent(`t/${sp.id}/${m0.id}/${t0.id}`)}`);

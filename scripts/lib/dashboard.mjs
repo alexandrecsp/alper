@@ -11,7 +11,17 @@ import { parseRoundLine, isOpen } from "./brainstorm.mjs";
 export { parseRoundLine };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const TEMPLATE = path.join(HERE, "..", "dashboard", "template.html");
+// The page's own files: template.html, dashboard.css, and the ES modules in js/.
+export const UI_DIR = path.join(HERE, "..", "dashboard");
+export const TEMPLATE = path.join(UI_DIR, "template.html");
+const UI_TYPES = new Set([".js", ".css"]);
+// A file the page loads from /ui/<rel>: a .js or .css file under UI_DIR, never outside it.
+export function uiFile(rel) {
+  const file = path.resolve(UI_DIR, rel);
+  const inside = path.relative(UI_DIR, file);
+  if (!inside || inside.startsWith("..") || path.isAbsolute(inside) || !UI_TYPES.has(path.extname(file))) return null;
+  return fs.existsSync(file) && fs.statSync(file).isFile() ? file : null;
+}
 export const MERMAID = path.join(HERE, "..", "..", "vendor", "mermaid", "mermaid.min.js");
 // The dashboard's own version: the meta tag in the template, apart from the plugin's version.
 export function dashboardVersion(html) {
@@ -192,7 +202,7 @@ const LS = new RegExp(String.fromCharCode(0x2028), "g"), PS = new RegExp(String.
 export const embedJson = obj => JSON.stringify(obj).replace(/</g, "\\u003c").replace(LS, "\\u2028").replace(PS, "\\u2029");
 
 export function extractState(html) {
-  const m = html.match(/const STATE = (.*?);\n/);
+  const m = html.match(/\n  state: (.*)\n\};\n/);
   return m ? JSON.parse(m[1]) : null;
 }
 
