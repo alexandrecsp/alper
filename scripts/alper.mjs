@@ -76,23 +76,13 @@ function hubOf(opt) {
   return opt.hub ? path.resolve(opt.hub) : H.findHub();
 }
 
-// Brake 7: when the milestone or the spec is over its budget, stop the milestone and
-// print the brake. Returns the exit code, or null when the build may go on. With no
-// budget, or a provider that cannot measure cost, the brake is off.
-function brake7(hub, id, ms) {
+// The budget is information only: it never stops the build. When the milestone or the
+// spec is over its budget, the frontier carries the reasons for the developer.
+function overBudget(hub, id, ms) {
   const s = K.budgetStatus(hub, id, ms);
-  if (!s.on || !s.over) return null;
-  O.stopMilestone(hub, id, ms, 7, s.reasons.join("; "));
-  out({ milestone: ms, brake: 7, reasons: s.reasons, used: s.used, limits: s.limits, ready: [], result: "BRAKE 7: over budget. Start no new ticket. Let the running builders finish, then stop." });
-  return 3;
+  if (!s.on || !s.over) return {};
+  return { budget: { over: true, reasons: s.reasons, used: s.used, limits: s.limits, next: "Tell the developer the reasons in one line, once for each milestone. Go on with the build." } };
 }
-
-const plusNumber = (v, what) => {
-  if (v === undefined) return 0;
-  const n = Number(String(v).replace(/^\+/, ""));
-  if (v === true || !Number.isFinite(n) || n <= 0) throw new Usage(`${what} takes a positive number, for example +5`);
-  return n;
-};
 
 // Add ".local/" to the hub's .gitignore. Returns true when it added the line.
 function ignoreLocal(hub) {
@@ -118,7 +108,7 @@ function copyTemplate(name, dest, vars = {}) {
 const HELP = `alper <command>
 
 Hub and repos
-  hub-init [--product N] [--key-pattern RE] [--key-format F] [--ceiling N]
+  hub-init [--product N] [--key-pattern RE] [--key-format F]
   repo-add <name> --remote URL [--path LOCAL]     write repos/<name>.yaml from detection
   repo-path <name> <local-path>                   record a local path in .local/repos.yaml
   detect <path>                                   facts a script can find in a repo
@@ -160,7 +150,7 @@ Spec and breakdown
                                                    a story that no milestone proves; set-ms <spec> <M> stories=... changes it)
   new-ticket <spec> <M> <T> --repo R --title T [--kind test-setup] [--blocked-by T1,T2] [--seam S] [--stdin]
                                                    body on stdin: ## What to build, ## Test seam, ## Acceptance criteria ("- [ ]" lines), ## Context
-  validate <spec>   ceiling <spec>   graph <spec> [M]
+  validate <spec>   graph <spec> [M]
   amend <spec> start | check | drop <M|M/T>       change an approved spec: start freezes each milestone past pending, check refuses a change
                                                    to it, drop deletes an open milestone or ticket and its blockedBy edges
 
@@ -183,8 +173,8 @@ Build
   finish-squash <spec> <M>
   decided <spec> [M] [--json]                      the choices the build made without the developer: verdicts, acceptance checks
   resume <spec>
-  unblock <spec> <T|M> --reason TEXT [--force] [--budget +USD] [--minutes +N]
-  budget <spec> [M]                                brake 7 status (off with no budget or no cost data)
+  unblock <spec> <T|M> --reason TEXT [--force]
+  budget <spec> [M]                                cost against the budget, information only (off with no budget or no cost data)
 
 Status
   status [spec] [--json]
@@ -238,7 +228,6 @@ const C = {
         product: opt.product || path.basename(hub),
         keyPattern: opt["key-pattern"] || "",
         keyFormat: opt["key-format"] || "{key}: {subject}",
-        ceiling: opt.ceiling ? Number(opt.ceiling) : 6,
         maxParallelTracks: 3,
         roundCap: 7,
         models: {},
@@ -541,13 +530,6 @@ const C = {
     return r.ok ? 0 : 1;
   },
 
-  ceiling: ({ pos, opt }) => {
-    const hub = hubOf(opt);
-    const r = P.checkCeiling(hub, H.resolveSpecId(hub, pos[0]));
-    out(r);
-    return r.ok ? 0 : 1;
-  },
-
   graph: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
@@ -562,9 +544,7 @@ const C = {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
     const ms = need(pos[1], "milestone ID");
-    const b = brake7(hub, id, ms);
-    if (b !== null) return b;
-    out(P.frontier(P.loadSpec(hub, id), ms, { cap: H.readConfig(hub).maxParallelTracks }));
+    out({ ...P.frontier(P.loadSpec(hub, id), ms, { cap: H.readConfig(hub).maxParallelTracks }), ...overBudget(hub, id, ms) });
   },
 
   branch: ({ pos, opt }) => {
@@ -576,8 +556,6 @@ const C = {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
     const ms = need(pos[1], "milestone ID");
-    const b = brake7(hub, id, ms);
-    if (b !== null) return b;
     O.setPhase(hub, id, ms, need(pos[2], "phase"));
     out({ ok: true, milestone: ms, phase: pos[2] });
   },
@@ -735,17 +713,12 @@ const C = {
     const id = H.resolveSpecId(hub, pos[0]);
     const target = need(pos[1], "ticket or milestone ID");
     const reason = need(opt.reason, "--reason");
-    const budget = { usd: plusNumber(opt.budget, "--budget"), minutes: plusNumber(opt.minutes, "--minutes") };
     const spec = P.loadSpec(hub, id);
     let r;
     if (P.MS_ID_RE.test(target)) {
       const ms = spec.milestones.find(m => m.id === target);
       if (!ms) throw new Usage(`no milestone ${target}`);
-      if (ms.stopReason?.brake === 7) {
-        const s = K.budgetStatus(hub, id, target, { extra: budget });
-        if (s.on && s.over) { throw new O.OpError(`still over budget: ${s.reasons.join("; ")}. Raise it with --budget +USD or --minutes +N, or raise budget in alper.yaml.`); }
-      }
-      r = O.unblockMilestone(hub, id, target, { reason, force: !!opt.force, budget });
+      r = O.unblockMilestone(hub, id, target, { reason, force: !!opt.force });
     } else if (P.T_ID_RE.test(target)) {
       const ms = spec.milestones.find(m => m.tickets.some(t => t.id === target));
       if (!ms) throw new Usage(`no ticket ${target}`);

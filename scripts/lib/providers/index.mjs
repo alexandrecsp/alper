@@ -1,6 +1,6 @@
 // The provider is the AI tool that runs Alper. Only a provider that can read its own
 // usage can measure cost. With any other provider, `alper cost` reports that it cannot
-// measure, and brake 7 (the budget) is off.
+// measure, and the budget shows nothing.
 //
 // Which provider: `provider:` in alper.yaml, else ALPER_PROVIDER, else Claude Code when
 // the CLI runs inside it (CLAUDECODE is set), else "unknown".

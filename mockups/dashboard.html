@@ -268,7 +268,7 @@
    (spec.md, milestone.md, review.md, tickets/Txxx.md, follow-ups.md),
    renders their markdown to HTML, and embeds the result here.
    ============================================================ */
-const HUB = { name: "acme-workshop", updated: "2026-12-03 14:32:07", refresh: 10, ceiling: 6 };
+const HUB = { name: "acme-workshop", updated: "2026-12-03 14:32:07", refresh: 10 };
 /* "pending" comes before "building" and has no segment in the track. */
 const PHASES = ["building", "accepting", "reviewing", "judging", "fixing", "squashing", "done"];
 
@@ -712,7 +712,7 @@ function msPanel(spec, ms, withRead) {
   return `
   <div class="ms">
     <div class="ms-top">
-      <div><div class="lb">${ms.id} · ${ms.tickets.length}/${HUB.ceiling} tickets</div><h2 style="margin-top:4px">${esc(ms.title)}</h2></div>
+      <div><div class="lb">${ms.id} · ${ms.tickets.length} tickets</div><h2 style="margin-top:4px">${esc(ms.title)}</h2></div>
       <div style="display:flex;align-items:center;gap:14px"><span class="mono muted" style="font-size:12px">sdd/${spec.id}/${ms.id}</span>
       ${withRead ? `<button class="btn" data-nav="ms-doc">Read milestone</button>` : ""}</div>
     </div>
@@ -803,7 +803,7 @@ function msDoc({ spec, ms }) {
     <div class="facts">
       <div><span class="lb">Branch</span><b>sdd/${spec.id}/${ms.id}</b></div>
       <div><span class="lb">Repos</span><b>${repos.join("  ")}</b></div>
-      <div><span class="lb">Tickets</span><b>${ms.tickets.length} / ${HUB.ceiling}</b></div>
+      <div><span class="lb">Tickets</span><b>${ms.tickets.length}</b></div>
       <div><span class="lb">Phase</span><b>${ms.stopReason ? "stopped in " : ""}${ms.phase}</b></div>
     </div>
     <h2>State</h2>

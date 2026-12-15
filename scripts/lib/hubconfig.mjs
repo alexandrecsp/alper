@@ -12,18 +12,17 @@ import { detectRepo } from "./detect.mjs";
 
 export class ConfigError extends Error {}
 
-// Every option of alper.yaml, with what it does. The first eight are always written by hub-init.
+// Every option of alper.yaml, with what it does. The first seven are always written by hub-init.
 export const OPTIONS = {
   product: "The product name",
   keyPattern: "The commit key, a regex; empty means no key",
   keyFormat: "Where the key goes: {key} and {subject}",
-  ceiling: "The most tickets in one milestone",
   maxParallelTracks: "The most builders that run at once, each in its own repo (default 3)",
   roundCap: "The most questions in one round; alper ask moves the rest to the next round (default 7)",
   models: "A model for each agent, to override its default",
   dashboard: "Dashboard settings (refresh, in seconds)",
   provider: "The AI tool that runs Alper; empty means Claude Code when the CLI runs inside it",
-  budget: "Brake 7: milestone.usd, milestone.activeMinutes, spec.usd; off when not set",
+  budget: "Information only, never a stop: milestone.usd, milestone.activeMinutes, spec.usd; alper budget, the frontier, and the dashboard show the cost against it",
   prices: "$ for each 1M tokens, to override or add a model",
   secrets: "The secret scan: allow, a list of path globs that alper commit and hub-commit do not scan",
 };
@@ -51,13 +50,13 @@ const up = (n, step = 1) => Math.ceil(n / step) * step;
 // product that Alper built; a starting point, not a measure of this product.
 export const DEFAULT_BUDGET = { milestone: { usd: 10 }, spec: { usd: 50 } };
 
-// A budget for brake 7. It measures each spec first, so setup needs no manual step.
+// A budget to show the cost against. It measures each spec first, so setup needs no manual step.
 // From measured specs: twice the largest milestone, and 1.5 times the largest spec (a spec
 // built before Alper recorded phase times gives its average milestone). No measured spec:
-// DEFAULT_BUDGET. A provider that cannot measure: no suggestion, since brake 7 is off.
+// DEFAULT_BUDGET. A provider that cannot measure: no suggestion, since the budget shows nothing.
 export function suggestBudget(hub, { env } = {}) {
   const provider = getProvider(readConfig(hub), env);
-  if (!provider.canMeasure) return { suggestion: null, reason: `${provider.reason}; brake 7 stays off, so a budget does nothing` };
+  if (!provider.canMeasure) return { suggestion: null, reason: `${provider.reason}; a budget shows nothing` };
   let ms = 0, spec = 0, from = 0, basis = "largest milestone";
   for (const id of listSpecIds(hub)) {
     const c = measure(hub, id, { env });
@@ -99,13 +98,15 @@ export function reviewConfig(hub, opts = {}) {
   return {
     config: readConfig(hub),
     missing: Object.keys(OPTIONS).filter(k => !(k in raw)).map(k => ({ key: k, what: OPTIONS[k] })),
+    // Keys that Alper no longer reads, such as ceiling. Remove each with config-set <key>=null.
+    stale: Object.keys(raw).filter(k => !OPTIONS[k]),
     suggestedBudget: budget.suggestion,
     ...(budget.reason ? { budgetNote: budget.reason } : {}),
     repos,
   };
 }
 
-// Set keys in alper.yaml: "ceiling=6", "budget.milestone.usd=10". A value of null removes the key.
+// Set keys in alper.yaml: "roundCap=7", "budget.milestone.usd=10". A value of null removes the key.
 // The comment lines at the top of the file stay; other comments do not survive a write.
 export function setConfig(hub, pairs) {
   const file = path.join(hub, CONFIG_FILE);
@@ -121,8 +122,10 @@ export function setConfig(hub, pairs) {
     const text = pair.slice(i + 1);
     // Text options take the value as written: "{key}: {subject}" is text, not a YAML map.
     const value = TEXT_OPTIONS.includes(keys[0]) && text !== "null" ? text : parseScalar(text);
-    if (!OPTIONS[keys[0]]) throw new ConfigError(`"${keys[0]}" is not an alper.yaml option: ${Object.keys(OPTIONS).join(", ")}`);
-    check(keys, value);
+    // A key that Alper no longer reads (stale) can only be removed.
+    const stale = !OPTIONS[keys[0]] && keys.length === 1 && value === null && keys[0] in raw;
+    if (!OPTIONS[keys[0]] && !stale) throw new ConfigError(`"${keys[0]}" is not an alper.yaml option: ${Object.keys(OPTIONS).join(", ")}`);
+    if (!stale) check(keys, value);
     let node = raw;
     for (const k of keys.slice(0, -1)) node = (node[k] && typeof node[k] === "object") ? node[k] : (node[k] = {});
     const last = keys[keys.length - 1];
@@ -138,7 +141,6 @@ function check(keys, value) {
   const key = keys.join(".");
   if (key === "keyPattern" && value) { try { new RegExp(String(value)); } catch (e) { throw new ConfigError(`keyPattern is not a valid regex: ${e.message}`); } }
   if (key === "keyFormat" && value && !(String(value).includes("{key}") && String(value).includes("{subject}"))) throw new ConfigError("keyFormat must hold {key} and {subject}");
-  if (key === "ceiling" && !(Number.isInteger(value) && value > 0)) throw new ConfigError("ceiling must be a whole number above 0");
   if (key === "roundCap" && value !== null && !(Number.isInteger(value) && value > 0)) throw new ConfigError("roundCap must be a whole number above 0");
   if (key === "maxParallelTracks" && value !== null && !(Number.isInteger(value) && value > 0)) throw new ConfigError("maxParallelTracks must be a whole number above 0");
   if (keys[0] === "secrets") {

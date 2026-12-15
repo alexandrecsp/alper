@@ -56,7 +56,7 @@ The **hub** is a git repo for one product. Run Alper from it.
 
 | Path | Versioned | Holds |
 |---|---|---|
-| `alper.yaml` | yes | The commit key rules (`keyPattern`, `keyFormat`), the milestone ceiling, the parallel cap (`maxParallelTracks`, default 3), model overrides, dashboard refresh, and optionally the provider, the budget, prices, and `secrets.allow` |
+| `alper.yaml` | yes | The commit key rules (`keyPattern`, `keyFormat`), the parallel cap (`maxParallelTracks`, default 3), model overrides, dashboard refresh, and optionally the provider, the budget (information only), prices, and `secrets.allow` |
 | `repos/<name>.yaml` | yes | One profile for each repo: remote, check commands, architecture, commit prefix, test mode |
 | `GLOSSARY.md` | yes | The product's words |
 | `docs/adr/` | yes | Cross-repo ADRs |
@@ -67,7 +67,7 @@ The **hub** is a git repo for one product. Run Alper from it.
 | `.local/prs/` | no | PR bodies that `/alper:pull-request` wrote, until the PR is open on GitHub. Without a hub, the body goes to the repo root as `.alper-pr-<branch>.md`, and git ignores it there through `.git/info/exclude`. |
 | `.local/handoffs/` | no | Handoffs about work outside a spec (for example a plugin fix found in a build). A spec's own handoffs go in `.local/specs/<id>/handoffs/`. |
 
-Examples of `alper.yaml` and a repo profile are in [templates/](templates/). A team member clones the hub and runs `/alper:setup` to add only their local paths. Run `/alper:setup` on a hub that exists, and pick "Review the hub", to see the options your `alper.yaml` lacks, set a budget (setup measures each spec and suggests one; with no measured spec, it suggests $10 for each milestone and $50 for each spec), add a repo, or fix a check command whose script is gone.
+Examples of `alper.yaml` and a repo profile are in [templates/](templates/). A team member clones the hub and runs `/alper:setup` to add only their local paths. Run `/alper:setup` on a hub that exists, and pick "Review the hub", to see the options your `alper.yaml` lacks and the keys Alper no longer reads, set a budget (setup measures each spec and suggests one; with no measured spec, it suggests $10 for each milestone and $50 for each spec), add a repo, or fix a check command whose script is gone.
 
 ## Branches and commits
 
@@ -86,7 +86,8 @@ The build runs without you after you approve the breakdown. These rules stop it:
 4. A ticket that needs a decision the spec does not contain stops the build.
 5. A cross-repo contract change that the spec does not contain stops the build.
 6. A failed acceptance check gets one fix round. A second failure stops the build.
-7. A milestone or a spec that costs more than its `budget:` in `alper.yaml` stops the build. This brake is off with no budget, or when the provider cannot measure cost.
+
+A `budget:` in `alper.yaml` is information only. `alper budget`, the frontier, and the dashboard show the cost against it, and the build tells you when a milestone or the spec passes it. It never stops the build. It shows nothing when the provider cannot measure cost.
 
 At the end of each milestone and of the spec, `alper decided` lists what the build decided without you: each judge verdict with its reason, and each acceptance check the tester picked. A builder decides nothing that the spec lacks (brake 4), so the list is complete. Revert any item you disagree with.
 
@@ -133,7 +134,7 @@ Override a model in `alper.yaml`: `models: { designer: opus, judge: opus }`.
 
 ## The CLI
 
-The skills call one script for every deterministic step: key and commit message rules, the milestone ceiling, the frontier, the ticket graph, the check gate and the secret scan, squash, resume, unblock, prune, cost and the budget, the model lookup, the state reader, the dashboard, and the variant joiner for prototypes.
+The skills call one script for every deterministic step: key and commit message rules, the frontier, the ticket graph, the check gate and the secret scan, squash, resume, unblock, prune, cost and the budget report, the model lookup, the state reader, the dashboard, and the variant joiner for prototypes.
 
 ```
 node scripts/alper.mjs help

@@ -1,6 +1,6 @@
-// Cost: what a spec cost to build, an estimate for a new spec, and the budget (brake 7).
+// Cost: what a spec cost to build, an estimate for a new spec, and the budget (information only).
 // The numbers come from the provider's own usage records (see providers/). A provider
-// that cannot read its usage cannot measure, and then brake 7 is off.
+// that cannot read its usage cannot measure, and then the budget shows nothing.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -208,26 +208,16 @@ export function budgetLimits(config) {
   return { milestoneUsd: num(b.milestone?.usd), milestoneMinutes: num(b.milestone?.activeMinutes), specUsd: num(b.spec?.usd) };
 }
 
-// Brake 7. { on: false, reason } when no budget is set or the provider cannot measure.
-// Otherwise { on: true, over, reasons, used, limits }. `extra` adds to this milestone's
-// budget for the check only (unblock --budget checks before it writes).
-export function budgetStatus(hub, specId, msId, { extra = {}, env } = {}) {
+// The budget, information only: it never stops the build. { on: false, reason } when no
+// budget is set or the provider cannot measure. Otherwise { on: true, over, reasons, used, limits }.
+export function budgetStatus(hub, specId, msId, { env } = {}) {
   const L = budgetLimits(readConfig(hub));
   if (Object.values(L).every(v => v === null)) return { on: false, reason: "no budget in alper.yaml" };
   const c = measure(hub, specId, { env });
-  if (!c.canMeasure) return { on: false, reason: `${c.reason}; brake 7 is off`, warning: true };
-  const spec = loadSpec(hub, specId);
-  const extraOf = m => m?.data?.budgetExtra || {};
-  const ms = spec.milestones.find(m => m.id === msId);
-  const msExtra = { usd: (extraOf(ms).usd || 0) + (extra.usd || 0), minutes: (extraOf(ms).minutes || 0) + (extra.minutes || 0) };
-  const specExtra = spec.milestones.reduce((a, m) => a + (extraOf(m).usd || 0), 0) + (extra.usd || 0);
+  if (!c.canMeasure) return { on: false, reason: `${c.reason}; the budget shows nothing`, warning: true };
   const mc = c.milestones[msId]?.total || { usd: 0, activeMinutes: 0 };
   const used = { milestoneUsd: mc.usd, milestoneMinutes: mc.activeMinutes, specUsd: c.total.usd };
-  const limits = {
-    milestoneUsd: L.milestoneUsd === null ? null : L.milestoneUsd + msExtra.usd,
-    milestoneMinutes: L.milestoneMinutes === null ? null : L.milestoneMinutes + msExtra.minutes,
-    specUsd: L.specUsd === null ? null : L.specUsd + specExtra,
-  };
+  const limits = L;
   const reasons = [];
   const $ = n => `$${n.toFixed(2)}`;
   if (limits.milestoneUsd !== null && used.milestoneUsd > limits.milestoneUsd) reasons.push(`${msId} cost ${$(used.milestoneUsd)}; its budget is ${$(limits.milestoneUsd)}`);

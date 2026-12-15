@@ -23,7 +23,6 @@ export const DEFAULTS = {
   product: "",
   keyPattern: "",
   keyFormat: "{key}: {subject}",
-  ceiling: 6,
   maxParallelTracks: 3,
   roundCap: 7,
   models: {},

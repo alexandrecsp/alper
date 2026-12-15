@@ -53,7 +53,7 @@ Done when each field of the design block holds an answer, or "none".
 
 Cut the spec into milestones, and each milestone into tickets. Write each file with the CLI, with its body as markdown on stdin.
 
-**Milestones** are tracer bullets: each one is the smallest slice that works end to end across the repos it touches. The first milestone proves the integration early. No milestone may have more tickets than the hub's ceiling (`alper config`).
+**Milestones** are tracer bullets: each one is the smallest slice that works end to end across the repos it touches. The first milestone proves the integration early. Keep each milestone small: its review reads the whole diff.
 
 **Tickets:**
 

@@ -165,7 +165,7 @@ export function unblockTicket(hub, specId, msId, tId, { reason, force = false } 
   return { target: tId, milestone: msId, brake, reset, status: "todo", clearedStop };
 }
 
-export function unblockMilestone(hub, specId, msId, { reason, force = false, budget = {} } = {}) {
+export function unblockMilestone(hub, specId, msId, { reason, force = false } = {}) {
   if (!reason || !String(reason).trim()) throw new OpError("unblock needs --reason: what you changed to resolve the cause");
   const ms = loadMilestone(hub, specId, msId);
   if (!ms.stopReason) throw new OpError(`${msId} is not stopped`);
@@ -176,13 +176,8 @@ export function unblockMilestone(hub, specId, msId, { reason, force = false, bud
   const patch = { stopReason: null }, reset = [];
   if (brake === 3) { patch.judgeRounds = 0; reset.push("judgeRounds"); }
   if (brake === 6) { patch.acceptanceFixRounds = 0; reset.push("acceptanceFixRounds"); }
-  if (brake === 7 && (budget.usd || budget.minutes)) {
-    const cur = ms.data.budgetExtra || {};
-    patch.budgetExtra = { usd: (cur.usd || 0) + (budget.usd || 0), minutes: (cur.minutes || 0) + (budget.minutes || 0) };
-    reset.push("budgetExtra");
-  }
   updateDoc(ms.file, d => ({ ...d, ...patch, unblocks: [...(Array.isArray(d.unblocks) ? d.unblocks : []), entry(brake, text, reason)] }));
-  return { target: msId, milestone: msId, brake, reset, budgetExtra: patch.budgetExtra };
+  return { target: msId, milestone: msId, brake, reset };
 }
 
 // Brake 3: called when the judge returns findings to fix.

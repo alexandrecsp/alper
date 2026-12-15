@@ -1,4 +1,4 @@
-// Cost, estimate, and brake 7, on the fixture product with fake Claude Code session logs.
+// Cost, estimate, and the budget (information only), on the fixture product with fake Claude Code session logs.
 // The logs follow the shape that Claude Code writes (see scripts/lib/providers/claude-code.mjs).
 
 import { test, describe, before, after } from "node:test";
@@ -113,33 +113,30 @@ describe("cost", () => {
     ok(alper(fx.hub, "set-ticket", id, "M001", "T002", "status=todo"));
   });
 
-  test("brake 7: over budget stops the milestone; unblock needs more budget", () => {
+  test("over budget: the frontier reports it and goes on; nothing stops", () => {
     setConfig(fx, "provider: claude-code\nbudget:\n  milestone:\n    usd: 9\n");
-    const r = alper(fx.hub, "frontier", id, "M001");
-    assert.equal(r.code, 3);
-    assert.match(r.json.result, /BRAKE 7/);
-    assert.deepEqual(r.json.ready, []);
-    const stop = readDoc(path.join(fx.hub, ".local", "specs", id, "milestones", "M001", "milestone.md")).data.stopReason;
-    assert.equal(stop.brake, 7);
-    assert.match(stop.text, /M001 cost \$10\.00; its budget is \$9\.00/);
-    const refused = alper(fx.hub, "unblock", id, "M001", "--reason", "more money");
-    assert.equal(refused.code, 1);
-    assert.match(refused.err, /still over budget/);
-    const u = ok(alper(fx.hub, "unblock", id, "M001", "--reason", "M001 has a large migration", "--budget", "+2")).json;
-    assert.deepEqual([u.brake, u.budgetExtra], [7, { usd: 2, minutes: 0 }]);
+    const r = ok(alper(fx.hub, "frontier", id, "M001")).json;
+    assert.ok(r.ready.length > 0, "the frontier still gives ready tickets");
+    assert.equal(r.budget.over, true);
+    assert.match(r.budget.reasons[0], /M001 cost \$10\.00; its budget is \$9\.00/);
+    assert.match(r.budget.next, /Go on with the build/);
+    const ms = readDoc(path.join(fx.hub, ".local", "specs", id, "milestones", "M001", "milestone.md")).data;
+    assert.ok(!ms.stopReason, "no stop is recorded");
     const b = ok(alper(fx.hub, "budget", id, "M001")).json;
-    assert.deepEqual([b.on, b.over, b.limits.milestoneUsd, b.used.milestoneUsd], [true, false, 11, 10]);
-    ok(alper(fx.hub, "frontier", id, "M001"));
-    // the spec budget counts planning, and every milestone's extra
+    assert.deepEqual([b.on, b.over, b.limits.milestoneUsd, b.used.milestoneUsd], [true, true, 9, 10]);
+    // the spec budget counts planning
     setConfig(fx, "provider: claude-code\nbudget:\n  spec:\n    usd: 8\n");
-    assert.match(ok(alper(fx.hub, "budget", id, "M001")).json.reasons[0], /001-saved-card cost \$11\.00; its budget is \$10\.00/);
+    assert.match(ok(alper(fx.hub, "budget", id, "M001")).json.reasons[0], /001-saved-card cost \$11\.00; its budget is \$8\.00/);
+    // under the budget: no budget field
+    setConfig(fx, "provider: claude-code\nbudget:\n  milestone:\n    usd: 100\n");
+    assert.equal(ok(alper(fx.hub, "frontier", id, "M001")).json.budget, undefined);
   });
 
-  test("brake 7 is off when the provider cannot measure, or finds no records", () => {
+  test("the budget shows nothing when the provider cannot measure, or finds no records", () => {
     setConfig(fx, "provider: devin\nbudget:\n  milestone:\n    usd: 1\n");
     const b = ok(alper(fx.hub, "budget", id, "M001")).json;
     assert.equal(b.on, false);
-    assert.match(b.reason, /provider "devin" cannot measure cost; brake 7 is off/);
+    assert.match(b.reason, /provider "devin" cannot measure cost; the budget shows nothing/);
     ok(alper(fx.hub, "frontier", id, "M001"));
     assert.match(ok(alper(fx.hub, "cost", id)).out, /not available \(provider "devin" cannot measure cost\)/);
     setConfig(fx, "provider: claude-code\nbudget:\n  milestone:\n    usd: 1\n");

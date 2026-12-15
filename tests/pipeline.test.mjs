@@ -41,7 +41,7 @@ describe("setup", () => {
       assert.match(fs.readFileSync(path.join(fx.hub, ".gitignore"), "utf8"), /^\.local\/$/m);
       const cfg = ok(alper(fx.hub, "config")).json;
       assert.equal(cfg.config.keyPattern, "^FUNC-\\d+$");
-      assert.equal(cfg.config.ceiling, 6);
+      assert.equal(cfg.config.ceiling, undefined, "hub-init writes no ticket ceiling");
       assert.ok(cfg.local.api && cfg.local.web);
       // a team member runs it again: nothing versioned changes
       const before = fs.readFileSync(path.join(fx.hub, "alper.yaml"), "utf8");
@@ -58,7 +58,7 @@ describe("setup", () => {
       ok(alper(fx.hub, "config-set", "provider=devin"));
       let r = ok(alper(fx.hub, "config-review")).json;
       assert.equal(r.suggestedBudget, null);
-      assert.match(r.budgetNote, /provider "devin" cannot measure cost; brake 7 stays off/);
+      assert.match(r.budgetNote, /provider "devin" cannot measure cost; a budget shows nothing/);
       ok(alper(fx.hub, "config-set", "provider=null"));
       r = ok(alper(fx.hub, "config-review")).json;
       assert.deepEqual(r.missing.map(m => m.key), ["provider", "budget", "prices", "secrets"]);
@@ -97,19 +97,25 @@ describe("setup", () => {
     const fx = makeProduct();
     try {
       const file = path.join(fx.hub, "alper.yaml");
-      const r = ok(alper(fx.hub, "config-set", "ceiling=5", "budget.milestone.usd=10", "budget.spec.usd=50")).json;
-      assert.equal(r.config.ceiling, 5);
+      const r = ok(alper(fx.hub, "config-set", "maxParallelTracks=2", "budget.milestone.usd=10", "budget.spec.usd=50")).json;
+      assert.equal(r.config.maxParallelTracks, 2);
       assert.deepEqual(r.config.budget, { milestone: { usd: 10 }, spec: { usd: 50 } });
       assert.match(fs.readFileSync(file, "utf8"), /^# Alper hub config\./);
       assert.equal(ok(alper(fx.hub, "config")).json.config.keyPattern, "^FUNC-\\d+$", "other keys stay");
       ok(alper(fx.hub, "config-set", "budget.spec.usd=null"));
       assert.deepEqual(ok(alper(fx.hub, "config")).json.config.budget, { milestone: { usd: 10 } }, "null removes a key, and no empty map stays");
-      for (const [bad, why] of [["foo=1", /not an alper.yaml option/], ["ceiling=abc", /whole number/], ["keyPattern=([", /not a valid regex/], ["keyFormat={subject}", /must hold/], ["budget.milestone.usd=-3", /above 0/], ["budget.tokens=9", /budget takes/]]) {
+      for (const [bad, why] of [["foo=1", /not an alper.yaml option/], ["maxParallelTracks=abc", /whole number/], ["ceiling=6", /not an alper.yaml option/], ["keyPattern=([", /not a valid regex/], ["keyFormat={subject}", /must hold/], ["budget.milestone.usd=-3", /above 0/], ["budget.tokens=9", /budget takes/]]) {
         const e = alper(fx.hub, "config-set", bad);
         assert.equal(e.code, 2, bad);
         assert.match(e.err, why, bad);
       }
-      assert.equal(ok(alper(fx.hub, "config")).json.config.ceiling, 5, "a refused value changes nothing");
+      assert.equal(ok(alper(fx.hub, "config")).json.config.maxParallelTracks, 2, "a refused value changes nothing");
+      // a hub from an older Alper: config-review lists the stale key, and config-set removes it
+      fs.appendFileSync(file, "ceiling: 6\n");
+      assert.deepEqual(ok(alper(fx.hub, "config-review", "--no-budget")).json.stale, ["ceiling"]);
+      ok(alper(fx.hub, "config-set", "ceiling=null"));
+      assert.deepEqual(ok(alper(fx.hub, "config-review", "--no-budget")).json.stale, []);
+      assert.doesNotMatch(fs.readFileSync(file, "utf8"), /ceiling/);
       ok(alper(fx.hub, "config-set", "keyFormat=[{key}] {subject}", "keyPattern=^INC\\d{7}$"));
       const cfg = ok(alper(fx.hub, "config")).json.config;
       assert.deepEqual([cfg.keyFormat, cfg.keyPattern], ["[{key}] {subject}", "^INC\\d{7}$"], "text options stay text");
@@ -234,14 +240,12 @@ describe("spec and breakdown", () => {
     } finally { fx.cleanup(); }
   });
 
-  test("validate refuses: ceiling, bad key, cycle, unknown repo, missing test setup", () => {
-    const fx = makeProduct({ ceiling: 2 });
+  test("validate refuses: bad key, cycle, unknown repo, missing test setup; a large milestone passes", () => {
+    const fx = makeProduct();
     try {
       const id = makeSpec(fx, { ticketsM1: [["T001", "api", "A one"], ["T002", "api", "A two"], ["T005", "web", "W five", "T002"]] });
       let v = alper(fx.hub, "validate", id).json;
-      assert.ok(v.errors.some(e => /M001 has 3 tickets; the ceiling is 2/.test(e)), JSON.stringify(v.errors));
-      assert.equal(alper(fx.hub, "ceiling", id).code, 1);
-      assert.equal(alper(fx.hub, "stage", id, "approved").code, 1, "approval needs a valid breakdown");
+      assert.ok(!v.errors.some(e => /tickets; the ceiling/.test(e)), "no ticket limit");
 
       const sf = path.join(fx.hub, ".local", "specs", id, "spec.md");
       fs.writeFileSync(sf, fs.readFileSync(sf, "utf8").replace("key: FUNC-1234", "key: JIRA-1"));

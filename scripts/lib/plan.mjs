@@ -287,7 +287,6 @@ export function validateSpec(hub, specId) {
     // A milestone past pending is built or building: its files no longer change (amend freezes them).
     const open = m.phase === "pending";
     if (open) errors.push(...slotErrors(section(m.body, "Shape"), { what: `${m.id} "## Shape"` }));
-    if (m.tickets.length > config.ceiling) errors.push(`${m.id} has ${m.tickets.length} tickets; the ceiling is ${config.ceiling}`);
     if (!m.tickets.length) errors.push(`${m.id} has no tickets`);
     for (const t of m.tickets) {
       if (!T_ID_RE.test(t.id)) errors.push(`${m.id}/${t.id}: ticket IDs look like T001`);
@@ -333,13 +332,6 @@ export function validateSpec(hub, specId) {
     }
   }
   return { ok: errors.length === 0, errors, warnings, stories: trace.stories };
-}
-
-export function checkCeiling(hub, specId) {
-  const config = readConfig(hub);
-  const spec = loadSpec(hub, specId);
-  const over = spec.milestones.filter(m => m.tickets.length > config.ceiling).map(m => ({ id: m.id, tickets: m.tickets.length }));
-  return { ceiling: config.ceiling, ok: over.length === 0, over };
 }
 
 // -------------------------------------------------------------- frontier

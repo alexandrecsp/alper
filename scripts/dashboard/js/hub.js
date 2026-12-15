@@ -72,7 +72,6 @@ export function renderHub() {
   h += `<h2>Settings <span class="n">alper.yaml</span></h2><div class="settings">
     ${set("Key pattern", HUB.keyPattern || "any")}
     ${set("Key format", HUB.keyFormat)}
-    ${set("Tickets per milestone", HUB.ceiling)}
     ${set("Parallel tracks", HUB.maxParallelTracks)}
     ${set("Budget · spec", B.specUsd != null ? "$" + B.specUsd : null)}
     ${set("Budget · milestone", [B.milestoneUsd != null ? "$" + B.milestoneUsd : "", B.milestoneMinutes != null ? B.milestoneMinutes + " min" : ""].filter(Boolean).join(" · "))}

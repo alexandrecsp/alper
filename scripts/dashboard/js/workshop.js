@@ -207,7 +207,7 @@ function msPanel(spec, ms, withRead) {
   return `
   <div class="ms">
     <div class="ms-top">
-      <div><div class="lb">${ms.id} · ${ms.tickets.length}/${HUB.ceiling} tickets${msCost(spec, ms)}</div><h2 style="margin-top:4px">${esc(ms.title)}</h2></div>
+      <div><div class="lb">${ms.id} · ${ms.tickets.length} tickets${msCost(spec, ms)}</div><h2 style="margin-top:4px">${esc(ms.title)}</h2></div>
       <div style="display:flex;align-items:center;gap:14px"><span class="mono muted" style="font-size:12px">${esc(ms.branch)}</span>
       ${withRead ? `<button class="btn" data-nav="ms-toggle" aria-expanded="${msOpen}">${msOpen ? "Hide milestone" : "Read milestone"}</button>` : ""}</div>
     </div>

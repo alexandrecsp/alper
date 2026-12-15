@@ -22,19 +22,16 @@ Ask decisions in rounds, by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMA
 
 ## 2. Commit key rules
 
-Ask, as one round:
+Ask one question: does the organization require a tracker ID in commit messages? Ask for one sample subject, not a regex. Give each option as a full subject: no key, `FUNC-123: Login works`, `FUNC-123 Login works`, `[FUNC-123] Login works`. Recommend "no key" when the developer has no tracker. Do not ask a separate question about where the key goes.
 
-1. Does the organization require a tracker ID in commit messages? Ask for one sample subject, not a regex. Give each option as a full subject: no key, `FUNC-123: Login works`, `FUNC-123 Login works`, `[FUNC-123] Login works`. Recommend "no key" when the developer has no tracker. Do not ask a separate question about where the key goes.
-2. The ticket ceiling for one milestone. Recommend 6.
+With a key, run `alper key-derive "<sample>"`. Add `--fixed-width` only when the developer says the tracker IDs always have the same number of digits. Show its `keyPattern` and `keyFormat` in one line. When it fails, show the error and ask for the sample again. Then: `alper hub-init --hub <hub> --product <name> --key-pattern '<keyPattern>' --key-format '<keyFormat>'`. It writes `alper.yaml`, `repos/`, `docs/adr/`, and `GLOSSARY.md`, and adds `.local/` to `.gitignore`.
 
-With a key, run `alper key-derive "<sample>"`. Add `--fixed-width` only when the developer says the tracker IDs always have the same number of digits. Show its `keyPattern` and `keyFormat` in one line. When it fails, show the error and ask for the sample again. Then: `alper hub-init --hub <hub> --product <name> --key-pattern '<keyPattern>' --key-format '<keyFormat>' --ceiling <n>`. It writes `alper.yaml`, `repos/`, `docs/adr/`, and `GLOSSARY.md`, and adds `.local/` to `.gitignore`.
-
-Then the budget for brake 7, which stops a build that costs too much. Run `alper config-review`:
+Then the budget. It is information only: the build shows the cost against it and never stops for it. Run `alper config-review`:
 
 - With a `suggestedBudget` (in a new hub, the default: $10 for each milestone, $50 for each spec), ask one question: set it (recommended), set other values, or no budget. Say that it is a starting point, not a measure of this product, and that Review mode adjusts it from measured cost later. Apply with `alper config-set budget.milestone.usd=<n> budget.spec.usd=<n>`.
 - With no `suggestedBudget`, skip the question, and say its `budgetNote` in one line.
 
-Done when `alper config` shows the key rules and the ceiling, and a budget or the developer's "no budget".
+Done when `alper config` shows the key rules, and a budget or the developer's "no budget".
 
 ## 3. Register each repo
 
@@ -67,13 +64,13 @@ It stages the hub's versioned files, never `.local/`, and applies the hub's key 
 Use the output of `alper config-review`. Ask one round, with the current value and a recommendation in each question. Skip a question whose answer cannot change anything.
 
 1. **Commit key rules:** one question. Show the current rules as one sample subject. Options: keep it, or give a new sample subject. For a new sample, run `alper key-derive "<sample>"` and apply its output with `alper config-set`.
-2. **Ceiling:** keep it, or change it.
-3. **Budget (brake 7):** `config-review` measures each spec first, so the suggestion uses the newest cost. Show the current budget (or "none") and the `suggestedBudget`, with how many specs it comes from (`from`) and its `basis`. Recommend the suggestion when it differs from the current budget; otherwise recommend keeping it. With `from: 0`, say it is the default, not a measure of this product. With no `suggestedBudget`, skip this question, and say its `budgetNote` in one line.
+2. **Budget (information only):** `config-review` measures each spec first, so the suggestion uses the newest cost. Show the current budget (or "none") and the `suggestedBudget`, with how many specs it comes from (`from`) and its `basis`. Recommend the suggestion when it differs from the current budget; otherwise recommend keeping it. With `from: 0`, say it is the default, not a measure of this product. With no `suggestedBudget`, skip this question, and say its `budgetNote` in one line.
+3. **Stale keys:** when `stale` lists a key, such as `ceiling`, Alper no longer reads it. Recommend its removal.
 4. **Repos:** add a repo, or keep the list. For each entry in a repo's `changed`: `new` means the repo now has a check that the profile lacks (recommend adding it); `gone` means the profile's package script no longer exists (recommend the detected command, or ask for one).
 
 Then apply only the answers that change something:
 
-- `alper config-set <key=value>...`, for example `alper config-set ceiling=5 budget.milestone.usd=10 budget.spec.usd=50`. A value of `null` removes a key. It keeps the comment lines at the top of `alper.yaml`.
+- `alper config-set <key=value>...`, for example `alper config-set budget.milestone.usd=10 budget.spec.usd=50`. A value of `null` removes a key, also a stale key (`alper config-set ceiling=null`). It keeps the comment lines at the top of `alper.yaml`.
 - A new repo: step 3 for that repo.
 - A check command: `alper profile-set <name> "checks.<types|lint|tests>=<command>"`. It runs the command once in the repo, and writes `repos/<name>.yaml` only when it passes. `null` removes a command.
 

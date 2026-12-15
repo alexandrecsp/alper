@@ -23,7 +23,7 @@ The developer runs no shell command. You run every command for them: the CLI, gi
 
 ## The brakes
 
-Brakes 2 to 7 stop the build. The CLI records the stop on the milestone (`stopReason`), and the first brake wins. Brake 1 is the gate: it refuses a commit, and stops nothing by itself.
+Brakes 2 to 6 stop the build. The CLI records the stop on the milestone (`stopReason`), and the first brake wins. Brake 1 is the gate: it refuses a commit, and stops nothing by itself.
 
 | # | Brake | Who detects it |
 |---|---|---|
@@ -33,7 +33,6 @@ Brakes 2 to 7 stop the build. The CLI records the stop on the milestone (`stopRe
 | 4 | A ticket needs a decision the spec does not contain. | `builder` blocks its ticket. |
 | 5 | A ticket needs a cross-repo contract change the spec does not contain. | `builder` blocks its ticket. |
 | 6 | The acceptance check fails after its one fix round. | `alper round <spec> <M> acceptance` exits 3. |
-| 7 | The milestone or the spec costs more than its budget (`budget:` in `alper.yaml`). | `alper frontier` or `alper phase` exits 3 and prints `BRAKE 7`. Off with no budget, or when the provider cannot measure cost. |
 
 **When a brake fires during parallel work:** start no new ticket. Let the builders that already run finish: each one commits, or hits its own brake. Then record the stop with `alper stop <spec> <M> <brake> "<reason>" --ticket <T>`, and go to **Stop**.
 
@@ -43,7 +42,7 @@ Brakes 2 to 7 stop the build. The CLI records the stop on the milestone (`stopRe
 2. `alper status <spec>`. The spec's stage must be `approved`. Otherwise stop, and send the developer to `/alper:spec <spec>`, or to `/alper:spec <spec> --amend` when `alper amend <spec> check` does not say "not being amended".
 3. `alper resume <spec>`. It makes the files match git: a `done` ticket with a missing commit goes back to `todo`, uncommitted work goes to a stash (never discarded), and counters keep their values. A stop stays until **Unblock** clears it. Report its changes in one short list.
 4. When `resume` reports `stillBlocked` tickets or a `stopped` milestone, go to **Unblock**. When Unblock ends with the stop cleared, run `alper resume <spec>` again, then go on to step 5 in this same call.
-5. `alper budget <spec>`. When it prints `warning: true`, tell the developer its `reason` in one line (a budget is set, but this provider cannot measure cost, so brake 7 is off). Then go on.
+5. `alper budget <spec>`. The budget is information only, and never stops the build. When it prints `warning: true` or `over: true`, tell the developer its `reason` or `reasons` in one line. Then go on.
 
 Done when `alper status <spec>` shows no STOP line.
 
@@ -67,7 +66,7 @@ Take the first milestone whose phase is not `done`. Run its phase, then the next
    - `blocked`: a brake fired (2, 4, or 5). Start no new ticket. Wait for the running builders. Then `alper stop <spec> <M> <brake> "<ticket>: <reason>" --ticket <ticket>`, and go to **Stop**.
 4. When the frontier says `complete`, wait for `tester` if it still runs. Then `alper phase <spec> <M> accepting`.
 5. When the frontier says `stuck` with no brake, stop with brake 4 and the reason "the ticket graph cannot progress".
-6. When `alper frontier` or `alper phase` exits 3 with `BRAKE 7`, the CLI has recorded the stop. Start no new ticket. Wait for the running builders, then go to **Stop**.
+6. When `alper frontier` prints `budget`, follow its `next`. It is information, not a stop.
 
 ### `accepting`
 
@@ -149,11 +148,10 @@ The developer decides how to clear a stop. You find the facts, ask, and run the 
    | 3, 6 | Reject or defer the findings that loop, or change the spec, or accept one more round. |
    | 4, 5 | The decision or contract, in the developer's words. You add it to `## Implementation Decisions` in `spec.md`, and show the diff. A cause outside the spec (such as a missing check script): unblock with `--force`, with the fix as the reason. |
    | 4 (test setup) | A test command that passes. You run `alper profile-set <repo> "checks.tests=<command>"`, then unblock with `--force`. |
-   | 7 | A higher budget for the milestone (`--budget +<USD>` or `--minutes +<N>`). |
 
    The step ends when the developer picked an option. "Keep the stop" ends Unblock with the stop kept.
 3. **Apply.** Run the commands of the picked option. Restore the ticket's stash on the milestone branch (`git -C <repoPath> stash pop <stash>`) when the option keeps the ticket's work. A step that merges into a base branch, or pushes, stays with the developer: tell them what to do, and keep the stop until they say it is done. The step ends when each command exits 0, or you report the command that failed and ask again.
-4. **Unblock.** Run `alper unblock <spec> <T or M> --reason "<reason>"`, with the ticket for a ticket stop (the `T` in the STOP line) or else the milestone. `<reason>` is what changed, in the developer's words from step 2, with the commit or file you changed. Add `--force` only for the cases in the table, and the budget flag for brake 7. The step ends when `alper status <spec>` shows no STOP line.
+4. **Unblock.** Run `alper unblock <spec> <T or M> --reason "<reason>"`, with the ticket for a ticket stop (the `T` in the STOP line) or else the milestone. `<reason>` is what changed, in the developer's words from step 2, with the commit or file you changed. Add `--force` only for the cases in the table. The step ends when `alper status <spec>` shows no STOP line.
 5. When you used a handoff in step 1, run `alper handoff consume <name>`. Tell the developer, in one list, the items of its Next step that stay open (housekeeping, for example).
 
 Run unblock only after the developer picked an option in step 2 of this call. Never edit `stopReason` or a counter by hand. Counters never reset by themselves: unblock resets only the counter of the brake that fired, and records the reason for the next builder.

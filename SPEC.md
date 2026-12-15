@@ -93,7 +93,7 @@ flowchart TB
 6. As a developer, I want to set one commit key regex and one key format for the hub, so that all repos follow my organization's tracker rules.
 7. As a developer, I want to record a repo's required commit prefix (for example commitlint), so that commits pass the repo's hooks.
 8. As a developer, I want Alper to tell me when a repo has no test runner, so that I choose between a test setup ticket and the `no-tests` mark.
-9. As a team member, I want to clone the hub and run setup to add only my local paths, so that I share the team's config without editing it. As a developer, I want to run setup again on my hub and review it (the options it lacks, a budget from measured cost or a default of $10 for each milestone and $50 for each spec, new repos, check commands whose script is gone), so that a hub made by an older Alper gets the new options without hand edits. `alper config-review` finds these; `alper config-set` writes `alper.yaml`.
+9. As a team member, I want to clone the hub and run setup to add only my local paths, so that I share the team's config without editing it. As a developer, I want to run setup again on my hub and review it (the options it lacks, the keys it no longer reads, a budget from measured cost or a default of $10 for each milestone and $50 for each spec, new repos, check commands whose script is gone), so that a hub made by an older Alper gets the new options without hand edits. `alper config-review` finds these; `alper config-set` writes `alper.yaml`.
 
 ### Brainstorm
 
@@ -128,7 +128,7 @@ flowchart TB
 21. As a developer, I want Alper to detect each touched repo's default branch and let me confirm the base branch for this spec, so that mixed `main`/`master`/`develop` repos work.
 22. As a developer, I want Alper to ask for one commit key value for the spec, and refuse a value that does not match the hub's key pattern, so that bad keys never reach a commit.
 23. As a developer, I want the spec cut into milestones that each work end to end across repos, so that integration is proven early and often.
-24. As a developer, I want Alper to refuse a milestone with more tickets than the configured ceiling (default 6), so that milestones stay small and reviews stay focused.
+24. As a developer, I want the build to show its cost against the budget and never stop for it, so that I see the spend and decide myself when to stop.
 25. As a developer, I want each ticket to belong to exactly one repo and fit one fresh context window, so that one builder can finish it in one commit.
 26. As a developer, I want tickets to declare blocking edges, also across repos, with provider tickets before consumer tickets, so that no consumer builds against a contract that does not exist.
 27. As a developer, I want each milestone to define an acceptance check (an existing e2e test, or a defined script, or else the `unverified` mark), so that I know which milestones are proven.
@@ -343,7 +343,7 @@ Each spec also holds:
 
 ### Milestones and tickets
 
-- A milestone is a tracer bullet across repos. It has a hard ceiling of tickets, set in the hub config (default 6). There is no minimum.
+- A milestone is a tracer bullet across repos. It has no ticket limit and no minimum. The architect keeps each milestone small, because its review reads the whole diff.
 - A ticket belongs to exactly one repo, fits one fresh context window, and makes exactly one commit.
 - Tickets declare blocking edges. Edges can cross repos. Provider tickets (the repo that exposes a contract) block consumer tickets.
 - Each ticket has a Test plan table: one row for each clause of each acceptance criterion (criterion number, clause, seam, test, assertion). `builder` writes it before the first test with `alper plan`, as JSON on stdin. The CLI refuses an empty clause, test, or assertion, and a criterion with no row, and then writes nothing. It escapes pipes in cells. `alper commit` checks the plan again; a refusal counts no attempt. `no-tests` repos and `test-setup` tickets skip it. `spec-reviewer` checks that each row's assertion proves its clause.
@@ -368,7 +368,7 @@ All state lives in files in the hub's `.local/` folder, and in git. There is no 
 | File | Fields | Written by |
 |---|---|---|
 | Ticket file | `status`, `attempts` (failed check runs, for brake 2), `commit` (SHA), `stash` (name, if resume stashed work), `stopReason`, `stopSpec` (a fingerprint of `spec.md` at a brake 4 or 5 stop), `unblocks` (date, brake, old reason, developer's reason); in the body, the Test plan table and the criteria marks | That ticket's `builder` only, through the CLI (`start`, `plan`, `commit`, `block`). The orchestrator writes `stash` and the status reset during resume, when no builder runs. The developer decides `unblocks` and the reset; the orchestrator runs `alper unblock` for them, after they pick an option. |
-| Milestone file | `stories` (the user stories its acceptance check proves; architect, through the CLI), `phase`, `phases` (each phase change and its time, for cost), `judgeRounds` (for brake 3), `acceptanceFixRounds` (for brake 6), `verified` (`yes` or `unverified`), `squash` (SHA for each repo), `stopReason` (brake number, text, spec fingerprint), `budgetExtra` and `unblocks` (through `alper unblock`) | Orchestrator only, `alper unblock` only on the developer's pick |
+| Milestone file | `stories` (the user stories its acceptance check proves; architect, through the CLI), `phase`, `phases` (each phase change and its time, for cost), `judgeRounds` (for brake 3), `acceptanceFixRounds` (for brake 6), `verified` (`yes` or `unverified`), `squash` (SHA for each repo), `stopReason` (brake number, text, spec fingerprint), and `unblocks` (through `alper unblock`) | Orchestrator only, `alper unblock` only on the developer's pick |
 | `cost.json` | The spec's last measured cost | `alper cost`, `alper budget` |
 | Review file (`review.md`) | Each finding: ID, axis, text, verdict (`fix`, `defer`, `reject`), reason, fix commit (SHA, for `fix` verdicts) | Orchestrator only, from the reviewer and judge reports |
 | Acceptance folder | `check.md` (through `alper acceptance`) and the check's scripts | `tester` only |
@@ -380,7 +380,7 @@ Milestone `phase` values, in order: `pending`, `building`, `accepting`, `reviewi
 
 **Write rule:** each file has one writer. Parallel agents never write the same file. Subagents return results to the orchestrator, and the orchestrator writes the shared files.
 
-**Counters never reset on resume, and a stop stays until the developer clears it.** At a stop, `/alper:build` finds the cause, asks the developer one round of options, runs the picked option's commands, and then runs `alper unblock <spec> <T|M> --reason "<what changed>"` with the developer's reason. The developer types no shell command, and unblock never runs without their pick. It resets only the counter of the brake that fired (`attempts` for 2, `judgeRounds` for 3, `acceptanceFixRounds` for 6; for 7, `--budget` or `--minutes` raises that milestone's budget), and appends the reason to `unblocks`. The next builder reads `unblocks`. For brakes 4 and 5 it refuses while `spec.md` has its fingerprint from the stop (`--force` skips this check). Status shows how many times each ticket and milestone was unblocked.
+**Counters never reset on resume, and a stop stays until the developer clears it.** At a stop, `/alper:build` finds the cause, asks the developer one round of options, runs the picked option's commands, and then runs `alper unblock <spec> <T|M> --reason "<what changed>"` with the developer's reason. The developer types no shell command, and unblock never runs without their pick. It resets only the counter of the brake that fired (`attempts` for 2, `judgeRounds` for 3, `acceptanceFixRounds` for 6), and appends the reason to `unblocks`. The next builder reads `unblocks`. For brakes 4 and 5 it refuses while `spec.md` has its fingerprint from the stop (`--force` skips this check). Status shows how many times each ticket and milestone was unblocked.
 
 ### Branches
 
@@ -419,7 +419,7 @@ gitGraph
 - The main thread is the orchestrator. It starts all agents. It never writes code.
 - Parallel across repos, sequential in one repo. No worktrees and no merge agent. `maxParallelTracks` in `alper.yaml` (default 3) caps the builders that run at once; `alper frontier` applies it.
 - Each ticket: `builder` builds with TDD at the spec's seams, runs the repo's check commands, and commits through the `commit` skill.
-- The deterministic logic is in scripts that the skills call: key validation, commit message format check, milestone ceiling, frontier calculation, ticket graph generation, resume reconciliation, the model lookup, the state reader, and the dashboard page builder.
+- The deterministic logic is in scripts that the skills call: key validation, commit message format check, frontier calculation, ticket graph generation, resume reconciliation, the model lookup, the state reader, and the dashboard page builder.
 
 **Brakes.** Each brake stops the build and writes its number and reason to `stopReason` (see State):
 
@@ -429,9 +429,10 @@ gitGraph
 4. A ticket that needs a decision the spec does not contain stops the build.
 5. A cross-repo contract change that the spec does not contain stops the build.
 6. A failed acceptance check gets one fix round: `builder` gets the failure evidence, then `tester` runs the check again. A second failure stops the build. The review never starts on a milestone that fails its acceptance check.
-7. A milestone or a spec that costs more than its budget (`budget:` in `alper.yaml`: `milestone.usd`, `milestone.activeMinutes`, `spec.usd`) stops the build. `alper frontier` and `alper phase` check it, so the check does not depend on the orchestrator. Running builders finish, so the cost can pass the budget by the work that already runs. The brake is off with no budget, and off when the provider cannot measure cost (see Cost).
 
-**Cost.** The provider is the AI tool that runs Alper (`provider:` in `alper.yaml`, else Claude Code when the CLI runs inside it). A provider adapter in `scripts/lib/providers/` reads the provider's own usage records. Only the Claude Code adapter exists: it reads the session logs, splits them by Alper command (planning: brainstorm, prototype, spec; build), and splits the build by milestone and phase with the phase times the CLI records. `alper cost <spec>` writes the result to `cost.json` in the spec folder; status and the dashboard show it, with the time it was measured. It runs after approval in `/alper:spec` (the planning cost), at each milestone end and at the build's end, and in setup's review; with a budget, also at each `frontier` and `phase`. With no records for the spec (old logs deleted), the last `cost.json` stays. `cost.json` is local to each machine, like the logs. `alper estimate <spec>` multiplies the ticket count by the build cost of each ticket in the hub's other measured specs. Raw tokens are not a budget unit: cache reads are most of the tokens and cost little.
+**Budget.** The budget (`budget:` in `alper.yaml`: `milestone.usd`, `milestone.activeMinutes`, `spec.usd`) is information only, and never stops the build. `alper budget` shows the cost against it. When the milestone or the spec is over it, `alper frontier` adds a `budget` field with the reasons, and the orchestrator tells the developer once for each milestone. The dashboard shows the cost against it. With no budget, or a provider that cannot measure cost (see Cost), it shows nothing.
+
+**Cost.** The provider is the AI tool that runs Alper (`provider:` in `alper.yaml`, else Claude Code when the CLI runs inside it). A provider adapter in `scripts/lib/providers/` reads the provider's own usage records. Only the Claude Code adapter exists: it reads the session logs, splits them by Alper command (planning: brainstorm, prototype, spec; build), and splits the build by milestone and phase with the phase times the CLI records. `alper cost <spec>` writes the result to `cost.json` in the spec folder; status and the dashboard show it, with the time it was measured. It runs after approval in `/alper:spec` (the planning cost), at each milestone end and at the build's end, and in setup's review; with a budget, also at each `frontier`. With no records for the spec (old logs deleted), the last `cost.json` stays. `cost.json` is local to each machine, like the logs. `alper estimate <spec>` multiplies the ticket count by the build cost of each ticket in the hub's other measured specs. Raw tokens are not a budget unit: cache reads are most of the tokens and cost little.
 
 **When a brake fires during parallel work:**
 
@@ -577,7 +578,7 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 
 ### Hub sanitization (`hub-sanitization` skill)
 
-- The skill runs three checks and shows one report: `alper hub-scan` (the secret scan of every file the hub tracks at HEAD, not its history), `alper prune` (specs to archive), and `alper config-review --no-budget` (stale repos and missing options, with no cost measure).
+- The skill runs three checks and shows one report: `alper hub-scan` (the secret scan of every file the hub tracks at HEAD, not its history), `alper prune` (specs to archive), and `alper config-review --no-budget` (stale repos, missing options, and stale keys, with no cost measure).
 - It changes only one thing by itself: it archives the specs that the developer picks. For a secret, it tells the developer to rotate it first. For stale config, it sends the developer to `/alper:setup` review mode, which owns the config.
 - `alper prune` lists the candidates: a done spec whose spec branches are in the base in each repo, and any other spec with no write in its folder for `--days` days (default 30). `cost.json` does not count as a write.
 - A branch is in the base when the local or `origin` base holds its commits, or when a merge of it into the base changes nothing (a squash merge on the remote).
@@ -720,7 +721,7 @@ The status colors pass the color-blind separation and contrast checks on the sur
 ## Testing Decisions
 
 - A good test checks external behavior through a module's interface, not its implementation details.
-- Alper's deterministic logic must be testable without a model: commit key validation, commit message format, the milestone ceiling, ticket graph generation, frontier calculation, resume reconciliation, the state reader, the secret scan, and prune.
+- Alper's deterministic logic must be testable without a model: commit key validation, commit message format, ticket graph generation, frontier calculation, resume reconciliation, the state reader, the secret scan, and prune.
 - `alper hotspots` and `alper html build` must be testable without a model: the ranking of changed files, the areas that cover every logic file, and each check, path, and rendered part of a page.
 - The variant joiner must also be testable without a model. Its test fixtures follow the contracts in [agents/designer.md](agents/designer.md).
 - The model script needs a test: with an entry in `models`, it returns that model. Without an entry, or with no `models` map, it returns nothing.
@@ -730,7 +731,7 @@ The status colors pass the color-blind separation and contrast checks on the sur
 
 ## Out of Scope
 
-- AI tools other than Claude Code. The provider adapter (see Cost) is the seam for later: on another provider, cost is not available and brake 7 is off.
+- AI tools other than Claude Code. The provider adapter (see Cost) is the seam for later: on another provider, cost is not available and the budget shows nothing.
 - Pushing, PRs, and merging into base branches.
 - GitHub Issues, Linear, or any ticket tracker other than markdown files in the hub. Keep an adapter seam for later.
 - Specs shared through the hub (specs stay in `.local/` in v1).

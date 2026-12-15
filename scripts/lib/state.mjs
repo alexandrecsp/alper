@@ -235,7 +235,6 @@ export function readState(hub, { git = true } = {}) {
       path: hub,
       updated: stamp(newestMtime(hp.specs)),
       refresh: Number(config.dashboard.refresh) || 10,
-      ceiling: config.ceiling,
       limits: LIMITS,
       budget: budgetLimits(config),
       // The Hub view: the hub's own settings and documents.

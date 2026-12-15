@@ -53,13 +53,13 @@ function makeRepo(root, name) {
   return dir;
 }
 
-export function makeProduct({ keyPattern = "^FUNC-\\d+$", keyFormat = "{key}: {subject}", ceiling = 6, webPrefix = "" } = {}) {
+export function makeProduct({ keyPattern = "^FUNC-\\d+$", keyFormat = "{key}: {subject}", webPrefix = "" } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "alper-fx-"));
   const hub = path.join(root, "hub");
   fs.mkdirSync(hub);
   const api = makeRepo(root, "api");
   const web = makeRepo(root, "web");
-  const r = alper(hub, "hub-init", "--product", "acme", "--key-pattern", keyPattern, "--key-format", keyFormat, "--ceiling", String(ceiling));
+  const r = alper(hub, "hub-init", "--product", "acme", "--key-pattern", keyPattern, "--key-format", keyFormat);
   if (r.code !== 0) throw new Error(r.err);
   for (const [name, dir] of [["api", api], ["web", web]]) {
     const a = alper(hub, "repo-add", name, "--remote", `git@example.com:acme/${name}.git`, "--path", dir);

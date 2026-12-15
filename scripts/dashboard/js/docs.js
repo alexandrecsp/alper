@@ -113,7 +113,7 @@ export function msMore(spec, ms) {
     <div class="facts">
       <div><span class="lb">Branch</span><b>${esc(ms.branch)}</b></div>
       <div><span class="lb">Repos</span><b>${esc(ms.repos.join("  "))}</b></div>
-      <div><span class="lb">Tickets</span><b>${ms.tickets.length} / ${HUB.ceiling}</b></div>
+      <div><span class="lb">Tickets</span><b>${ms.tickets.length}</b></div>
       <div><span class="lb">Phase</span><b>${ms.stopReason ? "stopped in " : ""}${esc(ms.phase)}</b></div>
     </div>
     ${ms.stopReason ? `<h2>Stop reason</h2><div class="reason">Brake ${esc(ms.stopReason.brake)} · ${esc(ms.stopReason.text)}</div>` : ""}
