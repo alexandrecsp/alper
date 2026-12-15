@@ -230,6 +230,7 @@ flowchart TB
 - The hub config holds the commit key rules for all repos:
   - `keyPattern`: a regex, for example `^FUNC-\d+$` or `^INC\d{7}$`. Empty means no key.
   - `keyFormat`: a template that places the key, for example `{key} {subject}` or `{key}: {subject}`.
+  - The developer gives one sample subject, not a regex. `alper key-derive "<sample>"` gets both rules from it, and refuses a sample with no key at the start or rules that do not rebuild the sample.
 - The hub config can override the model of each agent, in a `models` map, for example `models: { designer: opus, judge: opus }`. See Agents.
 - The hub layout is defined in one place, so that moving specs out of `.local/` later changes one path.
 - Proposed `.local/` layout, with the spec ID as the folder name:

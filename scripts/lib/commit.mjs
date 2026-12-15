@@ -18,6 +18,30 @@ export const MAX_BULLET = 100;
 
 const reEscape = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Key rules from one sample subject, for example "[FUNC-123] Login works".
+// The key is the first token: letters (then letters or digits), an optional - or _, then digits.
+// It may sit in [ ] or ( ). The text up to the subject must end with a space.
+// The letters stay literal; the digits become \d+, or \d{n} with fixedWidth.
+const SAMPLE_RE = /^(?<open>[[(]?)(?<prefix>[A-Za-z][A-Za-z0-9]*?)(?<sep>[-_]?)(?<digits>\d+)(?<close>[\])]?)(?<gap>[ \t]*[:|-]?[ \t]+)(?<subject>\S.*)$/;
+const PAIRS = { "": "", "[": "]", "(": ")" };
+
+export function deriveKeyRules(sample, { fixedWidth = false } = {}) {
+  const s = String(sample || "").trim();
+  const m = s.match(SAMPLE_RE);
+  if (!m || PAIRS[m.groups.open] !== m.groups.close) {
+    return { ok: false, errors: [`found no tracker key at the start of "${s}". Give a subject that starts with the key, for example "FUNC-123: Login works" or "[FUNC-123] Login works"`] };
+  }
+  const g = m.groups;
+  const key = g.prefix + g.sep + g.digits;
+  const digits = fixedWidth ? `\\d{${g.digits.length}}` : "\\d+";
+  const keyPattern = `^${reEscape(g.prefix + g.sep)}${digits}$`;
+  const keyFormat = `${g.open}{key}${g.close}${g.gap}{subject}`;
+  // The rules must rebuild the sample, or they are wrong.
+  const back = keyFormat.replace("{key}", key).replace("{subject}", g.subject);
+  if (back !== s || !new RegExp(keyPattern).test(key)) return { ok: false, errors: [`the rules do not rebuild "${s}"`] };
+  return { ok: true, key, keyPattern, keyFormat };
+}
+
 export function checkKey(config, value) {
   const pattern = config.keyPattern || "";
   if (!pattern) {

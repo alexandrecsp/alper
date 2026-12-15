@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as H from "./lib/hub.mjs";
 import { parseScalar, stringifyYaml } from "./lib/yaml.mjs";
-import { checkKey, formatMessage, checkMessage } from "./lib/commit.mjs";
+import { checkKey, formatMessage, checkMessage, deriveKeyRules } from "./lib/commit.mjs";
 import { modelFor } from "./lib/model.mjs";
 import * as P from "./lib/plan.mjs";
 import * as O from "./lib/ops.mjs";
@@ -130,6 +130,7 @@ Hub and repos
 Spec and breakdown
   spec-id <slug>        next free spec ID          spec-new <slug>   create the spec folder
   key-check <value>     stage <spec> <brainstorm|spec|approved>
+  key-derive "<sample subject>" [--fixed-width]   keyPattern and keyFormat from one subject with a key
   ask [--spec S] [--title T]                       a question round: questions as JSON on stdin, with no numbers; numbers them,
                                                    renders the round, and records it: with --spec in brainstorm.md, else (--title)
                                                    in the hub's .local/rounds.md (no hub yet: renders only)
@@ -331,6 +332,14 @@ const C = {
     fs.mkdirSync(sp.dir, { recursive: true });
     copyTemplate("brainstorm.md", sp.brainstorm, { id, date: new Date().toISOString().slice(0, 10) });
     out({ id, dir: sp.dir, brainstorm: sp.brainstorm });
+  },
+
+  // Key rules from one sample subject, so the developer gives an example, not a regex.
+  "key-derive": ({ pos, opt }) => {
+    const r = deriveKeyRules(need(pos[0], "sample subject"), { fixedWidth: opt["fixed-width"] === true });
+    if (r.ok) r.next = `Show keyPattern and keyFormat to the developer. When confirmed, pass them to hub-init (--key-pattern, --key-format) or config-set (keyPattern=, keyFormat=).`;
+    out(r);
+    return r.ok ? 0 : 1;
   },
 
   "key-check": ({ pos, opt }) => {

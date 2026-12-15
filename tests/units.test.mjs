@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseYaml, stringifyYaml } from "../scripts/lib/yaml.mjs";
 import { parseDoc, formatDoc, sections, replaceBlock } from "../scripts/lib/frontmatter.mjs";
-import { checkKey, formatMessage, checkMessage, checkSubject } from "../scripts/lib/commit.mjs";
+import { checkKey, formatMessage, checkMessage, checkSubject, deriveKeyRules } from "../scripts/lib/commit.mjs";
+import { alper } from "./fixture.mjs";
 import { modelFor } from "../scripts/lib/model.mjs";
 import { checkSlug } from "../scripts/lib/hub.mjs";
 import { renderMarkdown } from "../scripts/lib/markdown.mjs";
@@ -85,6 +86,35 @@ test("commit key: matches the hub pattern", () => {
   assert.equal(checkKey({ keyPattern: "" }, "").ok, true);
   assert.equal(checkKey({ keyPattern: "" }, "FUNC-1").ok, false);
   assert.equal(checkKey({ keyPattern: "([" }, "x").ok, false);
+});
+
+test("key-derive: key rules from one sample subject", () => {
+  const cases = [
+    ["FUNC-123: Login works", "^FUNC-\\d+$", "{key}: {subject}", "FUNC-123"],
+    ["FUNC-123 Login works", "^FUNC-\\d+$", "{key} {subject}", "FUNC-123"],
+    ["[FUNC-1234] Login works", "^FUNC-\\d+$", "[{key}] {subject}", "FUNC-1234"],
+    ["(ABC2-45) - Login works", "^ABC2-\\d+$", "({key}) - {subject}", "ABC2-45"],
+    ["INC1234567 Login works", "^INC\\d+$", "{key} {subject}", "INC1234567"],
+  ];
+  for (const [sample, keyPattern, keyFormat, key] of cases) {
+    const r = deriveKeyRules(sample);
+    assert.deepEqual(r, { ok: true, key, keyPattern, keyFormat }, sample);
+    assert.equal(formatMessage({ config: r, profile: plain, key, subject: "Login works" }).message, sample, "the commit rules rebuild the sample");
+  }
+  assert.equal(deriveKeyRules("INC1234567 Login works", { fixedWidth: true }).keyPattern, "^INC\\d{7}$");
+  for (const bad of ["Login works", "[FUNC-1) Login works", "FUNC-123:Login works", "FUNC- 1 Login", ""]) {
+    assert.equal(deriveKeyRules(bad).ok, false, bad);
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alper-kd-"));
+  try {
+    const r = alper(dir, "key-derive", "[FUNC-9] Login works", "--fixed-width");
+    assert.equal(r.code, 0);
+    assert.deepEqual([r.json.keyPattern, r.json.keyFormat], ["^FUNC-\\d{1}$", "[{key}] {subject}"]);
+    assert.match(r.json.next, /hub-init/);
+    const e = alper(dir, "key-derive", "Login works");
+    assert.equal(e.code, 1);
+    assert.match(e.json.errors[0], /no tracker key/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("commit subject: a state sentence, not a task", () => {

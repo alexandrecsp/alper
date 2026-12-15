@@ -24,11 +24,10 @@ Ask decisions in rounds, by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMA
 
 Ask, as one round:
 
-1. Does the organization require a tracker ID in commit messages? If yes, what is the regex? Offer examples: `^FUNC-\d+$`, `^INC\d{7}$`. Recommend "no key" when the developer has no tracker.
-2. Where does the key go? Recommend `{key}: {subject}`. Other common forms: `{key} {subject}`, `[{key}] {subject}`.
-3. The ticket ceiling for one milestone. Recommend 6.
+1. Does the organization require a tracker ID in commit messages? Ask for one sample subject, not a regex. Give each option as a full subject: no key, `FUNC-123: Login works`, `FUNC-123 Login works`, `[FUNC-123] Login works`. Recommend "no key" when the developer has no tracker. Do not ask a separate question about where the key goes.
+2. The ticket ceiling for one milestone. Recommend 6.
 
-Then: `alper hub-init --hub <hub> --product <name> --key-pattern '<regex>' --key-format '<format>' --ceiling <n>`. It writes `alper.yaml`, `repos/`, `docs/adr/`, and `GLOSSARY.md`, and adds `.local/` to `.gitignore`. Test the regex on one sample key with `alper key-check <sample>`.
+With a key, run `alper key-derive "<sample>"`. Add `--fixed-width` only when the developer says the tracker IDs always have the same number of digits. Show its `keyPattern` and `keyFormat` in one line. When it fails, show the error and ask for the sample again. Then: `alper hub-init --hub <hub> --product <name> --key-pattern '<keyPattern>' --key-format '<keyFormat>' --ceiling <n>`. It writes `alper.yaml`, `repos/`, `docs/adr/`, and `GLOSSARY.md`, and adds `.local/` to `.gitignore`.
 
 Then the budget for brake 7, which stops a build that costs too much. Run `alper config-review`:
 
@@ -67,7 +66,7 @@ It stages the hub's versioned files, never `.local/`, and applies the hub's key 
 
 Use the output of `alper config-review`. Ask one round, with the current value and a recommendation in each question. Skip a question whose answer cannot change anything.
 
-1. **Commit key rules:** keep `keyPattern` and `keyFormat`, or change them. Test a new regex with `alper key-check <sample>`.
+1. **Commit key rules:** one question. Show the current rules as one sample subject. Options: keep it, or give a new sample subject. For a new sample, run `alper key-derive "<sample>"` and apply its output with `alper config-set`.
 2. **Ceiling:** keep it, or change it.
 3. **Budget (brake 7):** `config-review` measures each spec first, so the suggestion uses the newest cost. Show the current budget (or "none") and the `suggestedBudget`, with how many specs it comes from (`from`) and its `basis`. Recommend the suggestion when it differs from the current budget; otherwise recommend keeping it. With `from: 0`, say it is the default, not a measure of this product. With no `suggestedBudget`, skip this question, and say its `budgetNote` in one line.
 4. **Repos:** add a repo, or keep the list. For each entry in a repo's `changed`: `new` means the repo now has a check that the profile lacks (recommend adding it); `gone` means the profile's package script no longer exists (recommend the detected command, or ask for one).
