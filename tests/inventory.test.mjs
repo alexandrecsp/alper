@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { git } from "../scripts/lib/git.mjs";
-import { isTest, isLogic, cutAreas, inventory, hotspots } from "../scripts/lib/inventory.mjs";
+import { isTest, isLogic, cutAreas, scanRepo, hotspots } from "../scripts/lib/inventory.mjs";
 
 test("inventory: test files in many languages' conventions", () => {
   for (const p of ["spec/models/user_spec.rb", "src/a/__tests__/x.tsx", "pkg/quote_test.go", "app/test_quote.py",
@@ -32,7 +32,7 @@ test("inventory: a folder over the budget splits; small folders pack together", 
   assert.equal(cutAreas(files, 1000).length, 1, "under the budget: one area");
 });
 
-test("inventory: a repo's tracked files, cut into areas, with doubts and recent commits", () => {
+test("scanRepo: a repo's tracked text files, with their lines, doubts, and recent commits", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alper-inv-"));
   const put = (p, s) => { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), s); };
   git(dir, ["init", "-q"]);
@@ -48,20 +48,14 @@ test("inventory: a repo's tracked files, cut into areas, with doubts and recent 
   put("src/billing/quote.ts", "export function quote() {\n  // TODO: rounding\n  return 2;\n}\n");
   git(dir, ["commit", "-q", "-am", "two"]);
 
-  const r = inventory({ api: dir }, { budget: 3 });
-  const repo = r.repos[0];
-  assert.equal(repo.repo, "api");
-  assert.equal(repo.skipped.binary, 1);
-  assert.equal(repo.files, 5, "tracked text files only: .gitignore, README, 2 sources, 1 test");
-  assert.equal(repo.testFiles, 1);
-  assert.equal(repo.logicFiles, 2, "the test, README, and the dot file are not logic");
-  assert.equal(repo.doubts, 1);
-  const billing = r.areas.find(a => a.paths.includes("src/billing/"));
-  assert.ok(billing, JSON.stringify(r.areas));
-  assert.equal(billing.commits, 2, "both commits touched quote.ts");
-  assert.equal(billing.doubts, 1);
-  assert.ok(r.areas.every(a => /^A\d+$/.test(a.id)));
-  assert.equal(r.areas.reduce((n, a) => n + a.files, 0), repo.logicFiles);
+  const { files, skipped } = scanRepo(dir);
+  assert.equal(skipped.binary, 1);
+  assert.deepEqual(files.map(f => f.path).sort(), [".gitignore", "README.md", "src/auth/login.ts", "src/billing/quote.test.ts", "src/billing/quote.ts"], "tracked text files only");
+  const quote = files.find(f => f.path === "src/billing/quote.ts");
+  assert.equal(quote.commits, 2, "both commits touched quote.ts");
+  assert.equal(quote.doubts, 1);
+  assert.equal(files.find(f => f.path === "src/billing/quote.test.ts").test, true);
+  assert.equal(files.filter(f => isLogic(f.path)).length, 2, "the test, README, and the dot file are not logic");
 });
 
 test("hotspots: the whole app as areas, hottest first, with hot and cold folders; tests and docs left out", () => {

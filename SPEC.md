@@ -200,18 +200,6 @@ flowchart TB
 67b. As a developer, I want each handoff to keep verified facts apart from assumptions, and the next session to check the assumptions first, so that a belief does not become a false premise.
 67c. As a developer, I want `/alper:status` to list pending handoffs until a session consumes them, so that a side task is not lost.
 
-### Knowledge
-
-67d. As an expert, I want the business rules of one product flow inferred from the code and written as BDD (Given/When/Then), so that I can read and check how the product behaves without reading code.
-67e. As an expert, I want each rule to show the code it comes from, and rules that look like a bug flagged with the harm they cause, so that I find wrong rules before a customer does.
-67f. As an expert, I want to confirm a rule, mark it wrong with my reason, or add a note, and see it on the page, so that the team keeps one record of what the product must do.
-67g. As an expert, I want a new rule checked against the other rules and the code, so that I know before a spec whether it breaks a rule and whether the code already does it.
-67h. As a developer, I want the knowledge in the same dashboard as the pipeline, behind a switch, so that I do not open a second page.
-67i. As a developer who does not know the product's flows, I want `/alper:discover` with no flow to list them as a catalog ranked by risk, so that I know where to start without reading the whole codebase.
-67j. As an expert, I want the flows that nobody discovered yet shown in grey next to the discovered ones, and a discovered flow marked stale when its code moved on, so that I see how much of the product the knowledge covers and how much I can trust.
-67j1. As a developer, I want each flow's ports (the routes it serves and calls, the events it publishes and consumes, the jobs and webhooks) in the knowledge, so that I see which flows meet at a contract even when they share no code.
-67j2. As a developer, I want brainstorm, spec, and pull request to read the rules and ports that a change touches, so that a change to a confirmed rule or to a contract with consumers is a question before the build, and a line in the PR's blast radius.
-
 ### Improve codebase
 
 67m. As a developer, I want `/alper:improve-codebase` to show me where shallow modules could become deep ones, in the code that changes most or in the area I name, so that I fix the structure where it pays back.
@@ -236,7 +224,7 @@ flowchart TB
 ### Hub
 
 - The hub is a git repo for one product.
-- **Versioned:** the hub config, one repo profile for each repo, the product glossary, cross-repo ADRs, and the knowledge (`knowledge/<feature>.feature`, see Knowledge).
+- **Versioned:** the hub config, one repo profile for each repo, the product glossary, and cross-repo ADRs.
 - **Ignored (`.local/`):** specs, milestones, tickets, acceptance checks, follow-ups, archived specs, and the local path of each repo.
 - The hub config and the repo profiles are YAML.
 - The hub config holds the commit key rules for all repos:
@@ -560,7 +548,7 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 
 | Agent | Job | Writes code | Default model tier |
 |---|---|---|---|
-| `explorer` | Finds facts in repos, the page that will host a UI prototype, and the entry points of one inventory area for the catalog. Never changes a file. | No | Strong general |
+| `explorer` | Finds facts in repos, and the page that will host a UI prototype. Never changes a file. | No | Strong general |
 | `architect` | Drafts "How" options, pattern picks, and the milestone and ticket breakdown | No | Strongest |
 | `builder` | Builds one ticket in one repo with TDD, runs checks, commits. Also applies judge fixes. | Yes | Strong general |
 | `tester` | Writes the milestone acceptance check from the spec, and runs it at milestone end. Never edits product code. | Only acceptance checks in the hub | Strong general |
@@ -568,14 +556,13 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 | `standards-reviewer` | Compares the milestone diff with the repo profile, pattern picks, security checklist, and smell baseline | No | Strong general |
 | `judge` | Gives each finding a verdict: fix, defer, or reject | No | Strongest |
 | `designer` | Writes one piece of a prototype from a brief: a UI variant, the variant switcher, or a state demo. Returns the files it wrote. Never talks to the developer. | Only prototype code: on a prototype branch, or in the hub | Strong general |
-| `discoverer` | Infers the business rules of one flow from the code, with suspects and findings for the developer. One for each flow, in parallel. | No: only its feature file in the hub's `knowledge/` | Strongest |
 
 - Each agent's default model is the `model` field of its file in the plugin's `agents/` folder. That field is fixed when the plugin installs.
 - The hub config's `models` map overrides the default. Each time the main thread starts an agent, a script gives it the model: the map entry, or nothing if the agent has no entry. The main thread passes that model in the call. With nothing, the agent uses its default.
 - An agent that always applies a skill preloads it with the `skills` field of its file: `builder` (tdd, commit, patterns), `architect` (patterns, writing-for-agents), `spec-reviewer` (review), `standards-reviewer` (review, patterns), and `judge` (judge-rules). Its brief does not repeat the skill's path.
-- Five agents set `effort: medium`: `architect`, `judge`, `spec-reviewer`, `standards-reviewer`, and `discoverer`. The others take the session's effort.
+- Four agents set `effort: medium`: `architect`, `judge`, `spec-reviewer`, and `standards-reviewer`. The others take the session's effort.
 - `architect` also surveys one focus area for `/alper:improve-codebase` (`task: survey`): it reads the code and returns deepening candidates, and writes nothing.
-- Only `builder` writes product code. `tester` writes only acceptance checks, and only in the hub. `designer` writes only prototype code, on a prototype branch or in the hub; that code never merges. `discoverer` writes only its own feature file in the hub's `knowledge/`. `explorer` writes nothing.
+- Only `builder` writes product code. `tester` writes only acceptance checks, and only in the hub. `designer` writes only prototype code, on a prototype branch or in the hub; that code never merges. `explorer` writes nothing.
 - `standards-reviewer` checks each trust boundary in the diff against the security checklist, and the diff against the smell baseline (Fowler, _Refactoring_, ch. 3). Both lists live in the `review` skill. The checklist is part of the standards axis, not a third axis, so the review stays at two agents. The judge leans to `fix` for a security finding with evidence.
 
 ### Secret scan
@@ -617,7 +604,7 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 
 - A survey for **deepening candidates**: places where shallow modules could become one deep module, by the words and the deletion test of the `patterns` skill's MODULES.md (with **locality** and **leverage**). The idea and the report's shape come from Matt Pocock's `improve-codebase-architecture`.
 - It changes no code and asks no design question before the developer picks. Its one decision is which candidate goes into a brainstorm. (Users of the original found its grill too eager: one idea, then many questions. Here the grill is the brainstorm, which the developer starts.)
-- **Focus.** A direction from the developer wins. A spec ID makes the focus the modules that the spec changes. With neither, `alper hotspots` cuts the whole app into areas (the inventory's cut, tests, docs, and dot folders left out), ranked by their commits in 90 days, because a deeper module pays back where the code keeps changing. It also lists the biggest folders with no change, because a shallow module that every caller goes through changes rarely and still costs the most. The survey takes up to 6 areas, hot ones first, or every area when the developer says `all`. The review's coverage section lists each area that no agent read, so nobody takes the page as a clean bill for code nobody read.
+- **Focus.** A direction from the developer wins. A spec ID makes the focus the modules that the spec changes. With neither, `alper hotspots` cuts the whole app into areas (tests, docs, and dot folders left out), ranked by their commits in 90 days, because a deeper module pays back where the code keeps changing. It also lists the biggest folders with no change, because a shallow module that every caller goes through changes rarely and still costs the most. The survey takes up to 6 areas, hot ones first, or every area when the developer says `all`. The review's coverage section lists each area that no agent read, so nobody takes the page as a clean bill for code nobody read.
 - **Survey.** One `architect` (`task: survey`) for each focus area, in parallel. Each returns candidates with their facts, the deletion test's result, a dependency category, and a strength. The main thread merges, drops, keeps 3 to 6, and picks the top recommendation.
 - **Report.** One HTML page of kind `architecture-review` (see HTML documents): a card for each candidate with a before and an after diagram, and the top recommendation.
 - **Pick.** One round (`alper ask --title "Improve · Pick"`): which candidate goes into a brainstorm, and which candidates the developer rejects for good. A rejection with a reason that a later survey needs becomes an ADR.
@@ -632,34 +619,6 @@ The main thread is the orchestrator. Every subagent starts with a fresh context 
 - It refuses, and writes nothing: a script, a `<link>`, a frame, or a form; an event handler; a `src` or CSS `url()` that is not a `data:` URL; an `@import`; a secret (the commit scan's rules); and each part that the kind needs. For `architecture-review`: the candidates section, each candidate's slug `id`, title, strength, files, before, after, problem, solution, and wins, and exactly one top link to a candidate.
 - Kinds: `architecture-review`, and `doc` (no fixed parts) for any other page. A new kind adds its checks to `scripts/lib/html.mjs` and its template to the `html` skill.
 
-### Knowledge (`discover` skill)
-
-- The knowledge is one Gherkin file for each feature in the hub's `knowledge/` folder, versioned, so the team shares it. The file format (Alper's tags and comments on top of Gherkin) is documented at the top of [scripts/lib/knowledge.mjs](scripts/lib/knowledge.mjs). English and Portuguese keywords parse.
-- The **expert** is the person who knows how the product must behave: a PO, an analyst, or a domain specialist. The knowledge has two readers, the expert and the developer.
-- The **rule** is the unit the expert decides on; a scenario is an example of its rule. Status is one tag: `@inferred` (the default), `@confirmed`, `@wrong`, or `@proposed`. `@suspect` is a flag on top of the status, and `# suspect:` says why.
-- A suspect sign stands unless the code base shows intent: a test that asserts the behavior, a comment, an ADR, or an expert note. A reason that the agent can imagine is not evidence; it goes in a `# note:` next to the `# suspect:` line. (From the second sample: a price that two paths read differently became a note, because a reason was imaginable.)
-- The file has two readers. `# note:` holds questions for the expert and the expert's words. `# dev:` holds code to fix that leaves the rule as it is: a guard that only the client applies, a screen that offers what the server refuses. The expert cannot decide it. The line names its reader, not its kind, so a new kind of finding has a place; the harm in its text says how serious it is. The dashboard and the discovery report show the two apart.
-- A finding in another flow's code goes to that flow's `leads` in `flows.yaml`, in the evidence format, so `knowledge check` keeps it true and that flow's discovery reads it.
-- Each evidence line names its **code unit** (`repo:path:line [Unit] note`), in the notation of its language (`Class#method`, `pkg.Type.Method`, `Module.fun/2`, `function`). The graph links rules by code unit, not by file, so that two rules meet only where they share logic.
-- The **catalog** (`knowledge/flows.yaml`) lists the product's flows with a risk (`high`, `medium`, `low`), the signals behind it, and up to 5 entry points with their code units. `explorer` (`task: catalog`) groups the entry points by the code's own domain names and counts the signals; the main thread cuts the flows and ranks them, and the developer corrects the cut. A flow's id is its feature's id. The catalog holds no rules: it is the map of what to discover next.
-- `alper knowledge inventory` cuts the repos into **areas** before the catalog explorers run, so no explorer reads a whole product. It uses only facts that hold in any stack: the files git tracks, their lines, test files by common name conventions, doubt comments, and commits in 90 days. It finds no entry points, because that needs each stack's idioms. Areas hold logic files only (no tests, docs, styles, or dot folders). A folder over the line budget splits into its sub-folders, and small folders of the same parent pack together. Each area has an id (`A1`, ...) and a file count, so a catalog explorer can report what share of its area it covered.
-- A **port** is a place where a flow meets code outside it: `<in|out> <kind> <name> [@system]`, with evidence, as `# port:` lines before a feature's first rule, and as `ports:` in `flows.yaml` (the `in` ports of the entry points, from the catalog). The kinds are `http`, `event`, `rpc`, `graphql`, `job`, and `webhook`. Tables are not ports: a shared table would add many nodes, and no sample needed it yet. The discoverer finds the ports and writes each name as its peer sees it (the full path, the topic on the wire), because only judgment can resolve a mount prefix or a constant. The CLI writes each name one way (the method in capitals, each path parameter as `{}`), so two peers meet at one port node in the graph. `knowledge check` checks each port's evidence, and warns about each port with no peer in the hub: an `in event` that no flow publishes, or an `out` port that no flow serves. An `in` route, operation, webhook, or job needs no peer, and an `@system` port lives outside the hub. The warning is not an error: until most flows are discovered, most ports have no known peer.
-- `alper knowledge impact` maps a change to the knowledge: a diff of one repo (`--repo <name> --diff <base>...<head>`), or files, code units, and ports. It returns the rules that the change touches (`match`: `line`, `unit` by git's function context of a hunk, or `file`), the ports with the flows on each side, the grey flows on the same code, the stale features, and the parts that no knowledge covers. It matches; the reader decides what a match means. `/alper:brainstorm` turns a touched `confirmed` rule into a question, `/alper:spec` lists the rules it changes and keeps under `### Rules`, the contract's consumer check starts from the port's flows, `spec-reviewer` reports a milestone diff that changes a rule the spec keeps, changes a `confirmed` rule the spec does not list, or leaves a rule the spec changes as it was, and `/alper:pull-request` puts the touched rules and the port's flows in the blast radius.
-- A flow that is not discovered is a grey node, linked to the code units of its entry points, so it meets the rules that already use them. A feature whose repo commit differs from its `# repos:` line is **stale**.
-- One `discoverer` agent (opus, `effort: medium`) discovers one flow end to end: it maps the flow, reads each unit, and writes the rules, by `skills/discover/FLOW.md`. Several flows run in parallel. The rules and the suspects are judgment, so they need the strongest model, but they do not need the main thread: one flow's rules depend only on its own code. Each agent writes only its own feature file. The main thread is the one writer of `flows.yaml`: it merges the agents' leads, runs the check on all files, and reports. The cost: the main thread did not read the code, so it reads a feature's evidence before it answers a question about that feature. A lead for a flow in the same batch waits for that flow's next discovery.
-- The skill has no subcommands. It reads the intent from the developer's words, or asks it in a round by the brainstorm's round format, with a recommendation from the hub state (no catalog, flows not discovered, stale features, rules to review).
-- `alper knowledge check` checks each evidence line against the local repos: the file, the line, and the unit name must be there. A repo that moved on since the file was inferred is a warning. `alper knowledge set` changes a rule's status, flag, or notes in place, and pins its `@id:`.
-- The page is read-only. The expert's decisions go through `/alper:discover` in a Claude Code session, as a review round: one question for each rule, suspects first. Its recommendation is always "no decision now", so `ok` confirms nothing; only the expert's answer does.
-
-**Open: from one sample.** The POC used one product (a Rails billing API with a React front) to shape these choices. Each one is a hypothesis until it holds on products with other stacks and domains:
-
-- Code units as the link: in the sample, one service file held many rules. A product with long functions can put many rules in one unit, and the graph is noise again.
-- One feature for one expert review session: the sample's flow gave 13 rules. The right size is unknown.
-- The suspect signs and the risk signals: they come from general bug classes, and one sample confirmed one sign (a state change with a zero effect). Their precision is unknown.
-- The inventory's line budget (40,000 lines of logic in one area): the sample gave 17 areas at 40,000, 13 at 60,000, and 8 at 100,000. The budget that one explorer covers well is unknown.
-- Ports as the link between flows: the sample had one API and one front end, so its ports were routes. Event names built at run time, and a mount prefix in another file, can give two names for one port, and the graph then shows no link. How often that happens is unknown.
-- Gherkin keywords: English and Portuguese parse, because the sample team writes Portuguese. Other languages need their keywords in `KW`.
-
 ### Dashboard
 
 The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It uses fake data.
@@ -668,7 +627,7 @@ The reference mockup is [mockups/dashboard.html](mockups/dashboard.html). It use
 
 - One script, the **state reader**, reads the hub's `.local/` files and git. It has two outputs: text for `/alper:status`, and HTML for the dashboard. The two outputs always show the same data.
 - The dashboard is a read-only view. It never stores state and never writes to the hub.
-- The state reader also reads the hub's knowledge. The page has three views behind a switch in the header: **Hub** (the hub's repos with their branch, last commit, and check commands; its specs; its settings; its ADRs; its pending handoffs; and its glossary), **Workshop** (the pipeline), and **Knowledge** (features, rules, code units, and ports as a force graph, a tree of rules, and the rule's scenarios). The hash says which view is on (`#h` for Hub, `#k` or `#k/<node id>` for Knowledge), and each view keeps its last hash. The Workshop sidebar and the spec title show each spec by its number only. The spec head groups the spec's repos by base branch, with each repo's ticket count, so many repos stay readable. The overview has one titled level for the spec, the milestone, and the milestone's tickets and review. The knowledge rides in `state.js`, so a new rule shows with no reload.
+- The page has two views behind a switch in the header: **Hub** (the hub's repos with their branch, last commit, and check commands; its specs; its settings; its ADRs; its pending handoffs; and its glossary) and **Workshop** (the pipeline). The hash says which view is on (`#h` for Hub), and each view keeps its last hash. The Workshop sidebar and the spec title show each spec by its number only. The spec head groups the spec's repos by base branch, with each repo's ticket count, so many repos stay readable. The overview has one titled level for the spec, the milestone, and the milestone's tickets and review.
 - Only the dashboard server serves the page (see Server). No command writes a page into the hub, so a state write costs no render. The page builder renders the markdown of the spec, milestone, and ticket files to HTML, and embeds all data in the page and in `state.js`, in memory.
 - The plugin ships its own copy of mermaid, and the server serves it, so the page works offline. No CDN.
 - `alper dashboard` gives the URL of the hub's page when the server serves it, else null. Skills run `alper dashboard up` to give the developer the URL.
@@ -753,7 +712,7 @@ The status colors pass the color-blind separation and contrast checks on the sur
 
 ### Skills
 
-- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`, `/alper:hub-sanitization`, `/alper:handoff`, `/alper:discover`, `/alper:pull-request`, `/alper:diagnose`, `/alper:improve-codebase`.
+- **Commands:** `/alper:setup`, `/alper:brainstorm`, `/alper:prototype`, `/alper:spec`, `/alper:build`, `/alper:status`, `/alper:dashboard`, `/alper:hub-sanitization`, `/alper:handoff`, `/alper:pull-request`, `/alper:diagnose`, `/alper:improve-codebase`.
 - **Internal:** `commit`, `tdd`, `patterns`, `review`, `judge-rules`, `writing-for-agents`, `html`.
 
 ## Testing Decisions

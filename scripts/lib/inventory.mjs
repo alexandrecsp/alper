@@ -1,7 +1,6 @@
-// A product's inventory for /alper:discover's catalog: facts that hold in any stack, cut into
-// areas that one explorer each can read. No LLM, no stack-specific pattern: the files git
-// tracks, their lines, which look like tests, doubt comments, and recent commits. Entry points
-// are not here on purpose: finding them needs each stack's idioms, so the explorers find them.
+// A product's files as facts that hold in any stack, cut into areas that one agent each can
+// read. No LLM, no stack-specific pattern: the files git tracks, their lines, which look like
+// tests, doubt comments, and recent commits.
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "./git.mjs";
@@ -98,26 +97,7 @@ export function cutAreas(files, budget = DEFAULT_BUDGET) {
   return areas.map(a => ({ paths: a.paths, ...sum(a.list) }));
 }
 
-// The inventory of the named repos: { repo: dir }. Area ids run A1, A2, ... across repos,
-// biggest first in each repo, so a brief can name an area and the check can count it.
-export function inventory(repoDirs, { budget = DEFAULT_BUDGET, days = DEFAULT_DAYS } = {}) {
-  const repos = [], areas = [];
-  let n = 0;
-  for (const [repo, dir] of Object.entries(repoDirs)) {
-    const head = git(dir, ["rev-parse", "HEAD"], { allowFail: true }).out.slice(0, 9) || null;
-    const { files, skipped } = scanRepo(dir, { days });
-    // Only logic files make areas. Tests are evidence of a unit: each explorer finds its
-    // area's tests. The repo totals still count every file.
-    const logic = files.filter(f => isLogic(f.path));
-    const cut = cutAreas(logic, budget).sort((a, b) => b.lines - a.lines);
-    for (const a of cut) areas.push({ id: `A${++n}`, repo, ...a });
-    repos.push({ repo, head, ...sum(files), logicFiles: logic.length, logicLines: logic.reduce((s, f) => s + f.lines, 0), skipped, areas: cut.length });
-  }
-  return { budget, days, repos, areas };
-}
-
-// The map for /alper:improve-codebase: the whole app cut into areas (the same cut as the
-// inventory), each with its recent changes, so a survey can cover all of it and say what it
+// The map for /alper:improve-codebase: the whole app cut into areas, each with its recent changes, so a survey can cover all of it and say what it
 // did not read. A deeper module pays back where the code keeps changing, so the areas come
 // hottest first. Churn alone misses large, stable code, so the map also lists the biggest
 // folders that did not change. `changes` counts commits per file; a folder or an area sums

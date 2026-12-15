@@ -257,7 +257,7 @@ function readRounds(lines) {
 
 const openOf = round => round.qs.filter(x => isOpen(x.q.answer)).map(x => `Q${x.q.n}`);
 
-// The record of the rounds asked outside a brainstorm (setup, spec, discover, hub-sanitization).
+// The record of the rounds asked outside a brainstorm (setup, spec, hub-sanitization).
 export const LOG_KEEP = 20;
 const LOG_HEAD = `# Rounds\n\nThe question rounds that Alper asked outside a brainstorm, the last ${LOG_KEEP}. \`alper ask\` writes each round and \`alper answer\` writes each answer.\n\n## Rounds\n`;
 

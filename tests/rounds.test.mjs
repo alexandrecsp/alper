@@ -156,15 +156,15 @@ test("a round outside a brainstorm goes to .local/rounds.md, and answer without 
 test("the log drops a forgotten round's open questions, allows a repeated title, and keeps the last rounds", () => {
   const fx = makeProduct();
   const log = path.join(fx.hub, ".local", "rounds.md");
-  ok(alperIn(fx.hub, ROUND, "ask", "--title", "Discover · Next"));
-  const r = ok(alperIn(fx.hub, ROUND, "ask", "--title", "Discover · Next"));
+  ok(alperIn(fx.hub, ROUND, "ask", "--title", "Setup · Next"));
+  const r = ok(alperIn(fx.hub, ROUND, "ask", "--title", "Setup · Next"));
   assert.deepEqual(r.dropped, ["Q1", "Q2", "Q3", "Q4", "Q5"]);
   assert.match(fs.readFileSync(log, "utf8"), /^- Q1 .* · Answer: dropped · Prereq: none$/m);
-  for (let i = 0; i < 25; i++) ok(alperIn(fx.hub, ROUND, "ask", "--title", `Discover · Review ${i}`));
+  for (let i = 0; i < 25; i++) ok(alperIn(fx.hub, ROUND, "ask", "--title", `Setup · Review ${i}`));
   const heads = [...fs.readFileSync(log, "utf8").matchAll(/^### (.*)$/gm)].map(m => m[1]);
   assert.equal(heads.length, 20);
-  assert.equal(heads[0], "Discover · Review 5");
-  assert.equal(heads.at(-1), "Discover · Review 24");
+  assert.equal(heads[0], "Setup · Review 5");
+  assert.equal(heads.at(-1), "Setup · Review 24");
 });
 
 test("ask with no hub renders the round and records nothing", () => {

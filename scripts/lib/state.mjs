@@ -8,10 +8,9 @@ import { readConfig, readProfiles, readLocalRepos, listSpecIds, hubPaths, specPa
 import { loadSpec, LIMITS, PHASES, msRepos } from "./plan.mjs";
 import { readReview, readFollowUps } from "./ops.mjs";
 import { sections, readDoc } from "./frontmatter.mjs";
-import { commitFacts, isRepo, head as gitHead, currentBranch, git as runGit } from "./git.mjs";
+import { commitFacts, isRepo, currentBranch, git as runGit } from "./git.mjs";
 import { readCostFile, budgetLimits } from "./cost.mjs";
 import { listHandoffs } from "./handoff.mjs";
-import { knowledgeState } from "./knowledge.mjs";
 import { brainstormStats } from "./brainstorm.mjs";
 
 const asList = v => (Array.isArray(v) ? v : []);
@@ -156,7 +155,6 @@ export function readState(hub, { git = true } = {}) {
   }
   const facts = Object.fromEntries(Object.entries(asked).map(([r, shas]) => [r, commitFacts(repoDir(r), shas)]));
   const factOf = (repo, sha) => (sha && facts[repo]?.get(sha)) || null;
-  const heads = Object.create(null);
 
   const specs = loaded.map(([id, s]) => {
     const sp = specPaths(hub, id);
@@ -256,9 +254,6 @@ export function readState(hub, { git = true } = {}) {
     })),
     handoffs: pendingHandoffs(hub, null),
     specs,
-    // The behavior that /alper:discover inferred from the code: the dashboard's Knowledge view.
-    // Each feature asks for its repo's head: one git call for each repo, not for each feature.
-    knowledge: knowledgeState(hp.knowledge, { head: name => (name in heads ? heads[name] : (heads[name] = canGit(name) ? gitHead(repoDir(name)) : null)) }),
   };
 }
 

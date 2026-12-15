@@ -36,12 +36,9 @@ From a clone of this repo:
 /alper:dashboard down        # stop the dashboard server
 /alper:hub-sanitization      # secrets in the hub, old specs, stale config
 /alper:handoff <focus>       # park a side task for a fresh session
-/alper:discover              # asks what you want: map the flows, discover some, review, propose
 /alper:pull-request feature/x develop  # PR body from any branch to any branch, then gh if you say yes
 /alper:improve-codebase      # deepening candidates as an offline HTML review; the one you pick becomes a spec
 ```
-
-`/alper:discover` asks your intent in a round, as brainstorm does, or takes it in words (`/alper:discover checkout and refund`). It writes the business rules of each flow as Gherkin in the hub's `knowledge/` folder, with the code each rule comes from, and flags rules that look like a bug. Several flows run in parallel, one `discoverer` agent each. The expert (a PO, an analyst, or anyone who knows how the product must behave) reads them in the dashboard's Knowledge view, and decides on the rules in a review round. A proposed rule is checked against the other rules and the code.
 
 `/alper:handoff` writes a side task that came up mid-phase into one file, so a fresh session picks it up with `/alper:handoff pickup` while this one goes on. `/alper:status` lists the pending ones.
 
@@ -63,7 +60,6 @@ The **hub** is a git repo for one product. Run Alper from it.
 | `repos/<name>.yaml` | yes | One profile for each repo: remote, check commands, architecture, commit prefix, test mode |
 | `GLOSSARY.md` | yes | The product's words |
 | `docs/adr/` | yes | Cross-repo ADRs |
-| `knowledge/` | yes | One `.feature` file for each flow that `/alper:discover` inferred |
 | `.local/repos.yaml` | no | The local path of each repo on this machine |
 | `.local/specs/<id>/` | no | The spec, brainstorm record, prototype records, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
 | `.local/archive/<id>/` | no | Specs that `/alper:hub-sanitization` archived |
@@ -124,7 +120,7 @@ Unblock runs only after you pick an option. It resets only the counter of the br
 
 | Agent | Job | Default model |
 |---|---|---|
-| `explorer` | Finds facts in repos, the page that hosts a UI prototype, and the flows of one inventory area | sonnet |
+| `explorer` | Finds facts in repos and the page that hosts a UI prototype | sonnet |
 | `architect` | Drafts "How" options, pattern picks, and the breakdown | opus |
 | `builder` | Builds one ticket in one repo with TDD. Applies fixes. | sonnet |
 | `tester` | Writes the milestone acceptance check from the spec, and runs it | sonnet |
@@ -132,7 +128,6 @@ Unblock runs only after you pick an option. It resets only the counter of the br
 | `standards-reviewer` | Diff against the repo profile, pattern picks, a security checklist, and a smell baseline | sonnet |
 | `judge` | Gives each finding a verdict: fix, defer, or reject | opus |
 | `designer` | Writes one piece of a prototype: a UI variant, the switcher, or a state demo | sonnet |
-| `discoverer` | Infers the business rules of one flow from the code, as one feature file. Runs in parallel with the other flows. | opus |
 
 Override a model in `alper.yaml`: `models: { designer: opus, judge: opus }`.
 

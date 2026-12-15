@@ -15,9 +15,8 @@ import * as O from "./lib/ops.mjs";
 import * as G from "./lib/gitops.mjs";
 import { readState, statusText } from "./lib/state.mjs";
 import * as D from "../server/control.mjs";
-import { knowledgeState, checkKnowledge, setRule, knowledgeImpact, parseDiff, KnowledgeError } from "./lib/knowledge.mjs";
-import { head as gitHead, git as runGit, isRepo } from "./lib/git.mjs";
-import { inventory, hotspots, DEFAULT_BUDGET, DEFAULT_DAYS, DEFAULT_TOP } from "./lib/inventory.mjs";
+import { git as runGit, isRepo } from "./lib/git.mjs";
+import { hotspots, DEFAULT_BUDGET, DEFAULT_DAYS, DEFAULT_TOP } from "./lib/inventory.mjs";
 import * as HT from "./lib/html.mjs";
 import { joinVariants } from "./lib/proto.mjs";
 import { detectRepo } from "./lib/detect.mjs";
@@ -196,16 +195,6 @@ Status
   dashboard forget [hub]    take a hub (id or path, default this hub) off the server's list
   cost <spec> [--json]      what the spec cost, from the provider's usage records
   estimate <spec>           the build cost of a spec, from this hub's measured specs
-
-Knowledge (knowledge/*.feature)
-  knowledge                                        features, rules, and parse errors
-  knowledge inventory [repo...] [--budget LINES] [--days N]
-                                                   the repos cut into areas, one catalog explorer each (no LLM)
-  knowledge check [feature]                        every evidence line against the local repos (exit 1 on an error)
-  knowledge set <feature>/<rule> [--status inferred|confirmed|wrong|proposed] [--suspect on|off] [--note TEXT]
-  knowledge impact [target...] [--repo NAME --diff BASE...HEAD]
-                                                   the rules, ports, and flows that a change touches; a target is
-                                                   "repo:path[:line] [Unit]" or a port "[in|out] <kind> <name>"
 
 Hub sanitization
   hub-scan                                         secret scan of the files the hub already tracks (exit 1 on a hit)
@@ -834,68 +823,6 @@ const C = {
       return removed ? 0 : 1;
     }
     throw new Usage("dashboard [url | up [--port N] | down | status | forget [hub]]");
-  },
-
-  // The hub's knowledge (knowledge/*.feature): a summary, a check against the repos on this
-  // machine, or a change to one rule.
-  knowledge: ({ pos, opt }) => {
-    const hub = hubOf(opt);
-    const dir = H.hubPaths(hub).knowledge;
-    const sub = pos[0] || "summary";
-    if (sub === "summary") {
-      const k = knowledgeState(dir);
-      out({ dir, summary: k.summary, features: k.features.map(f => ({ id: f.id, name: f.name, rules: f.rules.length, repos: f.meta.repos })), errors: k.errors });
-      return k.errors.length ? 1 : 0;
-    }
-    if (sub === "check") {
-      const local = H.readLocalRepos(hub);
-      const repoDirs = Object.fromEntries(Object.entries(local).map(([n, p]) => [n, path.resolve(hub, p)]));
-      const r = checkKnowledge(dir, { repoDirs, only: pos[1] || null, head: d => { try { return gitHead(d); } catch { return null; } } });
-      out(r);
-      return r.errors.length ? 1 : 0;
-    }
-    if (sub === "inventory") {
-      const local = H.readLocalRepos(hub);
-      const names = pos.length > 1 ? pos.slice(1) : Object.keys(local);
-      for (const n of names) if (!local[n]) throw new Usage(`no local path for repo "${n}"; known: ${Object.keys(local).join(", ") || "none"}`);
-      const num = (v, d) => {
-        if (v === undefined) return d;
-        const x = Number(v);
-        if (!Number.isInteger(x) || x < 1) throw new Usage(`not a positive whole number: ${v}`);
-        return x;
-      };
-      const dirs = Object.fromEntries(names.map(n => [n, path.resolve(hub, local[n])]));
-      out(inventory(dirs, { budget: num(opt.budget, DEFAULT_BUDGET), days: num(opt.days, DEFAULT_DAYS) }));
-      return 0;
-    }
-    if (sub === "set") {
-      const rule = need(pos[1], "rule id (<feature>/<rule>)");
-      const status = typeof opt.status === "string" ? opt.status : null;
-      const suspect = opt.suspect === undefined ? null : opt.suspect === "off" || opt.suspect === "false" ? false : true;
-      const note = typeof opt.note === "string" ? opt.note : null;
-      if (!status && suspect === null && !note) throw new Usage("knowledge set needs --status, --suspect on|off, or --note");
-      try { out(setRule(dir, rule, { status, suspect, note })); }
-      catch (e) { if (e instanceof KnowledgeError) { out({ error: e.message }); return 1; } throw e; }
-      return 0;
-    }
-    if (sub === "impact") {
-      const local = H.readLocalRepos(hub);
-      const changes = [];
-      if (opt.diff !== undefined || opt.repo !== undefined) {
-        const repo = need(opt.repo, "--repo NAME (the hub's name of the repo)");
-        const range = need(opt.diff, "--diff BASE...HEAD");
-        if (!local[repo]) throw new Usage(`no local path for repo "${repo}"; known: ${Object.keys(local).join(", ") || "none"}`);
-        const r = runGit(path.resolve(hub, local[repo]), ["diff", "-U0", "--no-renames", "--no-color", range], { allowFail: true });
-        if (!r.ok) { out({ error: `git diff ${range} failed in ${repo}: ${(r.err || "").trim()}` }); return 1; }
-        changes.push(...parseDiff(r.out, repo));
-      }
-      const targets = pos.slice(1);
-      if (!targets.length && !changes.length && opt.diff === undefined) throw new Usage("knowledge impact needs a target (repo:path, repo:path:line [Unit], or a port) or --repo NAME --diff BASE...HEAD");
-      const repoDirs = Object.fromEntries(Object.entries(local).map(([n, p]) => [n, path.resolve(hub, p)]));
-      out(knowledgeImpact(dir, { targets, changes, head: n => { try { return repoDirs[n] ? gitHead(repoDirs[n]) : null; } catch { return null; } } }));
-      return 0;
-    }
-    throw new Usage(`unknown knowledge command "${sub}"; use summary, inventory, check, set, or impact`);
   },
 
   "hub-scan": ({ opt }) => {
