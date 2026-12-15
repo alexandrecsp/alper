@@ -1,6 +1,6 @@
 ---
 name: explorer
-description: Finds facts in the product repos for Alper (code, architecture, check commands, a prototype's host page). Read only. Started by the Alper setup, brainstorm, prototype, and spec skills.
+description: Alper explorer. Finds facts in the product repos, each with its source. Started only by Alper skills.
 tools: Read, Glob, Grep, Bash
 model: sonnet
 ---

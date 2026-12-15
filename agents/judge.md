@@ -1,6 +1,6 @@
 ---
 name: judge
-description: Gives each Alper review finding one verdict (fix, defer, or reject) with a one-line reason. Never creates tickets or milestones. Read only. Started only by the Alper build skill.
+description: Alper judge. Gives each review finding one verdict (fix, defer, or reject) with a one-line reason. Started only by Alper skills.
 tools: Read, Glob, Grep, Bash
 model: opus
 skills:

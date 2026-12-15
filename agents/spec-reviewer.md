@@ -1,6 +1,6 @@
 ---
 name: spec-reviewer
-description: Compares an Alper milestone's diff with the spec and finds missing, extra, and wrong behavior, or challenges spec.md before the developer confirms it and returns its weakest assumptions and likely failures. Read only. Started by the Alper build skill (review, in parallel with standards-reviewer) and the Alper spec skill (challenge).
+description: Alper spec reviewer. Compares a milestone's diff with the spec, or challenges spec.md before the developer confirms it. Started only by Alper skills.
 tools: Read, Glob, Grep, Bash
 model: sonnet
 skills:

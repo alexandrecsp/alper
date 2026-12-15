@@ -1,6 +1,6 @@
 ---
 name: standards-reviewer
-description: Compares an Alper milestone's diff with the repo profile, the spec's pattern picks, a security checklist, and a code smell baseline. Read only. Runs in parallel with spec-reviewer. Started only by the Alper build skill.
+description: Alper standards reviewer. Compares a milestone's diff with the repo's standards, the pattern picks, the security checklist, and the smell baseline. Started only by Alper skills.
 tools: Read, Glob, Grep, Bash
 model: sonnet
 skills:

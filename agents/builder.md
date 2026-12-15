@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds one Alper ticket in one repo with TDD, runs the check gate, and commits through the Alper CLI. Also applies judge fixes and acceptance fixes. The only Alper agent that writes product code. Started only by the Alper build skill.
+description: Alper builder. Builds one ticket in one repo with TDD and commits through the Alper CLI, or applies review and acceptance fixes. Started only by Alper skills.
 tools: Read, Edit, Write, Bash, Glob, Grep
 model: sonnet
 skills:

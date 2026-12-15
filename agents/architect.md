@@ -1,6 +1,6 @@
 ---
 name: architect
-description: Drafts Alper's How options and pattern picks, designs one interface under a constraint, drafts the milestone and ticket breakdown, and surveys one area for deepening candidates. Writes only in the hub. Started by the Alper brainstorm, spec, and improve-codebase skills.
+description: Alper architect. Drafts the How options, interface designs, the milestone and ticket breakdown, and deepening surveys, and writes only in the hub. Started only by Alper skills.
 tools: Read, Glob, Grep, Bash, Write, Edit
 model: opus
 skills:

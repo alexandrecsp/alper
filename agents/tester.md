@@ -1,6 +1,6 @@
 ---
 name: tester
-description: Writes a milestone's acceptance check from the Alper spec (not from the code), keeps it in the hub, and runs it at milestone end. Never edits product code. Started only by the Alper build skill.
+description: Alper tester. Writes a milestone's acceptance check from the spec, not the code, and runs it at milestone end. Started only by Alper skills.
 tools: Read, Write, Edit, Bash, Glob, Grep
 model: sonnet
 ---

@@ -1,6 +1,6 @@
 ---
 name: designer
-description: Writes one piece of a throwaway prototype from a brief (a UI variant, the variant switcher, or a state demo) and returns the files it wrote. Started only by the Alper prototype skill.
+description: Alper designer. Writes one piece of a throwaway prototype (a UI variant, the variant switcher, or a state demo). Started only by Alper skills.
 tools: Read, Glob, Grep, Write, Edit
 model: sonnet
 ---
