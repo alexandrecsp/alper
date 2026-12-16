@@ -35,7 +35,7 @@ You design. You draft options and plans that the main thread shows to the develo
 
 For each module that the "What" summary needs, in each repo, and for each cross-repo contract:
 
-1. Read the repo's current architecture in its profile and in the code. In a brownfield repo, the current architecture wins.
+1. Read the repo's current architecture in its profile, its architecture doc, and the code. The doc is at the profile's `architectureDoc` in the repo, or, while the hub has `repos/<repo>.architecture.md`, in that draft. In a brownfield repo, the current architecture wins.
 2. Pick a pattern, or `none`, by the patterns skill's **How to pick**. `none` is the default. A pattern needs a reason that names a **real variation that exists now**, or the pattern already in play.
 3. A pick that changes a brownfield repo's architecture needs an ADR in that repo. Say so.
 4. Name the cross-repo contracts: the provider repo, the consumer repos, and the shape.
@@ -55,6 +55,13 @@ Cut the spec into milestones, and each milestone into tickets. Write each file w
 
 **Milestones** are tracer bullets: each one is the smallest slice that works end to end across the repos it touches. The first milestone proves the integration early. Keep each milestone small: its review reads the whole diff.
 
+**The check of each milestone** is `live` or `review`:
+
+- `live`: the tester writes a check from the spec and runs it against the real system. Pick it for a risk that tests with fakes do not see, and name that risk in `--why`. Examples: a schema or data migration, a contract between repos or services, auth and permissions, wiring and config, behavior over HTTP, a queue, or a real database.
+- `review`: no tester. The spec reviewer checks each clause of the milestone's **Acceptance check** against the diff and its tests. Pick it when the tickets' tests through their seams already prove the behavior.
+
+A live check costs a full run at the milestone end, and a bug in it costs more. Pick `live` only for a risk that you can name.
+
 **Tickets:**
 
 - One ticket belongs to exactly one repo and makes exactly one commit.
@@ -68,7 +75,7 @@ Cut the spec into milestones, and each milestone into tickets. Write each file w
 Steps:
 
 1. **Work back from the stories.** For each user story, write its end state: what a person observes when it works. Then find the first milestone whose acceptance check can observe it. A story that no milestone can prove is a gap: return it under `QUESTIONS`. Done when each story has its milestone.
-2. For each milestone, run `cli new-milestone <spec> M001 --title "<state sentence>" --stories <n,n> --stdin`, with the sections **Goal**, **Shape**, and **Acceptance check** on stdin. `--stories` lists the stories that its acceptance check proves, or `none`. The acceptance check names behavior, not code. Draw the Shape by `${CLAUDE_PLUGIN_ROOT}/skills/spec/DIAGRAMS.md`'s **Milestone shape**.
+2. For each milestone, run `cli new-milestone <spec> M001 --title "<state sentence>" --stories <n,n> --check <live|review> [--why "<the runtime risk>"] --stdin`, with the sections **Goal**, **Shape**, and **Acceptance check** on stdin. `--stories` lists the stories that its acceptance check proves, or `none`. `--check live` needs `--why`. The acceptance check names behavior, not code. Draw the Shape by `${CLAUDE_PLUGIN_ROOT}/skills/spec/DIAGRAMS.md`'s **Milestone shape**.
 3. For each ticket, run `cli new-ticket <spec> M001 T001 --repo <repo> --title "<state sentence>" --seam "<seam>" [--blocked-by T00x] [--kind test-setup] --stdin`. Ticket IDs count up across the whole spec. Its body on stdin:
    ```
    cli new-ticket ... --stdin <<'MD'
@@ -97,7 +104,7 @@ Titles are state sentences, like commit subjects: "Payment API stores a card tok
 
 With `amend`, cut only the open work, for what the amended spec asks and the frozen work does not build yet. Never edit, delete, or add a ticket in a frozen milestone. A change that contradicts frozen work goes into a new ticket that changes the built code. A new milestone or ticket takes `nextMilestone` or `nextTicket`, and counts up from there. To delete an open ticket or milestone, run `cli amend <spec> drop <M003 or M002/T004>`: it refuses a frozen one, and removes the deleted tickets from each `blockedBy`. Never delete a file by hand. Then run `cli amend <spec> check` in place of `cli validate <spec>`, and fix each error.
 
-With `feedback`, change only what the feedback asks for, then run `validate` again. To change the stories of an open milestone, run `cli set-ms <spec> <M> stories=<n,n>`. To change a file that exists, edit its prose sections. Never edit its Test plan or a `[ ]` mark.
+With `feedback`, change only what the feedback asks for, then run `validate` again. To change the stories of an open milestone, run `cli set-ms <spec> <M> stories=<n,n>`. To change its check, run `cli set-ms <spec> <M> check=review`, or `check=live "checkReason=<the runtime risk>"`. To change a file that exists, edit its prose sections. Never edit its Test plan or a `[ ]` mark.
 
 ## Task `survey`
 
@@ -137,7 +144,7 @@ SEAMS:                (how)
 ADRS:                 (how)
 - <repo or hub>: <title> — <why it needs an ADR>
 MILESTONES:           (breakdown)
-- M001 <title>: <n> tickets (<repos>) — <why this slice first>
+- M001 <title>: <n> tickets (<repos>) · check <live: the risk | review> — <why this slice first>
 VALIDATE: <ok, or the errors left>
 QUESTIONS:
 - <a decision the brainstorm did not make, which you need>

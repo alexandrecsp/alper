@@ -7,6 +7,7 @@ import path from "node:path";
 import { readDoc, updateDoc, writeDoc, updateBody, setChecks, setSection, section } from "./frontmatter.mjs";
 import { milestonePaths, ticketPath, specPaths } from "./hub.mjs";
 import { PHASES, TICKET_STATUS, LIMITS, loadMilestone, testPlanErrors, checkSpecDoc, cell as planCell } from "./plan.mjs";
+import { dryRunGap } from "./acceptance.mjs";
 
 export class OpError extends Error {}
 
@@ -113,7 +114,20 @@ export function setPhase(hub, specId, msId, phase) {
   const back = ms.phase === "fixing" && ["reviewing", "judging"].includes(phase); // a new judge round
   if (to < from && !back) throw new OpError(`phase cannot go back from ${ms.phase} to ${phase}`);
   if (ms.stopReason) throw new OpError(`${msId} is stopped (brake ${ms.stopReason.brake}). Resolve the cause, then run alper unblock.`);
-  return setMilestone(hub, specId, msId, { phase });
+  if (phase === "accepting" && ms.phase !== "accepting") {
+    // A review milestone has no live check: the spec reviewer proves its Acceptance check clauses.
+    if (ms.check === "review") {
+      setMilestone(hub, specId, msId, { phase: "reviewing", verified: "review" });
+      return { phase: "reviewing", skipped: "accepting", verified: "review",
+        next: [`${msId} has no live check (check: review), so it is in reviewing now. Go to reviewing (build skill): the spec reviewer checks each clause of its Acceptance check against the diff.`] };
+    }
+    // A refusal the build loop can fix: the tester writes the check again and runs its dry run.
+    const gap = dryRunGap(ms.paths.acceptance);
+    if (gap) return { ok: false, phase: ms.phase, refused: `${msId} cannot enter accepting: ${gap}`,
+      next: [`Start tester with mode: write. It fixes the check until its dry run (alper acceptance ${specId} ${msId} dry) passes, or fails only on a cause the check cannot fix.`, `alper phase ${specId} ${msId} accepting`] };
+  }
+  setMilestone(hub, specId, msId, { phase });
+  return { phase };
 }
 
 // Record a brake on the milestone. The milestone keeps the first brake.
@@ -200,6 +214,20 @@ export function acceptanceRound(hub, specId, msId, evidence) {
   }
   setMilestone(hub, specId, msId, { acceptanceFixRounds: ms.acceptanceFixRounds + 1 });
   return { brake: false, acceptanceFixRounds: ms.acceptanceFixRounds + 1 };
+}
+
+// The tester found that the check itself is wrong (CAUSE: check). The check cannot prove the
+// milestone, and no builder can fix it, so no brake fires: the milestone is unverified with the
+// reason, and the review starts. The tester never changes the check to make it pass.
+export function brokenCheck(hub, specId, msId, evidence) {
+  const ms = loadMilestone(hub, specId, msId);
+  if (ms.phase !== "accepting") throw new OpError(`${msId} is in ${ms.phase}, not accepting`);
+  if (ms.stopReason) throw new OpError(`${msId} is stopped (brake ${ms.stopReason.brake}). Resolve the cause, then run alper unblock.`);
+  const line = firstLine(evidence).trim();
+  if (!line) throw new OpError("a broken check needs --evidence: the tester's evidence, first line");
+  const reason = `the check is broken: ${line}`;
+  setMilestone(hub, specId, msId, { phase: "reviewing", verified: "unverified", unverifiedReason: reason });
+  return { brake: false, cause: "check", verified: "unverified", unverifiedReason: reason, phase: "reviewing" };
 }
 
 // ------------------------------------------------------------------- review.md (orchestrator)
@@ -302,6 +330,8 @@ export function decided(hub, specId, msIds) {
       const c = readDoc(check).data;
       items.push({ milestone: m, kind: "acceptance", ref: c.kind, text: c.kind === "e2e" ? `${c.repo}: ${c.command}` : c.kind === "script" ? c.command : "no automatic check", reason: c.reason || "" });
     }
+    const ms = loadMilestone(hub, specId, m);
+    if (ms.unverifiedReason) items.push({ milestone: m, kind: "broken", ref: "unverified", text: ms.unverifiedReason, reason: "" });
   }
   return items;
 }
@@ -310,6 +340,7 @@ const DECIDED_LINE = {
   reject: i => `${i.ref} rejected: ${i.text} — ${i.reason}`,
   defer: i => `${i.ref} deferred to follow-ups.md: ${i.text} — ${i.reason}`,
   fix: i => `${i.ref} fixed${i.fix ? ` in ${i.fix.slice(0, 7)}` : ""}: ${i.text} — ${i.reason}`,
+  broken: i => `the milestone is unverified, and the build went on: ${i.text}`,
   acceptance: i => i.ref === "unverified" ? `acceptance check: none, the milestone is unverified — ${i.reason}` : `acceptance check: ${i.ref}, ${i.text}`,
 };
 

@@ -31,7 +31,7 @@ Answer each question in `questions` with facts and sources. When a question asks
 
 ### `architecture`
 
-Describe the repo's current architecture in 1 to 3 lines: the style (for example layered, hexagonal, MVC, feature folders), where each layer lives, and how modules talk. Add the facts that a builder must follow: naming, test layout, error handling, and the main frameworks. Then confirm or correct the check commands in `profile` (types, lint, tests), and say whether a test runner exists. Check: the style, the layers, each check command, and the test runner each have a fact with its source, or a `NOT FOUND` line.
+Describe the repo's current architecture in 1 to 3 lines: the style (for example layered, hexagonal, MVC, feature folders), where each layer lives, and how modules talk. Add the facts that a builder must follow: naming, test layout, error handling, and the main frameworks. Give the path of the repo's architecture doc (for example `docs/ARCHITECTURE.md` or `ARCHITECTURE.md`), or `NOT FOUND`. Then confirm or correct the check commands in `profile` (types, lint, tests), and say whether a test runner exists. Check: the style, the layers, the architecture doc, each check command, and the test runner each have a fact with its source, or a `NOT FOUND` line.
 
 ### `host`
 

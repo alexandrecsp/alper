@@ -215,7 +215,7 @@ test("the keystone goes first, the cap moves the rest to the next round, and the
   assert.deepEqual(r.questions.map(x => x.title), ["d", "e", "f", "g", "a", "b", "c"]);
   assert.deepEqual(r.deferred.map(x => x.title), ["h", "i"]);
   assert.equal(r.deferred[0].category, "Errors");
-  assert.match(r.next, /Ask the 2 questions in deferred in the next round/);
+  assert.match(r.next.join("\n"), /Ask the 2 questions in deferred in the next round/);
   assert.match(r.text, /^# What · Round 1\n\n## 🔷 Errors\n\n### ❓ Q1 - d \(keystone\)$/m);
   assert.match(r.text, /^### ❓ Q2 - e \(only if Q1 = B\)$/m);
   assert.match(r.text, /^⏸ 2 more questions wait on these answers \(Q1, Q6\)\.$/m);

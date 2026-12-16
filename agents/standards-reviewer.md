@@ -22,7 +22,7 @@ You review **one axis: standards**. Does the code follow the repo, the design ch
 
 ## Steps
 
-1. Read each profile (architecture, conventions) and the repo's own documented standards (for example `CONTRIBUTING.md`, lint config, an architecture doc). A documented repo standard always overrides the baseline. Done when you know each standard that applies to the diff.
+1. Read each profile (architecture, conventions) and the repo's own documented standards (for example `CONTRIBUTING.md`, lint config, and the doc at the profile's `architectureDoc`, at the milestone branch). A documented repo standard always overrides the baseline. Done when you know each standard that applies to the diff.
 2. Read each diff: `git -C <path> diff <range>`. Read only. Change no repo. Done when each repo in `diffs` was read.
 3. Check, in this order:
    - **Architecture:** the code follows the repo's architecture. A change to it has an ADR in that repo.

@@ -3,12 +3,14 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { git, branchExists, commitExists, currentBranch, head, isDirty, stagedFiles, isRepo } from "./git.mjs";
-import { readConfig, readProfiles, repoPath } from "./hub.mjs";
+import path from "node:path";
+import os from "node:os";
+import { readConfig, readProfiles, repoPath, hubPaths, specPaths } from "./hub.mjs";
 import { loadSpec, loadMilestone, msRepos, LIMITS, needsTestPlan, testPlanErrors } from "./plan.mjs";
 import { formatMessage } from "./commit.mjs";
 import { setTicket, countAttempt, setMilestone, markProven } from "./ops.mjs";
 import { updateDoc } from "./frontmatter.mjs";
-import { scanStaged, describeFindings } from "./secrets.mjs";
+import { scanStaged, scanLines, allowList, describeFindings } from "./secrets.mjs";
 
 export class GitOpError extends Error {}
 
@@ -23,13 +25,119 @@ const repoDir = (hub, repo) => {
 
 // -------------------------------------------------------------- branches
 
+// The hub holds a repo's architecture doc as a draft (repos/<repo>.architecture.md) until
+// the doc is on the repo's base branch. Setup writes the draft; the first spec that touches
+// the repo commits it on its spec branch. Returns null when the hub has no draft, else:
+//   deleted    the doc is on the base: the draft is gone from the hub, which needs a commit
+//   committed  the spec branch already has the doc: nothing to do
+//   to-commit  the spec branch needs the draft at `to`
+//   no-path    the profile names no architectureDoc, so the draft has no place in the repo
+export function architectureDraft(hub, specId, repo, dir, base) {
+  const sb = specBranch(specId);
+  const draft = path.join(hubPaths(hub).profiles, `${repo}.architecture.md`);
+  if (!fs.existsSync(draft)) return null;
+  const rel = path.relative(hub, draft).replace(/\\/g, "/");
+  const doc = (readProfiles(hub)[repo]?.architectureDoc || "").replace(/\\/g, "/");
+  if (!doc) return { status: "no-path", draft: rel };
+  const has = ref => git(dir, ["cat-file", "-e", `${ref}:${doc}`], { allowFail: true }).ok;
+  if (has(base)) {
+    fs.rmSync(draft);
+    return { status: "deleted", draft: rel, to: doc };
+  }
+  if (has(sb)) return { status: "committed", draft: rel, to: doc };
+  return { status: "to-commit", draft: rel, from: draft, to: doc };
+}
+
+// The spec's docs for one repo that its spec branch lacks: each repo-only ADR in the spec's
+// adrs/<repo>/ folder (to the profile's adrDir), and the architecture draft when its status
+// is to-commit. A file whose content is already on the spec branch is not pending.
+function pendingDocs(hub, specId, repo, dir, draft) {
+  const sb = specBranch(specId);
+  const adrDir = (readProfiles(hub)[repo]?.adrDir || "docs/adr").replace(/\\/g, "/").replace(/\/+$/, "");
+  const src = path.join(specPaths(hub, specId).adrs, repo);
+  const docs = fs.existsSync(src)
+    ? fs.readdirSync(src).filter(f => /\.md$/i.test(f)).sort().map(f => ({ from: path.join(src, f), to: `${adrDir}/${f}` }))
+    : [];
+  if (draft?.status === "to-commit") docs.push({ from: draft.from, to: draft.to });
+  // Compare blob IDs, not bytes: hash-object applies the repo's filters (autocrlf) as a commit does.
+  return docs.filter(d => {
+    const on = git(dir, ["rev-parse", "--verify", "--quiet", `${sb}:${d.to}`], { allowFail: true });
+    return !on.ok || on.out !== git(dir, ["hash-object", "--path", d.to, "--", path.resolve(d.from)]).out;
+  });
+}
+
+// The output contract's next and ask for one repo's draft and docs. A placeholder in <> is
+// prose that the caller writes, by the commit skill.
+function docActions(specId, repo, draft, docs) {
+  const next = [], ask = [];
+  if (draft?.status === "no-path") {
+    ask.push(`The hub has an architecture draft for ${repo} (${draft.draft}), but its profile names no architectureDoc. Where does the doc go in the repo (recommended: docs/ARCHITECTURE.md), or do we delete the draft? Then run alper profile-set ${repo} "architectureDoc=<path>", or delete ${draft.draft}, and run the command again.`);
+  }
+  if (draft?.status === "deleted") next.push(`alper hub-commit --spec ${specId} --subject "<state sentence>" ${draft.draft}`);
+  if (docs.length) next.push(`alper repo-docs ${specId} ${repo} --subject "<state sentence>"`);
+  return { next, ask };
+}
+
+// Commit the spec's pending docs for one repo (pendingDocs) on its spec branch, with no
+// checkout: a temporary index, commit-tree, and update-ref. The working tree, the index,
+// and the current branch of the repo stay as they are, so nothing needs a stash. The repo's
+// hooks do not run; the message rules and the secret scan of a commit apply.
+export function repoDocs(hub, { spec: specId, repo, subject, body, type }) {
+  const config = readConfig(hub);
+  const profile = readProfiles(hub)[repo];
+  if (!profile) throw new GitOpError(`no profile for repo ${repo}`);
+  const spec = loadSpec(hub, specId);
+  const base = spec.bases[repo];
+  if (!base) throw new GitOpError(`spec.md has no base branch for ${repo}`);
+  const dir = repoDir(hub, repo);
+  const sb = specBranch(specId);
+  if (!branchExists(dir, sb)) throw new GitOpError(`${repo} has no ${sb}; run alper branch ${specId} first`);
+  const draft = architectureDraft(hub, specId, repo, dir, base);
+  if (draft?.status === "no-path") return { ok: false, stage: "draft", architectureDraft: draft, ...docActions(specId, repo, draft, []) };
+  const docs = pendingDocs(hub, specId, repo, dir, draft);
+  // After this call the draft is no longer pending, so only its hub commit can remain.
+  const after = docActions(specId, repo, draft, []);
+  if (!docs.length) return { ok: true, committed: false, files: [], ...(draft ? { architectureDraft: draft } : {}), ...after };
+  if (currentBranch(dir) === sb) return { ok: false, stage: "branch", errors: [`${repo} has ${sb} checked out; switch to another branch, then run repo-docs again`] };
+
+  const fm = formatMessage({ config, profile, key: spec.key, subject, body, type });
+  if (!fm.ok) return { ok: false, stage: "message", errors: fm.errors };
+  const files = docs.map(d => d.to);
+  const lines = docs.flatMap(d => fs.readFileSync(d.from, "utf8").split(/\r?\n/).map((text, i) => ({ file: d.to, line: i + 1, text })));
+  const leaks = scanLines(lines, files, allowList(config));
+  if (leaks.length) return { ok: false, stage: "secrets", findings: leaks, evidence: describeFindings(leaks).join("\n") };
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "alper-docs-"));
+  const env = { ...process.env, GIT_INDEX_FILE: path.join(tmp, "index") };
+  const run = (args, input) => {
+    const r = spawnSync("git", args, { cwd: dir, env, input, encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    if (r.status !== 0) throw new GitOpError(`git ${args.join(" ")} (in ${dir}) failed:\n${(r.stderr || r.stdout).trim()}`);
+    return r.stdout.trim();
+  };
+  try {
+    const parent = run(["rev-parse", `refs/heads/${sb}`]);
+    run(["read-tree", parent]);
+    for (const d of docs) {
+      const blob = run(["hash-object", "-w", "--path", d.to, "--", path.resolve(d.from)]);
+      run(["update-index", "--add", "--cacheinfo", `100644,${blob},${d.to}`]);
+    }
+    const tree = run(["write-tree"]);
+    const sha = run(["commit-tree", tree, "-p", parent, "-F", "-"], fm.message + "\n");
+    run(["update-ref", `refs/heads/${sb}`, sha, parent]);
+    return { ok: true, committed: true, sha, branch: sb, files, message: fm.message, ...(draft ? { architectureDraft: draft } : {}), ...after };
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
 // Create the spec branch in each repo (from its base), and, with a milestone,
 // the milestone branch (from the spec branch). Checks out the milestone branch.
+// Without a milestone, also report each repo's architecture draft (architectureDraft) and
+// the docs its spec branch lacks (docs), and return the contract's next and ask for them.
+// Returns { repos, next, ask }.
 export function ensureBranches(hub, specId, msId) {
   const spec = loadSpec(hub, specId);
   const repos = msId ? msRepos(spec.milestones.find(m => m.id === msId) || { tickets: [] }) : Object.keys(spec.bases);
   if (msId && !spec.milestones.some(m => m.id === msId)) throw new GitOpError(`no milestone ${msId}`);
-  const out = [];
+  const out = [], next = [], ask = [];
   for (const repo of repos) {
     const dir = repoDir(hub, repo);
     const base = spec.bases[repo];
@@ -48,9 +156,18 @@ export function ensureBranches(hub, specId, msId) {
         git(dir, ["checkout", "--quiet", mb]); actions.push(`checked out ${mb}`);
       }
     }
-    out.push({ repo, path: dir, actions });
+    const entry = { repo, path: dir, actions };
+    if (!msId) {
+      const d = architectureDraft(hub, specId, repo, dir, base);
+      if (d) entry.architectureDraft = d;
+      const docs = d?.status === "no-path" ? [] : pendingDocs(hub, specId, repo, dir, d);
+      if (docs.length) entry.docs = docs.map(x => x.to);
+      const a = docActions(specId, repo, d, docs);
+      next.push(...a.next); ask.push(...a.ask);
+    }
+    out.push(entry);
   }
-  return out;
+  return { repos: out, next, ask };
 }
 
 // ------------------------------------------------------------- check gate
@@ -94,7 +211,7 @@ const tail = (s, n = 30) => s.split("\n").slice(-n).join("\n");
 // Commit the staged changes in one repo, after the check gate (brake 1).
 // With a ticket, a failed gate counts one attempt (brake 2), and a commit marks the ticket done.
 // With no spec (a fix from diagnose), the key comes from `key`, and no ticket applies.
-export function commit(hub, { spec: specId, key = null, repo, subject, body, type, ticket, skipChecks }) {
+export function commit(hub, { spec: specId, key = null, repo, subject, body, type, ticket }) {
   const config = readConfig(hub);
   const profile = readProfiles(hub)[repo];
   if (!profile) throw new GitOpError(`no profile for repo ${repo}`);
@@ -127,7 +244,7 @@ export function commit(hub, { spec: specId, key = null, repo, subject, body, typ
   }
 
   // A fix commit (no ticket) must also run tests: the test-setup ticket may be the repo's only one.
-  if (!ticket && !skipChecks && lacksTestCommand(profile, null)) return { ok: false, stage: "profile", errors: [testCommandError(repo)] };
+  if (!ticket && lacksTestCommand(profile, null)) return { ok: false, stage: "profile", errors: [testCommandError(repo)] };
 
   // The secret scan is part of the gate: a hit counts one attempt, so a false positive
   // ends in brake 2, and the developer allows the path with secrets.allow in alper.yaml.
@@ -141,19 +258,14 @@ export function commit(hub, { spec: specId, key = null, repo, subject, body, typ
     return { ok: false, stage: "secrets", findings: leaks, evidence };
   }
 
-  if (skipChecks) {
-    const nonDoc = staged.filter(f => !/\.md$/i.test(f));
-    if (nonDoc.length) return { ok: false, stage: "checks", errors: [`checks can be skipped only for markdown-only commits; staged: ${nonDoc.join(", ")}`] };
-  } else {
-    const gate = runChecks(hub, repo);
-    if (!gate.ok) {
-      const evidence = `$ ${gate.failed.cmd}\n${tail(gate.failed.output)}`;
-      if (t) {
-        const a = countAttempt(hub, specId, msId, t.id, evidence);
-        return { ok: false, stage: "checks", brake: a.brake ? 2 : null, attempts: a.attempts, limit: LIMITS.attempts, evidence };
-      }
-      return { ok: false, stage: "checks", evidence };
+  const gate = runChecks(hub, repo);
+  if (!gate.ok) {
+    const evidence = `$ ${gate.failed.cmd}\n${tail(gate.failed.output)}`;
+    if (t) {
+      const a = countAttempt(hub, specId, msId, t.id, evidence);
+      return { ok: false, stage: "checks", brake: a.brake ? 2 : null, attempts: a.attempts, limit: LIMITS.attempts, evidence };
     }
+    return { ok: false, stage: "checks", evidence };
   }
   // A plain commit, so the repo's own hooks (for example commitlint) apply.
   const before = git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"], { allowFail: true }).out;
@@ -277,7 +389,7 @@ export function resume(hub, specId) {
 
   for (const m of spec.milestones) {
     if (m.phase === "done") continue;
-    const r = { id: m.id, phase: m.phase, changes: [], next: RESUME_ACTION[m.phase] };
+    const r = { id: m.id, phase: m.phase, changes: [], action: RESUME_ACTION[m.phase] };
     const blocked = new Set();
     for (const t of m.tickets) {
       const dir = dirOf(t.repo);
@@ -330,5 +442,10 @@ export function resume(hub, specId) {
     report.milestones.push(r);
     break; // milestones run in order; later ones have not started
   }
+  // The output contract: a stop goes to Unblock; otherwise the milestone's phase says what runs.
+  const m = report.milestones[0];
+  report.next = !m ? ["Every milestone is done."]
+    : [...(m.changes.length ? ["Report the changes in one short list."] : []),
+       ...(m.stopped || m.stillBlocked ? ["Go to Unblock (build skill)."] : [`${m.id} (${m.phase}): ${m.action}`])];
   return report;
 }

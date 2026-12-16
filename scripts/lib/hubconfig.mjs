@@ -95,11 +95,23 @@ export function reviewConfig(hub, opts = {}) {
     }
     return { name: p.name, path: dir, checked: true, changed };
   });
+  // Keys that Alper no longer reads, such as ceiling. Remove each with config-set <key>=null.
+  const stale = Object.keys(raw).filter(k => !OPTIONS[k]);
+  // The output contract's ask: one question for each thing that changed, with its
+  // recommendation and the command that applies it.
+  const ask = [
+    ...stale.map(k => `alper.yaml has "${k}", which Alper no longer reads. Remove it? Recommended: yes, with alper config-set ${k}=null.`),
+    ...repos.flatMap(r => !r.checked
+      ? [`Repo ${r.name} has no local path on this machine. Where is its clone? Then run alper repo-path ${r.name} <path>.`]
+      : r.changed.map(c => c.kind === "new"
+        ? `Repo ${r.name} now has a ${c.check} check (${c.detected}) that its profile lacks. Add it? Recommended: yes, with alper profile-set ${r.name} "checks.${c.check}=${c.detected}".`
+        : `Repo ${r.name}'s ${c.check} check (${c.profile}) calls a package script that no longer exists. ${c.detected ? `Use ${c.detected}? Recommended: yes, with alper profile-set ${r.name} "checks.${c.check}=${c.detected}".` : `Which command replaces it? Then run alper profile-set ${r.name} "checks.${c.check}=<command>", or "checks.${c.check}=null" to remove it.`}`)),
+  ];
   return {
     config: readConfig(hub),
     missing: Object.keys(OPTIONS).filter(k => !(k in raw)).map(k => ({ key: k, what: OPTIONS[k] })),
-    // Keys that Alper no longer reads, such as ceiling. Remove each with config-set <key>=null.
-    stale: Object.keys(raw).filter(k => !OPTIONS[k]),
+    stale,
+    ask,
     suggestedBudget: budget.suggestion,
     ...(budget.reason ? { budgetNote: budget.reason } : {}),
     repos,
@@ -166,7 +178,7 @@ function prune(o) {
 
 // Keys a repo profile may change through the CLI. The profile is versioned and shared,
 // so agents never edit it by hand: the orchestrator records a new test command here.
-export const PROFILE_KEYS = ["checks.types", "checks.lint", "checks.tests", "testMode"];
+export const PROFILE_KEYS = ["checks.types", "checks.lint", "checks.tests", "testMode", "architectureDoc"];
 
 // Set keys in repos/<repo>.yaml: "checks.tests=npm test". A check of null removes the command.
 // The comment lines at the top of the file stay; other comments do not survive a write.
@@ -186,7 +198,12 @@ export function setProfile(hub, repo, pairs) {
     const value = text === "" || text === "null" ? null : text;
     if (key === "testMode" && !["default", "no-tests"].includes(value)) throw new ConfigError("testMode must be default or no-tests");
     if (key === "testMode") raw.testMode = value;
-    else (raw.checks = raw.checks && typeof raw.checks === "object" ? raw.checks : {})[key.split(".")[1]] = value;
+    else if (key === "architectureDoc") {
+      // A path from the repo root, with forward slashes, inside the repo.
+      const doc = (value || "").replace(/\\/g, "/").replace(/^\.\//, "");
+      if (doc && (doc.startsWith("/") || /^[a-z]:/i.test(doc) || doc.split("/").includes(".."))) throw new ConfigError("architectureDoc is a path from the repo root, inside the repo");
+      raw.architectureDoc = doc;
+    } else (raw.checks = raw.checks && typeof raw.checks === "object" ? raw.checks : {})[key.split(".")[1]] = value;
     changed.push({ key, value });
   }
   fs.writeFileSync(file, (header ? header + "\n" : "") + stringifyYaml(raw));

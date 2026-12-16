@@ -148,6 +148,9 @@ flowchart TB
 37. As a developer, I want the build to stop when a ticket needs a cross-repo contract change that the spec does not contain, so that repos do not drift apart.
 38. As a developer, I want the acceptance check to run after the last ticket of a milestone and before the review, so that the review starts from working code.
 38a. As a developer, I want a failed acceptance check to get one fix round and then stop the build if it fails again, so that a broken milestone never reaches review or squash.
+38b. As a developer, I want a failure whose cause is the check itself to mark the milestone unverified, with the reason, and let the build go on, so that a bug in a check never waits for me.
+38c. As a developer, I want the tester to run its check in a dry mode while the builders work, so that most bugs in the check show before the milestone's code is done.
+38d. As a developer, I want each milestone to run a live check only for a risk that tests with fakes do not see, and else rely on the spec review, so that a milestone does not pay for a check that its tests already prove.
 39. As a developer, I want a spec review and a standards review to run in parallel on the milestone diff, so that one axis does not hide the other.
 40. As a developer, I want the standards review to check the code against the repo profile, the pattern picks, a security checklist, and a code smell baseline, so that design choices are enforced and each trust boundary is checked.
 40a. As a developer, I want `alper commit` and `alper hub-commit` to refuse a staged key, token, private key, or env file, so that a secret never reaches a commit. I want a list of allowed paths in `alper.yaml` that only I edit, so that test data does not stop the build and an agent cannot allow its own leak.
@@ -254,6 +257,7 @@ Each repo profile holds:
 - The repo name and remote URL.
 - The check commands: types, lint, tests.
 - The detected (brownfield) or chosen (greenfield) architecture style.
+- The path of the repo's architecture doc (`architectureDoc`, for example `docs/ARCHITECTURE.md`), or none. The doc lives in the repo, so it changes with the code and with the repo's ADRs. Setup writes a new doc as a draft in the hub (`repos/<name>.architecture.md`), because Alper writes in a product repo only on a spec branch. `alper branch <spec>` checks each draft: it deletes a draft whose doc is on the repo's base, and lists a draft that the spec branch lacks. `alper repo-docs <spec> <repo>` commits it on the spec branch, with the repo-only ADRs.
 - The required commit prefix, if any (for example a Conventional Commits prefix enforced by commitlint).
 - Test mode: default (a repo with no test runner gets a test setup ticket), or `no-tests` (its tickets skip TDD and its milestones are `unverified`).
 
@@ -270,7 +274,7 @@ Each repo profile holds:
 - "How" picks a pattern or "none" for each module and each cross-repo contract, from the `patterns` skill.
 - Every question goes to the developer in words first. A question that comes back unsettled, about how a screen looks or how a state model behaves, can return with "build a prototype" as one option. That option is never the recommendation, so "ok" never starts a prototype. The `prototype` skill runs only when the developer picks it.
 - **Design it twice:** before "How" asks about a module's interface or a cross-repo contract whose shape is open, several `architect` agents each design it under a different constraint (small, flexible, common caller, ports, additive). Their designs become the question's options. The `brainstorm` skill's `DESIGN-TWICE.md` holds the steps.
-- Output: the product glossary and cross-repo ADRs in the hub, and the prototype records in the spec folder. Repo-only ADRs go in that repo on the spec branch.
+- Output: the product glossary and cross-repo ADRs in the hub, and the prototype records in the spec folder. Repo-only ADRs go in that repo on the spec branch. Until the spec branch exists, each one waits as a file in the spec's `adrs/<repo>/` folder. After approval, `alper repo-docs <spec> <repo>` commits them on the spec branch without a checkout: a temporary index, `commit-tree`, and `update-ref`. The repo's working tree and current branch stay as they are, so the developer stashes nothing. The repo's hooks do not run for this markdown-only commit. The CLI's message rules and secret scan apply.
 
 ### Prototype (`prototype` skill)
 
@@ -349,12 +353,19 @@ Each spec also holds:
 - Each ticket has a Test plan table: one row for each clause of each acceptance criterion (criterion number, clause, seam, test, assertion). `builder` writes it before the first test with `alper plan`, as JSON on stdin. The CLI refuses an empty clause, test, or assertion, and a criterion with no row, and then writes nothing. It escapes pipes in cells. `alper commit` checks the plan again; a refusal counts no attempt. `no-tests` repos and `test-setup` tickets skip it. `spec-reviewer` checks that each row's assertion proves its clause.
 - A criterion's `[x]` means that a commit which passed the gate proves it. Only `alper commit` sets it, after the gate passes: for each criterion that a Test plan row covers, or for each criterion when the ticket skips the plan. Each move of a ticket back to `todo` (resume, unblock) clears every mark, because that ticket has no such commit.
 - **Agents send prose, the CLI writes state.** Each part of a hub file that carries state goes through the CLI: frontmatter fields, the Test plan table, the `[x]` marks, the acceptance check's fields and Last run. An agent sends prose as markdown on stdin (`new-milestone --stdin`, `new-ticket --stdin`, `acceptance write`). The CLI checks its sections, and that the dashboard can render it, before it writes. Prose stays free text: a script cannot check it, so it gains nothing from fields.
+- **The CLI's output contract.** Each JSON object that a command prints has two lists. `next` holds the caller's steps, in order: a command to run, or an instruction. `ask` holds the questions for the developer. The caller asks each one, does what the answer says, and runs the command again. A command with an `ask` exits 1. A skill says "ask each `ask`, run each `next`", and does not branch on another field of the output. A `<placeholder>` in a `next` command is prose that the caller writes, such as a commit subject.
+- **The CLI refuses an option it does not know.** Each command has a fixed list of options (`OPTIONS` in `scripts/alper.mjs`), and `--hub` works with every command. Any other option exits 2, names the options that the command takes, and runs nothing. A test checks that each option a command reads, and each option that a skill or agent passes, is in the list.
 - A **contract change** goes expand, migrate, contract (the spec skill's `CONTRACT-CHANGE.md`), because each repo merges and deploys on its own schedule. Before the breakdown, a consumer check reads each consumer repo's call sites on its base branch, and gives each one a result: works, breaks, or unknown. The spec pins the new shape. The expand ticket in the provider blocks one migrate ticket for each consumer that breaks. The step that removes the old shape goes to a follow-up by default, because the provider's spec branch would ship it together with the expand. The final report gives the merge and deploy order.
-- Each milestone defines an acceptance check. `tester` picks the first option that works:
+- Each milestone defines an acceptance check, and the architect gives it a `check` (`new-milestone --check`; `set-ms` changes it while the milestone is `pending`; a milestone with no field is `live`):
+  - `live`, with `checkReason`: a risk that tests with fakes do not see (a migration, a contract between services, auth, wiring, a real database or queue). The tester writes and runs a check.
+  - `review`: no tester. `alper phase <spec> <M> accepting` moves the milestone straight to `reviewing`, with `verified: review`. The spec reviewer checks each clause of its **Acceptance check** against the diff and its tests. `alper validate` lists the stories that only a review proves (`reviewOnly`), and the approval and the final report show them.
+- For a `live` milestone, `tester` picks the first option that works:
   1. An existing e2e test in a repo.
   2. A script that `tester` writes (HTTP calls, CLI calls, a smoke run).
   3. No automatic check is possible: the milestone is marked `unverified`, and the final report shows it.
-- `tester` writes `check.md` with `alper acceptance write` (the fields `kind`, `repo`, `command`, `reason`, and the sections What it proves and How to run on stdin), and each result with `alper acceptance result` (the evidence on stdin, kept as is in a code block).
+- `tester` writes `check.md` with `alper acceptance write` (the fields `kind`, `repo`, `command`, `reason`, and the sections What it proves and How to run on stdin), and each result with `alper acceptance result` (the evidence on stdin, kept as is in a code block). `write` refuses a script that does not parse (`node --check` for `.mjs`, `.cjs`, and `.js`; `bash -n` for `.sh`, skipped with a warning where no bash runs).
+- **The dry run.** While the builders work, `tester` runs `alper acceptance <spec> <M> dry`: the CLI runs the check's command from the hub with `ALPER_CHECK_DRY=1`, and records the exit code, the last 40 lines of output, and a fingerprint of the command and the scripts (`dry` in `check.md`, and its **Dry run** section). In dry mode the script checks its preconditions, runs each step that needs no new code, and prints `SKIP` for the others. A live script check enters `accepting` only with a dry run of its current scripts. A failed dry run is a record, not a refusal. The CLI runs the command, so the record does not depend on the tester's word.
+- **A bug in the check stops nothing.** When the check fails, the tester names the cause: a repo, or `check`. `alper round <spec> <M> acceptance --cause check --evidence <line>` marks the milestone `unverified` with `unverifiedReason`, counts no round, and moves it to `reviewing`. The tester never changes the check to make it pass. `status`, `decided`, and the final report show the reason.
 - `tester` writes the check from the spec and the milestone, not from the code. It starts at the milestone start, in parallel with the first builders. While it writes, it reads a product repo only at the spec branch, through git (`ls-tree`, `grep`, `show`): the repo folders hold the builders' new code. It never reads them in write mode.
 - The acceptance script spans repos, so it lives in the hub (`.local/`), not in a code repo. This keeps the rule "one ticket, one repo, one commit" true.
 - A ticket that builds a prototyped screen or state model links to the prototype's `verdict.md` as a context pointer. `builder` reads the winning variant and builds it again with TDD and the repo's real components. It never merges the prototype branch or copies its code.
@@ -368,7 +379,7 @@ All state lives in files in the hub's `.local/` folder, and in git. There is no 
 | File | Fields | Written by |
 |---|---|---|
 | Ticket file | `status`, `attempts` (failed check runs, for brake 2), `commit` (SHA), `stash` (name, if resume stashed work), `stopReason`, `stopSpec` (a fingerprint of `spec.md` at a brake 4 or 5 stop), `unblocks` (date, brake, old reason, developer's reason); in the body, the Test plan table and the criteria marks | That ticket's `builder` only, through the CLI (`start`, `plan`, `commit`, `block`). The orchestrator writes `stash` and the status reset during resume, when no builder runs. The developer decides `unblocks` and the reset; the orchestrator runs `alper unblock` for them, after they pick an option. |
-| Milestone file | `stories` (the user stories its acceptance check proves; architect, through the CLI), `phase`, `phases` (each phase change and its time, for cost), `judgeRounds` (for brake 3), `acceptanceFixRounds` (for brake 6), `verified` (`yes` or `unverified`), `squash` (SHA for each repo), `stopReason` (brake number, text, spec fingerprint), and `unblocks` (through `alper unblock`) | Orchestrator only, `alper unblock` only on the developer's pick |
+| Milestone file | `stories` (the user stories its acceptance check proves; architect, through the CLI), `phase`, `phases` (each phase change and its time, for cost), `judgeRounds` (for brake 3), `acceptanceFixRounds` (for brake 6), `check` and `checkReason` (architect, through the CLI), `verified` (`yes`, `unverified`, or `review`), `unverifiedReason` (only `round ... --cause check`), `squash` (SHA for each repo), `stopReason` (brake number, text, spec fingerprint), and `unblocks` (through `alper unblock`) | Orchestrator only, `alper unblock` only on the developer's pick |
 | `cost.json` | The spec's last measured cost | `alper cost`, `alper budget` |
 | Review file (`review.md`) | Each finding: ID, axis, text, verdict (`fix`, `defer`, `reject`), reason, fix commit (SHA, for `fix` verdicts) | Orchestrator only, from the reviewer and judge reports |
 | Acceptance folder | `check.md` (through `alper acceptance`) and the check's scripts | `tester` only |
@@ -428,7 +439,7 @@ gitGraph
 3. The judge and fix loop runs 2 rounds or fewer.
 4. A ticket that needs a decision the spec does not contain stops the build.
 5. A cross-repo contract change that the spec does not contain stops the build.
-6. A failed acceptance check gets one fix round: `builder` gets the failure evidence, then `tester` runs the check again. A second failure stops the build. The review never starts on a milestone that fails its acceptance check.
+6. A failed acceptance check with a repo as the cause gets one fix round: `builder` gets the failure evidence, then `tester` runs the check again. A second failure stops the build. The review never starts on a milestone that fails its acceptance check. A failure whose cause is the check itself stops nothing: the milestone is `unverified`, with the reason.
 
 **Budget.** The budget (`budget:` in `alper.yaml`: `milestone.usd`, `milestone.activeMinutes`, `spec.usd`) is information only, and never stops the build. `alper budget` shows the cost against it. When the milestone or the spec is over it, `alper frontier` adds a `budget` field with the reasons, and the orchestrator tells the developer once for each milestone. The dashboard shows the cost against it. With no budget, or a provider that cannot measure cost (see Cost), it shows nothing.
 
@@ -453,8 +464,9 @@ sequenceDiagram
     participant SR as spec-reviewer
     participant ST as standards-reviewer
     participant J as judge
-    par Acceptance check and tickets
+    par Acceptance check (live milestones) and tickets
         O->>T: Write acceptance check from spec + milestone
+        T->>T: Dry run (alper acceptance dry), fix the check
         T-->>O: Check ready, or "unverified" + reason
     and
         loop Frontier tickets (parallel across repos)
@@ -464,7 +476,10 @@ sequenceDiagram
     end
     O->>T: Run acceptance check
     T-->>O: Pass, or fail + evidence
-    opt Check failed (brake 6)
+    opt Check failed, cause: check
+        O->>O: Milestone unverified, with the reason
+    end
+    opt Check failed, cause: a repo (brake 6)
         O->>B: Fix, with failure evidence (one round)
         B-->>O: Fix commits
         O->>T: Run acceptance check again
@@ -486,7 +501,7 @@ sequenceDiagram
     O->>O: Squash milestone into spec branch in each repo, delete milestone branches
 ```
 
-**Decided for you.** `alper decided <spec> [M]` reads `review.md` and `check.md`, and lists each choice the build made without the developer: each verdict with its reason, and each acceptance check (its kind, its command, or the reason it is unverified). The build shows it at each milestone end and in the final report. It only reads; the files stay the record.
+**Decided for you.** `alper decided <spec> [M]` reads `review.md` and `check.md`, and lists each choice the build made without the developer: each verdict with its reason, each acceptance check (its kind, its command, or the reason it is unverified), and each milestone that a broken check left unverified. The build shows it at each milestone end and in the final report. It only reads; the files stay the record.
 
 **Judge verdicts:**
 

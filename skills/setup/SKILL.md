@@ -43,13 +43,18 @@ Ask for the repos of the product: a name (`a-z`, `0-9`, `-`) and the remote URL 
 4. Show the profile, with the explorer facts, and ask one round of numbered questions:
    - The check commands: types, lint, tests. Each one must run in the repo. Run `alper checks <name>` to prove it.
    - The architecture, in one to three lines.
+   - The architecture doc: the doc that the explorer found, or, without one, a draft from a template (step 3.6). Recommend a draft for a hexagonal repo.
    - The commit prefix. With commitlint, recommend `{type}: ` and confirm the type list.
    - **No test runner:** say so plainly. Recommend the default (a test setup ticket in the first milestone that touches the repo). The other option is `testMode: no-tests`: its tickets skip TDD, and its milestones are `unverified`.
 5. Write the answers into `repos/<name>.yaml`. The format is in `${CLAUDE_PLUGIN_ROOT}/templates/profile.yaml`.
+6. Set `architectureDoc`:
+   - **The repo has a doc:** its path from the repo root.
+   - **A draft:** `docs/ARCHITECTURE.md`. Copy `${CLAUDE_PLUGIN_ROOT}/templates/architecture-hexagonal.md` to `repos/<name>.architecture.md` in the hub, and show it. Change it only where the developer asks. Write no file in the product repo: `/alper:spec` commits the draft on the spec branch.
+   - **No doc:** empty.
 
 A greenfield repo (empty, or not created yet) gets a profile with the architecture the developer picks. Recommend the simplest style that fits, and record it as a cross-repo ADR.
 
-Done when each repo has a profile, and `alper checks <name>` passes for each one, or the developer accepted its state.
+Done when each repo has a profile, `alper checks <name>` passes for each one or the developer accepted its state, and each `architectureDoc` names a doc in the repo, a draft in the hub, or is empty.
 
 ## 4. Commit the hub
 
@@ -65,14 +70,14 @@ Use the output of `alper config-review`. Ask one round, with the current value a
 
 1. **Commit key rules:** one question. Show the current rules as one sample subject. Options: keep it, or give a new sample subject. For a new sample, run `alper key-derive "<sample>"` and apply its output with `alper config-set`.
 2. **Budget (information only):** `config-review` measures each spec first, so the suggestion uses the newest cost. Show the current budget (or "none") and the `suggestedBudget`, with how many specs it comes from (`from`) and its `basis`. Recommend the suggestion when it differs from the current budget; otherwise recommend keeping it. With `from: 0`, say it is the default, not a measure of this product. With no `suggestedBudget`, skip this question, and say its `budgetNote` in one line.
-3. **Stale keys:** when `stale` lists a key, such as `ceiling`, Alper no longer reads it. Recommend its removal.
-4. **Repos:** add a repo, or keep the list. For each entry in a repo's `changed`: `new` means the repo now has a check that the profile lacks (recommend adding it); `gone` means the profile's package script no longer exists (recommend the detected command, or ask for one).
+3. **Each `ask` of `config-review`:** one question each, with the recommendation and the command that it names.
+4. **Repos:** add a repo, or keep the list.
 
 Then apply only the answers that change something:
 
 - `alper config-set <key=value>...`, for example `alper config-set budget.milestone.usd=10 budget.spec.usd=50`. A value of `null` removes a key, also a stale key (`alper config-set ceiling=null`). It keeps the comment lines at the top of `alper.yaml`.
+- An answer to an `ask`: the command that the `ask` names. `profile-set` runs a new check command once in the repo, and writes `repos/<name>.yaml` only when it passes.
 - A new repo: step 3 for that repo.
-- A check command: `alper profile-set <name> "checks.<types|lint|tests>=<command>"`. It runs the command once in the repo, and writes `repos/<name>.yaml` only when it passes. `null` removes a command.
 
 Show what changed, and go to step 4 to commit the hub. Then go to step 5.
 

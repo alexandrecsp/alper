@@ -44,7 +44,7 @@ The record of every round. `/alper:spec` writes the spec from this file and asks
 
 ## ADRs
 
-<!-- Cross-repo ADRs written in the hub, and repo-only ADRs to commit on the spec branch: repo | title | file -->
+<!-- One line per ADR: repo or hub | title | file. A cross-repo ADR is in the hub's docs/adr/. A repo-only ADR is in this spec's adrs/<repo>/ until alper repo-docs commits it on the spec branch. -->
 
 ## Prototypes
 

@@ -76,6 +76,9 @@ describe("setup", () => {
       r = ok(alper(fx.hub, "config-review")).json;
       assert.deepEqual(r.repos.find(x => x.name === "api").changed, [{ check: "lint", kind: "new", profile: null, detected: "npm run lint" }]);
       assert.deepEqual(r.repos.find(x => x.name === "web").changed, [{ check: "tests", kind: "gone", profile: "npm run unit", detected: "npm test" }]);
+      // each change is one question, with its recommendation and the command that applies it
+      assert.ok(r.ask.some(q => /api now has a lint check.*profile-set api "checks\.lint=npm run lint"/.test(q)), r.ask.join("\n"));
+      assert.ok(r.ask.some(q => /web's tests check \(npm run unit\).*profile-set web "checks\.tests=npm test"/.test(q)), r.ask.join("\n"));
       // a spec measured before phase times, whose logs are gone now: cost.json stays, and gives the average milestone
       const id = makeSpec(fx);
       const costFile = path.join(fx.hub, ".local", "specs", id, "cost.json");
@@ -112,7 +115,9 @@ describe("setup", () => {
       assert.equal(ok(alper(fx.hub, "config")).json.config.maxParallelTracks, 2, "a refused value changes nothing");
       // a hub from an older Alper: config-review lists the stale key, and config-set removes it
       fs.appendFileSync(file, "ceiling: 6\n");
-      assert.deepEqual(ok(alper(fx.hub, "config-review", "--no-budget")).json.stale, ["ceiling"]);
+      const rv = ok(alper(fx.hub, "config-review", "--no-budget")).json;
+      assert.deepEqual(rv.stale, ["ceiling"]);
+      assert.ok(rv.ask.some(q => /"ceiling".*alper config-set ceiling=null/.test(q)));
       ok(alper(fx.hub, "config-set", "ceiling=null"));
       assert.deepEqual(ok(alper(fx.hub, "config-review", "--no-budget")).json.stale, []);
       assert.doesNotMatch(fs.readFileSync(file, "utf8"), /ceiling/);
@@ -175,7 +180,7 @@ describe("spec and breakdown", () => {
       assert.deepEqual([readDoc(bf).data.whatConfirmed, readDoc(bf).data.phase], [false, "what"]);
       fs.writeFileSync(bf, fs.readFileSync(bf, "utf8").replace("Goal: customers pay faster.", "Goal: customers pay faster.\n\n1. As a customer, I want to save a card, so that I pay faster."));
       r = ok(alper(fx.hub, "what-confirm", id));
-      assert.match(r.json.next, /step 4/);
+      assert.match(r.json.next.join("\n"), /step 4/);
       assert.deepEqual([readDoc(bf).data.whatConfirmed, readDoc(bf).data.phase], [true, "how"]);
     } finally { fx.cleanup(); }
   });
@@ -187,11 +192,11 @@ describe("spec and breakdown", () => {
       const sf = path.join(fx.hub, ".local", "specs", id, "spec.md");
       const head = (bases = "{ api: main, web: main }") => `---\nid: ${id}\ntitle: Customers pay with a saved card\nkey: FUNC-1234\nstage: spec\nbases: ${bases}\n---\n`;
       const check = () => alper(fx.hub, "spec-confirm", id, "--check").json;
-      const newMs = () => alperIn(fx.hub, `## Goal\n\nIt works.\n\n${SHAPE}\n\n## Acceptance check\n\nA script.\n`, "new-milestone", id, "M001", "--title", "Customers save a card", "--stories", "1");
+      const newMs = () => alperIn(fx.hub, `## Goal\n\nIt works.\n\n${SHAPE}\n\n## Acceptance check\n\nA script.\n`, "new-milestone", id, "M001", "--title", "Customers save a card", "--stories", "1", "--check", "live", "--why", "the api and the web talk over HTTP");
 
       // The What is not confirmed yet: check sends the developer back to the brainstorm.
       fs.writeFileSync(sf, head() + SPEC_BODY);
-      assert.match(alper(fx.hub, "spec-confirm", id, "--check").json.next, /brainstorm/);
+      assert.match(alper(fx.hub, "spec-confirm", id, "--check").json.next.join("\n"), /brainstorm/);
       const bf = path.join(fx.hub, ".local", "specs", id, "brainstorm.md");
       fs.writeFileSync(bf, fs.readFileSync(bf, "utf8").replace(/## What summary\n/, "## What summary\n\n1. As a customer, I want to save a card, so that I pay faster.\n"));
       ok(alper(fx.hub, "what-confirm", id));
@@ -219,7 +224,7 @@ describe("spec and breakdown", () => {
       ok(alper(fx.hub, "spec-confirm", id));
       let c = check();
       assert.equal(c.confirmed, "yes");
-      assert.match(c.next, /step 5/);
+      assert.match(c.next.join("\n"), /step 5/);
       fs.writeFileSync(sf, fs.readFileSync(sf, "utf8").replace("title: Customers", "title: All customers"));
       assert.equal(check().confirmed, "yes");
 
@@ -227,12 +232,12 @@ describe("spec and breakdown", () => {
       fs.appendFileSync(sf, "\nOne more note.\n");
       c = check();
       assert.equal(c.confirmed, "stale");
-      assert.match(c.next, /step 4/);
+      assert.match(c.next.join("\n"), /step 4/);
 
       // With milestones, check names the breakdown review.
       ok(alper(fx.hub, "spec-confirm", id));
       ok(newMs());
-      assert.match(check().next, /step 6|steps 5\.4 and 6/);
+      assert.match(check().next.join("\n"), /step 6|steps 5\.4 and 6/);
 
       // An approved spec takes no confirmation.
       fs.writeFileSync(sf, fs.readFileSync(sf, "utf8").replace("stage: spec", "stage: approved"));
@@ -319,7 +324,7 @@ describe("spec and breakdown", () => {
       assert.equal(r.code, 1);
       assert.match(r.json.errors[0], /no story 7/);
       assert.deepEqual(milestone(fx, id, "M002").stories, []);
-      r = alperIn(fx.hub, `## Goal\n\nIt works.\n\n${SHAPE}\n\n## Acceptance check\n\nA script.\n`, "new-milestone", id, "M003", "--title", "Refunds work", "--stories", "one");
+      r = alperIn(fx.hub, `## Goal\n\nIt works.\n\n${SHAPE}\n\n## Acceptance check\n\nA script.\n`, "new-milestone", id, "M003", "--title", "Refunds work", "--stories", "one", "--check", "live", "--why", "the api and the web talk over HTTP");
       assert.equal(r.code, 1);
       assert.match(r.json.errors[0], /story numbers like 1,3, or none/);
       assert.ok(!fs.existsSync(msFile(fx, id, "M003")));
@@ -726,8 +731,8 @@ describe("brakes", () => {
   test("brake 6: one acceptance fix round, then stop", () => {
     const { fx, id } = approved();
     try {
-      assert.equal(ok(alper(fx.hub, "round", id, "M001", "acceptance", "--evidence", "GET /cards returned 500")).json.acceptanceFixRounds, 1);
-      const r = alper(fx.hub, "round", id, "M001", "acceptance", "--evidence", "GET /cards returned 500");
+      assert.equal(ok(alper(fx.hub, "round", id, "M001", "acceptance", "--cause", "api", "--evidence", "GET /cards returned 500")).json.acceptanceFixRounds, 1);
+      const r = alper(fx.hub, "round", id, "M001", "acceptance", "--cause", "api", "--evidence", "GET /cards returned 500");
       assert.equal(r.code, 3);
       assert.match(stopped(fx, id), /STOP · brake 6 · M001: acceptance check failed after its fix round: GET \/cards returned 500/);
     } finally { fx.cleanup(); }
@@ -759,7 +764,8 @@ describe("resume", () => {
       assert.match(t2.stash, /^stash@\{0\} .*alper\/001-saved-card\/M001\/T002/);
       assert.equal(fs.existsSync(path.join(fx.web, "half.txt")), false);
       assert.match(git(fx.web, "stash", "show", "--include-untracked", "--name-only", "stash@{0}"), /half\.txt/);
-      assert.equal(r.milestones[0].next, "Continue the frontier.");
+      assert.equal(r.milestones[0].action, "Continue the frontier.");
+      assert.match(r.next.at(-1), /M001 \(building\): Continue the frontier\./);
     } finally { fx.cleanup(); }
   });
 
@@ -776,6 +782,7 @@ describe("resume", () => {
       assert.equal(milestone(fx, id, "M001").judgeRounds, 2);
       assert.equal(milestone(fx, id, "M001").acceptanceFixRounds, 1);
       assert.equal(milestone(fx, id, "M001").stopReason.brake, 2, "resume does not end a stop");
+      assert.deepEqual(r.next.at(-1), "Go to Unblock (build skill).");
       // an older hub: the developer clears the ticket by hand; resume then ends the ticket's stop
       ok(alper(fx.hub, "set-ticket", id, "M001", "T001", "attempts=0", "stopReason=null"));
       r = ok(alper(fx.hub, "resume", id)).json;
@@ -837,7 +844,7 @@ describe("unblock", () => {
       assert.deepEqual([r.brake, r.reset], [3, ["judgeRounds"]]);
       let m = milestone(fx, id, "M001");
       assert.deepEqual([m.judgeRounds, m.acceptanceFixRounds, m.stopReason], [0, 1, null]);
-      assert.equal(alper(fx.hub, "round", id, "M001", "acceptance").code, 3);
+      assert.equal(alper(fx.hub, "round", id, "M001", "acceptance", "--cause", "api").code, 3);
       r = ok(alper(fx.hub, "unblock", id, "M001", "--reason", "Seeded the test DB the check needs")).json;
       assert.deepEqual([r.brake, r.reset], [6, ["acceptanceFixRounds"]]);
       m = milestone(fx, id, "M001");
@@ -859,7 +866,7 @@ describe("unblock", () => {
       git(fx.api, "merge", "--squash", `sdd/${id}/M001`);
       git(fx.api, "commit", "--quiet", "-m", "FUNC-1234: Payment API stores card tokens");
       const r = ok(alper(fx.hub, "resume", id)).json;
-      assert.match(r.milestones[0].next, /squash/);
+      assert.match(r.milestones[0].action, /squash/);
       const a = ok(alper(fx.hub, "squash", id, "M001", "api", "--subject", "Payment API stores card tokens")).json;
       assert.equal(a.landed, true);
       ok(alper(fx.hub, "squash", id, "M001", "web", "--subject", "Checkout page offers to save the card"));
@@ -1016,7 +1023,7 @@ describe("structured writes", () => {
       assert.deepEqual(readDoc(t9).body.match(/^## .*$/gm), ["## What to build", "## Tracer bullet", "## Test seam", "## Acceptance criteria", "## Test plan", "## Context"]);
       assert.match(readDoc(t9).body, /\| Criterion \| Clause \| Seam \| Test \| Assertion \|/);
 
-      const nm = body => alperIn(fx.hub, body, "new-milestone", id, "M003", "--title", "Refunds work", "--stories", "none", "--stdin");
+      const nm = body => alperIn(fx.hub, body, "new-milestone", id, "M003", "--title", "Refunds work", "--stories", "none", "--check", "live", "--why", "the api and the web talk over HTTP", "--stdin");
       assert.match(nm("## Goal\n\nRefunds work.\n").json.errors[0], /missing or empty: "## Shape", "## Acceptance check"/);
       assert.match(nm("## Goal\n\nRefunds work.\n\n## Shape\n\nThe api only.\n\n## Acceptance check\n\nA refund call returns 200.\n").json.errors[0], /"## Shape" needs a mermaid flowchart/);
       assert.ok(!fs.existsSync(msFile(fx, id, "M003")));
@@ -1064,6 +1071,7 @@ describe("structured writes", () => {
       assert.equal(loadSpec(fx.hub, id).stage, "spec", "no build runs during the amend");
       const again = ok(alper(fx.hub, "amend", id, "start")).json;
       assert.equal(again.resumed, true, "a stopped amend resumes");
+      assert.match(again.next.join("\n"), /stopped partway.*\n.*Amend step 3/s);
       assert.deepEqual(again.frozen, s.frozen);
       const check = () => alper(fx.hub, "amend", id, "check");
 
@@ -1186,4 +1194,260 @@ test("state: the Hub view reads each repo's git, the ADRs, and the glossary", ()
     assert.deepEqual([web.found, web.git], [false, null], "a repo that is not on this machine has no git");
     assert.equal(readState(fx.hub, { git: false }).repos[0].git, null, "no git when the reader skips git");
   } finally { fx.cleanup(); }
+});
+
+describe("acceptance check", () => {
+  const accDir = (fx, id, m) => path.join(fx.hub, ".local", "specs", id, "milestones", m, "acceptance");
+  const msBody = `## Goal\n\nRefunds work.\n\n${SHAPE}\n\n## Acceptance check\n\nA refund shows on the card.\n`;
+  const writeScript = (fx, id, m, src, name = "run.mjs") => {
+    fs.mkdirSync(accDir(fx, id, m), { recursive: true });
+    fs.writeFileSync(path.join(accDir(fx, id, m), name), src);
+    return `node .local/specs/${id}/milestones/${m}/acceptance/${name}`;
+  };
+  const writeCheck = (fx, id, m, command) => alperIn(fx.hub, `## What it proves\n\nA card saves.\n\n## How to run\n\n${command}\n`, "acceptance", id, m, "write", "kind=script", `command=${command}`);
+
+  test("new-milestone needs a check: live with its reason, or review; set-ms changes it only while pending", () => {
+    const fx = makeProduct();
+    try {
+      const id = makeSpec(fx);
+      const nm = (...extra) => alperIn(fx.hub, msBody, "new-milestone", id, "M003", "--title", "Refunds work", "--stories", "none", ...extra);
+      assert.equal(nm().code, 2, "--check is required");
+      let r = nm("--check", "sometimes");
+      assert.equal(r.code, 1);
+      assert.match(r.json.errors[0], /check must be one of live, review/);
+      r = nm("--check", "live");
+      assert.equal(r.code, 1);
+      assert.match(r.json.errors[0], /check live needs its reason/);
+      assert.ok(!fs.existsSync(msFile(fx, id, "M003")), "a refusal writes nothing");
+      ok(nm("--check", "review"));
+      assert.deepEqual([milestone(fx, id, "M003").check, milestone(fx, id, "M003").checkReason], ["review", null]);
+      assert.equal(milestone(fx, id, "M001").checkReason, "the api and the web talk over HTTP");
+
+      assert.equal(alper(fx.hub, "set-ms", id, "M003", "check=live").code, 1, "live needs its reason");
+      ok(alper(fx.hub, "set-ms", id, "M003", "check=live", "checkReason=a refund calls the processor"));
+      assert.deepEqual([milestone(fx, id, "M003").check, milestone(fx, id, "M003").checkReason], ["live", "a refund calls the processor"]);
+      ok(alper(fx.hub, "set-ms", id, "M003", "check=review"));
+      assert.equal(milestone(fx, id, "M003").checkReason, null);
+      assert.equal(alper(fx.hub, "set-ms", id, "M003", "unverifiedReason=x").code, 2, "only round --cause check writes it");
+
+      fs.rmSync(path.dirname(msFile(fx, id, "M003")), { recursive: true }); // a milestone with no tickets cannot be approved
+      ok(alper(fx.hub, "stage", id, "approved"));
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      assert.equal(alper(fx.hub, "set-ms", id, "M001", "check=review").code, 2, "a started milestone keeps its check");
+    } finally { fx.cleanup(); }
+  });
+
+  test("a review milestone skips accepting; validate names the stories that only a review proves", () => {
+    const { fx, id } = approved();
+    try {
+      assert.deepEqual(alper(fx.hub, "validate", id).json.reviewOnly, []);
+      ok(alper(fx.hub, "set-ms", id, "M001", "check=review"));
+      assert.deepEqual(alper(fx.hub, "validate", id).json.reviewOnly, [1]);
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      const r = ok(alper(fx.hub, "phase", id, "M001", "accepting")).json;
+      assert.deepEqual([r.phase, r.skipped, r.verified], ["reviewing", "accepting", "review"]);
+      assert.match(r.next.join("\n"), /spec reviewer/);
+      const m = milestone(fx, id, "M001");
+      assert.deepEqual([m.phase, m.verified], ["reviewing", "review"]);
+      assert.match(statusText(readState(fx.hub), id), /acceptance: none, check review/);
+    } finally { fx.cleanup(); }
+  });
+
+  test("a live script check enters accepting only after a dry run of its current scripts", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      const cmd = writeScript(fx, id, "M001", "console.log('dry=' + (process.env.ALPER_CHECK_DRY || 'off'));\nconsole.log('SKIP step 2: needs the milestone code');\n");
+      ok(writeCheck(fx, id, "M001", cmd));
+      let r = alper(fx.hub, "phase", id, "M001", "accepting");
+      assert.equal(r.code, 1);
+      assert.match(r.json.refused, /no dry run/);
+      assert.deepEqual(r.json.next, [`Start tester with mode: write. It fixes the check until its dry run (alper acceptance ${id} M001 dry) passes, or fails only on a cause the check cannot fix.`, `alper phase ${id} M001 accepting`]);
+      assert.equal(milestone(fx, id, "M001").phase, "building", "a refusal changes no phase");
+
+      r = ok(alper(fx.hub, "acceptance", id, "M001", "dry")).json;
+      assert.deepEqual([r.ok, r.exit], [true, 0]);
+      const check = () => readDoc(path.join(accDir(fx, id, "M001"), "check.md"));
+      assert.match(check().body, /## Dry run\n\n- Date: .*\n- Exit: 0\n\n```text\ndry=1\nSKIP step 2: needs the milestone code\n```/);
+      assert.ok(check().body.indexOf("## Dry run") < check().body.indexOf("## Last run"));
+      assert.equal(check().data.dry.exit, 0);
+
+      // A change to a script after the dry run needs a new dry run.
+      writeScript(fx, id, "M001", "console.log('changed');\n");
+      r = alper(fx.hub, "phase", id, "M001", "accepting");
+      assert.equal(r.code, 1);
+      assert.match(r.json.refused, /changed after its dry run/);
+      // A failed dry run is a record, not a gate.
+      writeScript(fx, id, "M001", "console.error('PRECONDITION: DATABASE_URL is not set');\nprocess.exit(2);\n");
+      r = alper(fx.hub, "acceptance", id, "M001", "dry");
+      assert.equal(r.code, 1);
+      assert.deepEqual([r.json.ok, r.json.exit], [false, 2]);
+      assert.match(r.json.next.join("\n"), /DRY reason/);
+      assert.match(check().body, /- Exit: 2[\s\S]*DATABASE_URL is not set/);
+      // Writing the check again keeps its dry run.
+      ok(writeCheck(fx, id, "M001", cmd));
+      assert.match(check().body, /## Dry run[\s\S]*DATABASE_URL/);
+      ok(alper(fx.hub, "phase", id, "M001", "accepting"));
+    } finally { fx.cleanup(); }
+  });
+
+  test("acceptance write and dry refuse a script that does not parse; dry runs only a script check", () => {
+    const { fx, id } = approved();
+    try {
+      const cmd = writeScript(fx, id, "M001", "const x = ;\n", "bad.mjs");
+      let r = writeCheck(fx, id, "M001", cmd);
+      assert.equal(r.code, 1);
+      assert.match(r.json.errors[0], /does not parse.*bad\.mjs: .*SyntaxError/);
+      assert.ok(!fs.existsSync(path.join(accDir(fx, id, "M001"), "check.md")), "a refusal writes nothing");
+      fs.rmSync(path.join(accDir(fx, id, "M001"), "bad.mjs"));
+      // A .js file with module syntax is not a syntax error.
+      writeScript(fx, id, "M001", "import fs from 'node:fs';\nexport const x = fs.existsSync('.');\n", "lib.js");
+      // A shell script: an error where bash runs, a warning where it does not.
+      writeScript(fx, id, "M001", "if then\n", "bad.sh");
+      r = writeCheck(fx, id, "M001", "bash bad.sh");
+      if (r.code === 1) assert.match(r.json.errors[0], /bad\.sh: /);
+      else assert.match(r.json.warnings[0], /bad\.sh: no working bash/);
+      fs.rmSync(path.join(accDir(fx, id, "M001"), "bad.sh"));
+
+      ok(alperIn(fx.hub, "## What it proves\n\nA card saves.\n", "acceptance", id, "M002", "write", "kind=unverified", "reason=no test env"));
+      r = alper(fx.hub, "acceptance", id, "M002", "dry");
+      assert.equal(r.code, 1);
+      assert.match(r.json.errors[0], /runs only a script check/);
+    } finally { fx.cleanup(); }
+  });
+
+  test("round acceptance --cause check: unverified with the reason, no brake, and the review starts", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      ok(alper(fx.hub, "phase", id, "M001", "accepting"));
+      assert.equal(alper(fx.hub, "round", id, "M001", "acceptance").code, 2, "--cause is required");
+      let r = alper(fx.hub, "round", id, "M001", "acceptance", "--cause", "mobile");
+      assert.equal(r.code, 1);
+      assert.match(r.json.errors[0], /--cause must be check or a repo of M001 \(api, web\)/);
+      assert.equal(alper(fx.hub, "round", id, "M001", "acceptance", "--cause", "check").code, 1, "a broken check needs its evidence");
+
+      r = ok(alper(fx.hub, "round", id, "M001", "acceptance", "--cause", "check", "--evidence", "run.sh line 141 compares the full folder name\nmore")).json;
+      assert.deepEqual([r.brake, r.phase, r.verified], [false, "reviewing", "unverified"]);
+      const m = milestone(fx, id, "M001");
+      assert.deepEqual([m.phase, m.verified, m.acceptanceFixRounds, m.stopReason], ["reviewing", "unverified", 0, null]);
+      assert.equal(m.unverifiedReason, "the check is broken: run.sh line 141 compares the full folder name");
+      assert.match(statusText(readState(fx.hub), id), /unverified: the check is broken: run\.sh line 141/);
+      assert.match(ok(alper(fx.hub, "decided", id)).out, /M001:\n- the milestone is unverified, and the build went on: the check is broken: run\.sh line 141 compares the full folder name/);
+      // Outside accepting, a broken check is refused.
+      assert.equal(alper(fx.hub, "round", id, "M001", "acceptance", "--cause", "check", "--evidence", "again").code, 1);
+    } finally { fx.cleanup(); }
+  });
+});
+
+describe("architecture draft", () => {
+  test("branch puts the draft and the repo-only ADRs into next and ask; repo-docs commits them with no checkout", () => {
+    const { fx, id } = approved();
+    try {
+      const draft = path.join(fx.hub, "repos", "api.architecture.md");
+      fs.writeFileSync(draft, "# Architecture\n");
+      // a draft with no place in the repo is a question for the developer, so branch exits 1
+      let r = alper(fx.hub, "branch", id);
+      assert.equal(r.code, 1);
+      assert.equal(r.json.ok, false);
+      assert.equal(r.json.ask.length, 1);
+      assert.match(r.json.ask[0], /api .*architectureDoc.*profile-set api "architectureDoc=<path>"/);
+      assert.deepEqual(r.json.next, []);
+      assert.equal(alper(fx.hub, "profile-set", "api", "architectureDoc=../outside.md").code, 2, "a path outside the repo is refused");
+      ok(alper(fx.hub, "profile-set", "api", "architectureDoc=docs/ARCHITECTURE.md"));
+
+      // a repo-only ADR waits in the spec folder
+      const adrs = path.join(fx.hub, ".local", "specs", id, "adrs", "api");
+      fs.mkdirSync(adrs, { recursive: true });
+      fs.writeFileSync(path.join(adrs, "0001-processor-port.md"), "# Card tokens stay behind a processor port\n");
+
+      r = ok(alper(fx.hub, "branch", id));
+      const entry = () => r.json.repos.find(e => e.repo === "api");
+      const api = () => entry().architectureDraft;
+      assert.equal(api().status, "to-commit");
+      assert.equal(api().to, "docs/ARCHITECTURE.md");
+      assert.deepEqual(entry().docs, ["docs/adr/0001-processor-port.md", "docs/ARCHITECTURE.md"]);
+      assert.deepEqual(r.json.next, [`alper repo-docs ${id} api --subject "<state sentence>"`]);
+      assert.deepEqual(r.json.ask, []);
+      const web = r.json.repos.find(e => e.repo === "web");
+      assert.equal(web.architectureDraft, undefined, "no draft, no field");
+      assert.equal(web.docs, undefined, "no docs, no field");
+
+      // repo-docs commits both on the spec branch, and leaves the working tree and its branch alone
+      const sb = `sdd/${id}/spec`;
+      change(fx.api, "wip.txt", "uncommitted work\n");
+      const headBefore = git(fx.api, "rev-parse", "HEAD");
+      const d = ok(alper(fx.hub, "repo-docs", id, "api", "--subject", "Api keeps its architecture rules in the repo"));
+      assert.equal(d.json.committed, true);
+      assert.deepEqual(d.json.next, []);
+      assert.deepEqual(d.json.files, ["docs/adr/0001-processor-port.md", "docs/ARCHITECTURE.md"]);
+      assert.equal(git(fx.api, "rev-parse", sb), d.json.sha);
+      assert.match(git(fx.api, "log", "-1", "--format=%s", sb), /^FUNC-\d+: Api keeps its architecture rules in the repo$/);
+      assert.equal(git(fx.api, "show", `${sb}:docs/ARCHITECTURE.md`), "# Architecture");
+      assert.ok(git(fx.api, "show", `${sb}:check.js`).length > 0, "the base's files stay on the spec branch");
+      assert.equal(git(fx.api, "branch", "--show-current"), "main");
+      assert.equal(git(fx.api, "rev-parse", "HEAD"), headBefore);
+      assert.match(git(fx.api, "status", "--porcelain"), /^A  wip\.txt$/m, "the staged work stays staged");
+      git(fx.api, "reset", "--quiet");
+      fs.rmSync(path.join(fx.api, "wip.txt"));
+
+      // a second run has nothing to commit, and branch has no next
+      assert.equal(ok(alper(fx.hub, "repo-docs", id, "api", "--subject", "Api keeps its architecture rules in the repo")).json.committed, false);
+      r = ok(alper(fx.hub, "branch", id));
+      assert.equal(api().status, "committed");
+      assert.equal(entry().docs, undefined);
+      assert.deepEqual(r.json.next, []);
+      assert.ok(fs.existsSync(draft), "another spec from the same base still needs the draft");
+
+      // a secret in a doc is refused, and nothing is committed
+      fs.writeFileSync(path.join(adrs, "0002-keys.md"), `Use key ${"AKIA" + "Q7X2M9WB4KD3HZ5P"} for the sandbox.\n`);
+      const leak = alper(fx.hub, "repo-docs", id, "api", "--subject", "Api records its keys");
+      assert.equal(leak.code, 1);
+      assert.equal(leak.json.stage, "secrets");
+      assert.equal(git(fx.api, "rev-parse", sb), d.json.sha);
+      fs.rmSync(path.join(adrs, "0002-keys.md"));
+
+      // the doc reaches the base: the draft leaves the hub, and next commits that in the hub
+      git(fx.api, "merge", "--quiet", "--ff-only", sb);
+      r = ok(alper(fx.hub, "branch", id));
+      assert.equal(api().status, "deleted");
+      assert.deepEqual(r.json.next, [`alper hub-commit --spec ${id} --subject "<state sentence>" repos/api.architecture.md`]);
+      assert.ok(!fs.existsSync(draft));
+
+      // a milestone branch call never reports the draft
+      fs.writeFileSync(draft, "# Architecture\n");
+      r = ok(alper(fx.hub, "branch", id, "M001"));
+      assert.ok(r.json.repos.every(e => e.architectureDraft === undefined));
+      assert.deepEqual(r.json.next, []);
+      assert.ok(fs.existsSync(draft));
+    } finally { fx.cleanup(); }
+  });
+});
+
+describe("output contract", () => {
+  test("frontier names the build loop's next step, so the build skill reads no field", () => {
+    const { fx, id } = approved();
+    try {
+      ok(alper(fx.hub, "branch", id, "M001"));
+      ok(alper(fx.hub, "phase", id, "M001", "building"));
+      const next = () => ok(alper(fx.hub, "frontier", id, "M001")).json.next;
+      assert.match(next()[0], /^Start one builder for each ticket in ready \(T001\)/);
+      ok(alper(fx.hub, "start", id, "M001", "T001"));
+      assert.deepEqual(next(), [`Wait for the running builders (T001). When one returns, run alper frontier ${id} M001 again.`]);
+      change(fx.api, "T001.txt", "T001\n");
+      ok(alper(fx.hub, "commit", "--spec", id, "--repo", "api", "--subject", "Payment API stores a card token", "--ticket", "M001/T001"));
+      ok(alper(fx.hub, "block", id, "M001", "T002", "4", "needs a decision"));
+      assert.match(next()[0], /^A ticket is blocked \(T002\).*Go to Stop/);
+      ok(alper(fx.hub, "set-ticket", id, "M001", "T002", "status=todo"));
+      buildTicket(fx, id, "M001", "T002", "web", "Checkout page offers to save the card");
+      assert.deepEqual(next(), ["Wait for tester when it still runs.", `alper phase ${id} M001 accepting`]);
+      // with no budget and no history, there is nothing to tell
+      assert.deepEqual(ok(alper(fx.hub, "budget", id)).json.next, []);
+      assert.deepEqual(ok(alper(fx.hub, "estimate", id)).json.next, []);
+    } finally { fx.cleanup(); }
+  });
 });

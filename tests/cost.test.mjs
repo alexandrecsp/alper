@@ -119,7 +119,7 @@ describe("cost", () => {
     assert.ok(r.ready.length > 0, "the frontier still gives ready tickets");
     assert.equal(r.budget.over, true);
     assert.match(r.budget.reasons[0], /M001 cost \$10\.00; its budget is \$9\.00/);
-    assert.match(r.budget.next, /Go on with the build/);
+    assert.match(r.next.join("\n"), /Go on with the build/);
     const ms = readDoc(path.join(fx.hub, ".local", "specs", id, "milestones", "M001", "milestone.md")).data;
     assert.ok(!ms.stopReason, "no stop is recorded");
     const b = ok(alper(fx.hub, "budget", id, "M001")).json;

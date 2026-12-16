@@ -37,6 +37,7 @@ export function specPaths(hub, specId) {
     brainstorm: path.join(dir, "brainstorm.md"),
     followUps: path.join(dir, "follow-ups.md"),
     prototypes: path.join(dir, "prototypes"),
+    adrs: path.join(dir, "adrs"),
     milestones: path.join(dir, "milestones"),
     handoffs: path.join(dir, "handoffs"),
   };
@@ -113,6 +114,7 @@ export function normalizeProfile(p) {
     checks: { types: null, lint: null, tests: null, ...(p.checks || {}) },
     testMode: p.testMode || "default",
     architecture: p.architecture || "",
+    architectureDoc: p.architectureDoc || "",
     commitPrefix: p.commitPrefix || "",
     commitTypes: p.commitTypes || ["feat", "fix", "refactor", "test", "docs", "chore", "build", "ci", "perf", "style"],
     adrDir: p.adrDir || "docs/adr",

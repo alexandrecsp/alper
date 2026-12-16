@@ -88,7 +88,9 @@ Each skill's `description` and each agent's `description` load in every session,
 - [ ] **Shape** marks only this milestone's modules `new` or `changed`, with the same names as the spec's module map.
 - [ ] **Acceptance check** names behavior that a person could observe, not code.
 - [ ] `stories` lists each user story that the acceptance check proves.
+- [ ] `check` is `live` only for a risk that tests with fakes do not see, and `checkReason` names that risk. Otherwise it is `review`.
 - [ ] `check.md` says how to run the check from the hub, and what a pass looks like.
+- [ ] A script check prints `PASS`, `FAIL`, or `SKIP` for each step, runs every step, and has a dry mode (`ALPER_CHECK_DRY=1`).
 
 ### Spec and brainstorm record
 

@@ -11,6 +11,9 @@ export const PHASES = ["pending", "building", "accepting", "reviewing", "judging
 export const MS_ID_RE = /^M\d{3}$/;
 export const T_ID_RE = /^T\d{3}$/;
 export const LIMITS = { attempts: 3, judgeRounds: 2, acceptanceFixRounds: 1 };
+// A milestone's check: live (the tester runs a check against the real system) or review
+// (no tester; the spec reviewer proves its Acceptance check clauses). No field means live.
+export const MS_CHECKS = ["live", "review"];
 
 const asList = v => (Array.isArray(v) ? v : v ? [v] : []).map(String);
 
@@ -31,6 +34,7 @@ export function storyErrors(spec) {
   const errors = [], warnings = [];
   const known = specStories(spec.body);
   const proved = Object.fromEntries(known.map(n => [n, []]));
+  const live = Object.fromEntries(known.map(n => [n, false]));
   let traced = true;
   for (const m of spec.milestones) {
     if (!Array.isArray(m.stories)) {
@@ -41,11 +45,13 @@ export function storyErrors(spec) {
     }
     for (const n of m.stories) {
       if (!(n in proved)) errors.push(`${m.id} names story ${n}, which "## User Stories" in spec.md does not have`);
-      else proved[n].push(m.id);
+      else { proved[n].push(m.id); if (m.check !== "review") live[n] = true; }
     }
   }
   if (traced) for (const n of known) if (!proved[n].length) errors.push(`story ${n} has no milestone that proves it: add it to a milestone's stories, or move it to Out of Scope`);
-  return { errors, warnings, stories: proved };
+  // The stories that only a review proves: no live check observes them. The build's report lists them.
+  const reviewOnly = known.filter(n => proved[n].length && !live[n]);
+  return { errors, warnings, stories: proved, reviewOnly };
 }
 
 // One markdown table row to its cells. A cell may hold an escaped pipe (\|).
@@ -138,6 +144,9 @@ export function loadMilestone(hub, specId, msId) {
     judgeRounds: Number(data.judgeRounds || 0),
     acceptanceFixRounds: Number(data.acceptanceFixRounds || 0),
     verified: data.verified || null,
+    check: MS_CHECKS.includes(data.check) ? data.check : "live",
+    checkReason: data.checkReason || null,
+    unverifiedReason: data.unverifiedReason || null,
     squash: data.squash || {},
     stopReason: data.stopReason || null,
     stories: Array.isArray(data.stories) ? data.stories.map(Number) : null,
@@ -331,7 +340,7 @@ export function validateSpec(hub, specId) {
       }
     }
   }
-  return { ok: errors.length === 0, errors, warnings, stories: trace.stories };
+  return { ok: errors.length === 0, errors, warnings, stories: trace.stories, reviewOnly: trace.reviewOnly };
 }
 
 // -------------------------------------------------------------- frontier

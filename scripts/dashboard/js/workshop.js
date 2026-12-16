@@ -199,7 +199,10 @@ function msPanel(spec, ms, withRead) {
   const squash = sq.length
     ? sq.map(([r, s]) => `<div class="mono" style="font-size:12px"><span class="muted">${esc(r)}</span> ${esc(short(s))}</div>`).join("")
     : `<div class="faint">not squashed</div>`;
-  const verified = ms.verified === "yes" ? `${glyph("done")} verified` : ms.verified === "unverified" ? `${glyph("todo")} unverified` : `<span class="faint">not run</span>`;
+  const verified = ms.verified === "yes" ? `${glyph("done")} verified`
+    : ms.verified === "unverified" ? `<span title="${esc(ms.unverifiedReason || "")}">${glyph("todo")} unverified</span>`
+    : ms.verified === "review" || ms.check === "review" ? `<span class="faint">review only</span>`
+    : `<span class="faint">not run</span>`;
   const [k, ...rest] = (ms.acceptance.summary || "—").split(" · ");
   const acc = rest.length
     ? `<div class="val" style="font-size:11.5px;color:var(--ink-2)">${esc(k)}</div><div class="mono" style="font-size:12px;overflow-wrap:anywhere;margin-top:2px">${esc(rest.join(" · "))}</div>`

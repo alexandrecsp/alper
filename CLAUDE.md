@@ -32,6 +32,6 @@ Limits:
 
 - Only the CLI writes a state field. A skill or agent that edits one by hand is a bug.
 - Do not put judgment in the CLI as a keyword or regex guess, such as "is this a contract change". A wrong guess that exits 0 is worse than a question to the model.
-- Each CLI output names the next action, so skill text does not repeat the logic in prose.
-- Each new CLI command gets a test in `tests/` that runs without a model.
+- Each CLI output names the next action in `next`, and each question for the developer in `ask` (SPEC.md, **The CLI's output contract**). A skill runs each `next` and asks each `ask`. When a skill must branch on another field of the output, move that branch into the CLI.
+- Each new CLI command gets a test in `tests/` that runs without a model, and an entry in `OPTIONS` in `scripts/alper.mjs`.
 - Each file has one writer (SPEC.md, **State**).

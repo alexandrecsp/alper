@@ -79,12 +79,12 @@ test("alper mermaid-check: markdown and HTML files, exit 1 with the errors", () 
     fs.writeFileSync(page, `<pre class="mermaid">${BAD_PAREN}</pre>`);
     let r = alper(dir, "mermaid-check", good);
     assert.equal(r.code, 0, r.out);
-    assert.deepEqual(r.json, { ok: true, blocks: 1 });
+    assert.deepEqual(r.json, { ok: true, blocks: 1, next: [], ask: [] });
     r = alper(dir, "mermaid-check", good, bad, page);
     assert.equal(r.code, 1);
     assert.equal(r.json.blocks, 3);
     assert.equal(r.json.errors.length, 2);
-    assert.match(r.json.next, /Fix each block/);
+    assert.match(r.json.next.join("\n"), /Fix each block/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -93,7 +93,7 @@ test("new-milestone, new-ticket, validate, html build, and pr check refuse a blo
   try {
     const id = makeSpec(fx);
     const badShape = `## Goal\n\nIt works.\n\n## Shape\n\n${fence(BAD_PAREN)}\n\n## Acceptance check\n\nA script.\n`;
-    let r = alperIn(fx.hub, badShape, "new-milestone", id, "M003", "--title", "Customers see their cards", "--stories", "1");
+    let r = alperIn(fx.hub, badShape, "new-milestone", id, "M003", "--title", "Customers see their cards", "--stories", "1", "--check", "live", "--why", "the api and the web talk over HTTP");
     assert.equal(r.code, 1, r.out);
     assert.match(r.json.errors[0], /^milestone body "## Shape" .*mermaid syntax error/);
     assert.ok(!fs.existsSync(path.join(fx.hub, ".local", "specs", id, "milestones", "M003")));

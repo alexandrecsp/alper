@@ -30,6 +30,7 @@ import * as W from "./lib/write.mjs";
 import * as MC from "./lib/mermaid-check.mjs";
 import * as A from "./lib/amend.mjs";
 import * as R from "./lib/rounds.mjs";
+import * as AC from "./lib/acceptance.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TEMPLATES = path.join(ROOT, "templates");
@@ -61,8 +62,23 @@ function storyList(hub, id, value) {
   if (unknown.length) return { ok: false, errors: [`spec.md's "## User Stories" has no story ${unknown.join(", ")}`] };
   return { ok: true, list };
 }
+// A milestone's check (live or review). live needs its reason: the runtime risk that only a live check sees.
+function msCheck(value, why) {
+  const check = String(value ?? "").trim();
+  if (!P.MS_CHECKS.includes(check)) return { ok: false, errors: [`check must be one of ${P.MS_CHECKS.join(", ")}; got "${check}"`] };
+  const reason = typeof why === "string" && why.trim() ? why.trim() : null;
+  if (check === "live" && !reason) return { ok: false, errors: ["check live needs its reason (--why, or checkReason=): the runtime risk that only a live check sees"] };
+  return { ok: true, check, reason: check === "live" ? reason : null };
+}
 const need = (v, what) => { if (v === undefined || v === null || v === true || v === "") throw new Usage(`missing ${what}`); return v; };
-const out = v => process.stdout.write((typeof v === "string" ? v : JSON.stringify(v, null, 2)) + "\n");
+// The output contract. Each JSON object that a command prints has two lists:
+//   next  the steps for the caller, in order: a command to run, or an instruction
+//   ask   the questions for the developer; the caller asks each one, then runs the command again
+// A skill says "run each next, ask each ask", and never branches on another field.
+// A command may set either one as a string or leave it out: out() makes both lists.
+const list = v => (v === undefined || v === null || v === "" ? [] : Array.isArray(v) ? v : [v]);
+export const withContract = v => (v && typeof v === "object" && !Array.isArray(v) ? { ...v, next: list(v.next), ask: list(v.ask) } : v);
+const out = v => process.stdout.write((typeof v === "string" ? v : JSON.stringify(withContract(v), null, 2)) + "\n");
 const fields = list => Object.fromEntries(list.map(kv => {
   const i = kv.indexOf("=");
   if (i < 1) throw new Usage(`expected field=value, got "${kv}"`);
@@ -81,7 +97,17 @@ function hubOf(opt) {
 function overBudget(hub, id, ms) {
   const s = K.budgetStatus(hub, id, ms);
   if (!s.on || !s.over) return {};
-  return { budget: { over: true, reasons: s.reasons, used: s.used, limits: s.limits, next: "Tell the developer the reasons in one line, once for each milestone. Go on with the build." } };
+  return { budget: { over: true, reasons: s.reasons, used: s.used, limits: s.limits }, next: [`Tell the developer, in one line, once for each milestone: ${s.reasons.join("; ")}. Go on with the build.`] };
+}
+
+// The build loop's next step from the frontier: the build skill runs it and reads no field.
+function frontierNext(id, ms, f) {
+  if (f.complete) return ["Wait for tester when it still runs.", `alper phase ${id} ${ms} accepting`];
+  if (f.ready.length) return [`Start one builder for each ticket in ready (${f.ready.map(t => t.id).join(", ")}), all in one message (build skill, building step 2).`];
+  if (f.running.length) return [`Wait for the running builders (${f.running.join(", ")}). When one returns, run alper frontier ${id} ${ms} again.`];
+  if (f.blocked.length) return [`A ticket is blocked (${f.blocked.join(", ")}): its brake is recorded. Go to Stop (build skill).`];
+  // stuck with no brake: the graph waits on something that never comes
+  return [`alper stop ${id} ${ms} 4 "the ticket graph cannot progress"`, "Go to Stop (build skill)."];
 }
 
 // Add ".local/" to the hub's .gitignore. Returns true when it added the line.
@@ -115,7 +141,8 @@ Hub and repos
   paths [spec]   config   model <agent>
   config-review [--no-budget]                     options alper.yaml lacks, a budget (measures each spec), repo check changes
   config-set <key=value>...                       set alper.yaml keys (budget.milestone.usd=10); null removes a key
-  profile-set <repo> <key=value>... [--no-verify]  set checks.types|lint|tests or testMode in repos/<repo>.yaml; runs a new check once first
+  profile-set <repo> <key=value>... [--no-verify]  set checks.types|lint|tests, testMode, or architectureDoc in repos/<repo>.yaml;
+                                                   runs a new check once first
 
 Spec and breakdown
   spec-id <slug>        next free spec ID          spec-new <slug>   create the spec folder
@@ -144,10 +171,13 @@ Spec and breakdown
                                                    diagrams, key, bases, and Risks); --check: yes, stale, or no, and the next step
   risks <spec>                                     the "## Risks" rows and their check, and watch: the accepted and
                                                    follow-up risks, whose warning signs the build report shows
-  new-milestone <spec> <M> --title T --stories 1,3|none [--stdin]
+  new-milestone <spec> <M> --title T --stories 1,3|none --check live|review [--why T] [--stdin]
                                                    body on stdin: ## Goal, ## Shape, ## Acceptance check; refuses an unconfirmed spec;
                                                    --stories: the user stories its acceptance check proves (validate refuses
-                                                   a story that no milestone proves; set-ms <spec> <M> stories=... changes it)
+                                                   a story that no milestone proves; set-ms <spec> <M> stories=... changes it);
+                                                   --check live: the tester runs a check against the real system (needs --why:
+                                                   the runtime risk); review: no tester, the spec reviewer proves the
+                                                   Acceptance check (set-ms <spec> <M> check=... changes it while pending)
   new-ticket <spec> <M> <T> --repo R --title T [--kind test-setup] [--blocked-by T1,T2] [--seam S] [--stdin]
                                                    body on stdin: ## What to build, ## Test seam, ## Acceptance criteria ("- [ ]" lines), ## Context
   validate <spec>   graph <spec> [M]
@@ -156,15 +186,26 @@ Spec and breakdown
 
 Build
   branch <spec> [M]     frontier <spec> <M>        phase <spec> <M> <phase>
+                        branch without M also checks each repo's architecture draft in the hub (architectureDraft),
+                        lists the docs that the spec branch lacks (docs), and puts their commands in next
+  repo-docs <spec> <repo> --subject TEXT [--body TEXT] [--type T]
+                        commit the spec's repo-only ADRs (specs/<id>/adrs/<repo>/*.md) and the architecture draft
+                        on the spec branch, with no checkout
   start <spec> <M> <T>  block <spec> <M> <T> <brake> <text>   set-ticket <spec> <M> <T> k=v...
   plan <spec> <M> <T>                              Test plan rows as JSON on stdin: [{criterion, clause, seam, test, assertion}]
   acceptance <spec> <M> write kind=e2e|script|unverified [repo=R] [command=C] [reason=T]   body on stdin: ## What it proves, ## How to run
   acceptance <spec> <M> result pass|fail|unverified   evidence on stdin (needed for fail)
+  acceptance <spec> <M> dry [--timeout S]          run a script check's command from the hub with ALPER_CHECK_DRY=1 (default
+                                                   timeout ${AC.DRY_TIMEOUT_S} s), and record it in check.md; a live script check enters
+                                                   accepting only after a dry run of its current scripts; write and dry refuse
+                                                   a script that does not parse (node --check, bash -n)
   (plan, acceptance, and --stdin also take --input FILE in place of stdin)
   set-ms <spec> <M> k=v...    stop <spec> <M> <brake> <text> [--ticket T]
-  round <spec> <M> judge|acceptance [--evidence TEXT]
+  round <spec> <M> judge | acceptance --cause <repo|check> [--evidence TEXT]
+                                                   acceptance --cause check: the check is wrong; the milestone is unverified
+                                                   with the evidence, and goes to reviewing (no brake)
   checks <repo>
-  commit --spec S | --key K --repo R --subject TEXT [--body TEXT] [--type T] [--ticket M/T] [--skip-checks]
+  commit --spec S | --key K --repo R --subject TEXT [--body TEXT] [--type T] [--ticket M/T]
   commit-msg --spec S --repo R --subject TEXT [--body TEXT] [--type T]
   hub-commit --subject TEXT [--body TEXT] [--key K | --spec S] [path...]   commit the hub's versioned files
   commit-check --spec S --repo R [--message TEXT | stdin]
@@ -194,7 +235,9 @@ Hub sanitization
 
 Handoff
   handoff write <slug> [--spec S] [--from S] [--phase P] [--focus TEXT]   body on stdin; refuses a missing section or a secret
-  handoff list [--spec S] [--all]                  pending handoffs, newest first (--all adds the consumed ones)
+  handoff list [--spec S | --about S] [--phase P] [--all]
+                                                   pending handoffs, newest first (--all adds the consumed ones); --spec: in
+                                                   that spec's folder; --about: in its folder or written from it; --phase: only P
   handoff show <name>   handoff consume <name>
 
 Pull request (a hub is optional)
@@ -256,6 +299,7 @@ const C = {
         checks: det ? det.checks : { types: null, lint: null, tests: null },
         testMode: "default",
         architecture: "",
+        architectureDoc: "",
         commitPrefix: det?.commitPrefix || "",
         adrDir: "docs/adr",
       };
@@ -383,7 +427,14 @@ const C = {
     const id = H.resolveSpecId(hub, pos[0]);
     const sub = need(pos[1], "amend subcommand (start or check)");
     try {
-      if (sub === "start") { const r = A.startAmend(hub, id); out(r); return 0; }
+      if (sub === "start") {
+        const r = A.startAmend(hub, id);
+        const show = "Show the developer the frozen and the open milestones.";
+        out({ ...r, next: r.resumed
+          ? [show, "Tell the developer that an earlier amend stopped partway, and that it goes on with spec.md as it is.", "Go to Amend step 3 (spec skill)."]
+          : [show, "Go to Amend step 2 (spec skill)."] });
+        return 0;
+      }
       if (sub === "check") { const r = A.checkAmend(hub, id); out(r); return r.ok ? 0 : 1; }
       if (sub === "drop") { const r = A.dropOpen(hub, id, need(pos[2], "M003 or M002/T004")); out(r); return 0; }
     } catch (e) { if (e instanceof A.AmendError) { out({ ok: false, errors: [e.message] }); return 1; } throw e; }
@@ -457,10 +508,12 @@ const C = {
     // --stories: the user stories that this milestone's acceptance check proves (the story trace).
     const stories = storyList(hub, id, need(opt.stories, "--stories (the story numbers this milestone proves, like 1,3, or none)"));
     if (!stories.ok) { out({ ok: false, errors: stories.errors }); return 1; }
+    const check = msCheck(need(opt.check, "--check (live or review)"), opt.why);
+    if (!check.ok) { out({ ok: false, errors: check.errors }); return 1; }
     // --stdin: the body (Goal, Acceptance check) comes as markdown on stdin, checked before any write.
     const body = opt.stdin || opt.input ? W.milestoneBody(readInput(opt)) : fs.readFileSync(path.join(TEMPLATES, "milestone.md"), "utf8");
     fs.mkdirSync(mp.tickets, { recursive: true });
-    O.writeDoc(mp.milestone, { id: ms, title, stories: stories.list, phase: "pending", judgeRounds: 0, acceptanceFixRounds: 0, verified: null, squash: {}, stopReason: null }, body);
+    O.writeDoc(mp.milestone, { id: ms, title, stories: stories.list, check: check.check, checkReason: check.reason, phase: "pending", judgeRounds: 0, acceptanceFixRounds: 0, verified: null, squash: {}, stopReason: null }, body);
     out({ milestone: mp.milestone });
   },
 
@@ -505,7 +558,16 @@ const C = {
     let r;
     if (sub === "write") r = W.writeCheck(hub, dir, fields(pos.slice(3)), readInput(opt));
     else if (sub === "result") r = W.writeResult(dir, need(pos[3], "pass, fail, or unverified"), readInput(opt));
-    else throw new Usage("acceptance takes write or result");
+    else if (sub === "dry") {
+      const timeoutS = opt.timeout === undefined ? AC.DRY_TIMEOUT_S : Number(opt.timeout);
+      if (!(Number.isFinite(timeoutS) && timeoutS > 0)) throw new Usage("--timeout takes seconds, above 0");
+      const d = AC.runDry(hub, dir, { timeoutS });
+      out({ ...d, next: d.ok
+        ? "The dry run passed. Return to the orchestrator; the check runs in full at accepting."
+        : "Read the output in the Dry run section of check.md. Fix the check and run dry again. When the cause is outside the check (a service is down, a variable is not set), return it as the DRY reason." });
+      return d.ok ? 0 : 1;
+    }
+    else throw new Usage("acceptance takes write, result, or dry");
     out({ ok: true, ...r });
   },
 
@@ -544,20 +606,33 @@ const C = {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
     const ms = need(pos[1], "milestone ID");
-    out({ ...P.frontier(P.loadSpec(hub, id), ms, { cap: H.readConfig(hub).maxParallelTracks }), ...overBudget(hub, id, ms) });
+    const f = P.frontier(P.loadSpec(hub, id), ms, { cap: H.readConfig(hub).maxParallelTracks });
+    const b = overBudget(hub, id, ms);
+    out({ ...f, ...b, next: [...frontierNext(id, ms, f), ...(b.next || [])] });
   },
 
   branch: ({ pos, opt }) => {
     const hub = hubOf(opt);
-    out(G.ensureBranches(hub, H.resolveSpecId(hub, pos[0]), pos[1]));
+    const r = G.ensureBranches(hub, H.resolveSpecId(hub, pos[0]), pos[1]);
+    // A question for the developer is not a pass.
+    out({ ok: !r.ask.length, ...r });
+    return r.ask.length ? 1 : 0;
+  },
+
+  "repo-docs": ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const r = G.repoDocs(hub, { spec: H.resolveSpecId(hub, need(pos[0], "spec")), repo: need(pos[1], "repo name"), subject: need(opt.subject, "--subject"), body: opt.body === true ? "" : opt.body, type: opt.type });
+    out(r);
+    return r.ok ? 0 : 1;
   },
 
   phase: ({ pos, opt }) => {
     const hub = hubOf(opt);
     const id = H.resolveSpecId(hub, pos[0]);
     const ms = need(pos[1], "milestone ID");
-    O.setPhase(hub, id, ms, need(pos[2], "phase"));
-    out({ ok: true, milestone: ms, phase: pos[2] });
+    const r = O.setPhase(hub, id, ms, need(pos[2], "phase"));
+    out({ ok: r.ok !== false, milestone: ms, ...r });
+    return r.ok === false ? 1 : 0;
   },
 
   start: ({ pos, opt }) => {
@@ -595,6 +670,14 @@ const C = {
       if (!s.ok) { out({ ok: false, errors: s.errors }); return 1; }
       f.stories = s.list;
     }
+    if ("check" in f || "checkReason" in f) {
+      const m = P.loadMilestone(hub, id, need(pos[1], "milestone ID"));
+      if (m.phase !== "pending") throw new Usage(`${m.id} is ${m.phase}: its check changes only while it is pending`);
+      const c = msCheck("check" in f ? f.check : m.check, "checkReason" in f ? f.checkReason : m.checkReason);
+      if (!c.ok) { out({ ok: false, errors: c.errors }); return 1; }
+      f.check = c.check; f.checkReason = c.reason;
+    }
+    if ("unverifiedReason" in f) throw new Usage("unverifiedReason is written only by round <spec> <M> acceptance --cause check");
     out(O.setMilestone(hub, id, need(pos[1], "milestone ID"), f));
   },
 
@@ -611,6 +694,17 @@ const C = {
     const id = H.resolveSpecId(hub, pos[0]);
     const ms = need(pos[1], "milestone ID");
     const kind = need(pos[2], "judge or acceptance");
+    if (kind === "acceptance") {
+      // The tester names the cause of a failed check: a repo, or the check itself.
+      const cause = need(opt.cause, "--cause (the repo that the tester's CAUSE names, or check)");
+      if (cause === "check") {
+        const b = O.brokenCheck(hub, id, ms, typeof opt.evidence === "string" ? opt.evidence : "");
+        out({ ...b, result: "no brake: the check is wrong, so the milestone is unverified", next: "Start the reviewers (the reviewing phase). The Finish report lists this milestone as unverified, with its reason." });
+        return 0;
+      }
+      const repos = P.msRepos(P.loadMilestone(hub, id, ms));
+      if (!repos.includes(cause)) { out({ ok: false, errors: [`--cause must be check or a repo of ${ms} (${repos.join(", ")}); got "${cause}"`] }); return 1; }
+    }
     const r = kind === "judge" ? O.judgeRound(hub, id, ms) : kind === "acceptance" ? O.acceptanceRound(hub, id, ms, opt.evidence) : null;
     if (!r) throw new Usage("round takes judge or acceptance");
     out(r.brake ? { ...r, result: `BRAKE ${kind === "judge" ? 3 : 6}: the build stops` } : { ...r, result: "run the fix round" });
@@ -627,7 +721,7 @@ const C = {
     const hub = hubOf(opt);
     if (typeof opt.spec !== "string" && typeof opt.key !== "string") throw new Usage("commit needs --spec <spec>, or --key <key> for a commit outside a spec");
     const spec = typeof opt.spec === "string" ? H.resolveSpecId(hub, opt.spec) : null;
-    const r = G.commit(hub, { spec, key: typeof opt.key === "string" ? opt.key : null, repo: need(opt.repo, "--repo"), subject: need(opt.subject, "--subject"), body: opt.body === true ? "" : opt.body, type: opt.type, ticket: opt.ticket, skipChecks: !!opt["skip-checks"] });
+    const r = G.commit(hub, { spec, key: typeof opt.key === "string" ? opt.key : null, repo: need(opt.repo, "--repo"), subject: need(opt.subject, "--subject"), body: opt.body === true ? "" : opt.body, type: opt.type, ticket: opt.ticket });
     if (r.brake) { out({ ...r, result: `BRAKE ${r.brake}: ${opt.ticket} failed the gate (checks or secret scan) ${r.attempts}/${r.limit} times. Return blocked.` }); return 3; }
     out(r);
     return r.ok ? 0 : 1;
@@ -732,7 +826,10 @@ const C = {
     const id = H.resolveSpecId(hub, pos[0]);
     const ms = pos[1] || (P.loadSpec(hub, id).milestones.find(m => m.phase !== "done") || {}).id;
     if (!ms) { out({ on: false, reason: "every milestone is done" }); return 0; }
-    out({ milestone: ms, ...K.budgetStatus(hub, id, ms) });
+    const s = K.budgetStatus(hub, id, ms);
+    // Information only: a line for the developer, never a stop.
+    const tell = s.over ? s.reasons.join("; ") : s.warning ? s.reason : null;
+    out({ milestone: ms, ...s, next: tell ? [`Tell the developer in one line: ${tell}. Go on with the build.`] : [] });
   },
 
   cost: ({ pos, opt }) => {
@@ -743,7 +840,9 @@ const C = {
 
   estimate: ({ pos, opt }) => {
     const hub = hubOf(opt);
-    out(K.estimate(hub, H.resolveSpecId(hub, pos[0])));
+    const e = K.estimate(hub, H.resolveSpecId(hub, pos[0]));
+    // No history: nothing to tell.
+    out({ ...e, next: e.usd ? [`Tell the developer in one line: the build may cost ${e.usd.low} to ${e.usd.high} (median ${e.usd.median}), from ${e.history.length} measured spec${e.history.length === 1 ? "" : "s"}; planning is not included.`] : [] });
   },
 
   status: ({ pos, opt }) => {
@@ -840,7 +939,10 @@ const C = {
       if (sub === "write") {
         const from = str("from") ? H.resolveSpecId(hub, opt.from) : null;
         out(HO.writeHandoff(hub, { slug: need(pos[1], "slug"), body: readStdin(), spec, from, phase: str("phase"), focus: str("focus") }));
-      } else if (sub === "list") out(HO.listHandoffs(hub, { spec, all: !!opt.all }));
+      } else if (sub === "list") {
+        const about = str("about") ? H.resolveSpecId(hub, opt.about) : null;
+        out({ handoffs: HO.listHandoffs(hub, { spec, about, phase: str("phase"), all: !!opt.all }) });
+      }
       else if (sub === "show") out(HO.readHandoff(hub, need(pos[1], "handoff name")).text);
       else if (sub === "consume") out(HO.consumeHandoff(hub, need(pos[1], "handoff name")));
       else throw new Usage(`unknown handoff command "${sub}"; use write, list, show, or consume`);
@@ -937,6 +1039,82 @@ const C = {
 
 export const COMMANDS = Object.keys(C);
 
+// The options each command takes, without the leading "--". main refuses any other option
+// with exit 2, so a stale or misspelled flag never passes in silence. --hub is global.
+// Keep this table by hand: some commands read an option through a helper (handoff's
+// --phase, hotspots' --days), so no scan of the source finds every one.
+export const GLOBAL_OPTIONS = ["hub"];
+export const OPTIONS = {
+  "help": [],
+  "hub-init": ["product", "key-pattern", "key-format"],
+  "repo-add": ["remote", "path"],
+  "repo-path": [],
+  "detect": [],
+  "paths": [],
+  "config": [],
+  "config-review": ["no-budget"],
+  "config-set": [],
+  "profile-set": ["no-verify"],
+  "model": [],
+  "spec-id": [],
+  "spec-new": [],
+  "key-derive": ["fixed-width"],
+  "key-check": [],
+  "ask": ["spec", "title", "input"],
+  "answer": ["spec"],
+  "amend": [],
+  "what-confirm": [],
+  "spec-confirm": ["check"],
+  "stage": [],
+  "new-milestone": ["title", "stories", "check", "why", "stdin", "input"],
+  "new-ticket": ["repo", "title", "kind", "blocked-by", "seam", "stdin", "input"],
+  "plan": ["input"],
+  "acceptance": ["timeout", "input"],
+  "risks": [],
+  "validate": [],
+  "graph": [],
+  "frontier": [],
+  "branch": [],
+  "repo-docs": ["subject", "body", "type"],
+  "phase": [],
+  "start": [],
+  "block": [],
+  "set-ticket": [],
+  "set-ms": [],
+  "stop": ["ticket"],
+  "round": ["cause", "evidence"],
+  "checks": [],
+  "commit": ["spec", "key", "repo", "subject", "body", "type", "ticket"],
+  "hub-commit": ["subject", "body", "key", "spec"],
+  "commit-msg": ["spec", "repo", "subject", "body", "type"],
+  "commit-check": ["spec", "repo", "message"],
+  "review": [],
+  "squash": ["subject", "body", "type"],
+  "finish-squash": [],
+  "decided": ["json"],
+  "resume": [],
+  "unblock": ["reason", "force"],
+  "budget": [],
+  "cost": ["json"],
+  "estimate": [],
+  "status": ["json"],
+  "dashboard": ["port"],
+  "hub-scan": [],
+  "prune": ["days", "force"],
+  "handoff": ["spec", "from", "phase", "focus", "all", "about"],
+  "pr": ["repo"],
+  "hotspots": ["days", "top", "budget"],
+  "mermaid-check": [],
+  "html": ["title", "open", "input"],
+  "join": ["question"],
+};
+
+// The options in opt that the command does not take.
+export function unknownOptions(cmd, opt) {
+  const known = new Set([...GLOBAL_OPTIONS, ...(OPTIONS[cmd] || [])]);
+  return Object.keys(opt).filter(k => !known.has(k));
+}
+
 // ------------------------------------------------------------------ main
 
 // Agents often write "--hub <path>" before the command. Take it out first, so the command is
@@ -953,12 +1131,18 @@ export function main(argv) {
   const fn = C[cmd || "help"];
   if (!fn) { process.stderr.write(`unknown command "${cmd}". Run: alper help\n`); return 2; }
   try {
-    const code = fn(parseArgs(rest));
+    const args = parseArgs(rest);
+    const bad = unknownOptions(cmd || "help", args.opt);
+    if (bad.length) {
+      const takes = (OPTIONS[cmd || "help"] || []).map(o => `--${o}`);
+      throw new Usage(`${cmd} takes no option ${bad.map(o => `--${o}`).join(", ")}; it takes ${takes.length ? takes.join(", ") : "no option"} (and --hub). Run: alper help`);
+    }
+    const code = fn(args);
     return typeof code === "number" ? code : 0;
   } catch (e) {
     if (e instanceof Usage) { process.stderr.write(`usage: ${e.message}\n`); return 2; }
     // An input that failed its shape check: the agent fixes it and runs the command again. Nothing was written.
-    if (e instanceof W.WriteError) { out({ ok: false, errors: [e.message] }); return 1; }
+    if (e instanceof W.WriteError || e instanceof AC.CheckError) { out({ ok: false, errors: [e.message] }); return 1; }
     process.stderr.write(`error: ${e.message}\n`);
     return 1;
   }

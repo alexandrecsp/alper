@@ -32,7 +32,7 @@ Brakes 2 to 6 stop the build. The CLI records the stop on the milestone (`stopRe
 | 3 | The judge still returns `fix` after 2 rounds. | `alper round <spec> <M> judge` exits 3. |
 | 4 | A ticket needs a decision the spec does not contain. | `builder` blocks its ticket. |
 | 5 | A ticket needs a cross-repo contract change the spec does not contain. | `builder` blocks its ticket. |
-| 6 | The acceptance check fails after its one fix round. | `alper round <spec> <M> acceptance` exits 3. |
+| 6 | The acceptance check fails after its one fix round, with a repo as the cause. A bug in the check itself makes the milestone `unverified`, and stops nothing. | `alper round <spec> <M> acceptance --cause <repo>` exits 3. |
 
 **When a brake fires during parallel work:** start no new ticket. Let the builders that already run finish: each one commits, or hits its own brake. Then record the stop with `alper stop <spec> <M> <brake> "<reason>" --ticket <T>`, and go to **Stop**.
 
@@ -40,9 +40,9 @@ Brakes 2 to 6 stop the build. The CLI records the stop on the milestone (`stopRe
 
 1. `alper paths <spec>`: keep the CLI path, the hub path, and the spec paths for the briefs.
 2. `alper status <spec>`. The spec's stage must be `approved`. Otherwise stop, and send the developer to `/alper:spec <spec>`, or to `/alper:spec <spec> --amend` when `alper amend <spec> check` does not say "not being amended".
-3. `alper resume <spec>`. It makes the files match git: a `done` ticket with a missing commit goes back to `todo`, uncommitted work goes to a stash (never discarded), and counters keep their values. A stop stays until **Unblock** clears it. Report its changes in one short list.
-4. When `resume` reports `stillBlocked` tickets or a `stopped` milestone, go to **Unblock**. When Unblock ends with the stop cleared, run `alper resume <spec>` again, then go on to step 5 in this same call.
-5. `alper budget <spec>`. The budget is information only, and never stops the build. When it prints `warning: true` or `over: true`, tell the developer its `reason` or `reasons` in one line. Then go on.
+3. `alper resume <spec>`. It makes the files match git: a `done` ticket with a missing commit goes back to `todo`, uncommitted work goes to a stash (never discarded), and counters keep their values. A stop stays until **Unblock** clears it. Run each `next`.
+4. When Unblock ends with the stop cleared, run `alper resume <spec>` again, then go on to step 5 in this same call.
+5. `alper budget <spec>`. Run each `next`. The budget is information only, and never stops the build.
 
 Done when `alper status <spec>` shows no STOP line.
 
@@ -58,23 +58,24 @@ Take the first milestone whose phase is not `done`. Run its phase, then the next
 
 ### `building`
 
-1. When `<M>/acceptance/check.md` does not exist, start `tester` with `mode: write`, **in the same message as the first builders**. Brief: `cli`, `hub`, `spec`, `milestone`, `specFile`, `milestoneFile`, `acceptance` (the folder path), `repos`, `specBranch` (`sdd/<spec>/spec`).
-2. `alper frontier <spec> <M>`. For each ticket in `ready`, start one `builder`, all in one message. Brief: `mode: ticket`, `cli`, `hub`, `spec`, `milestone`, `ticket` (ID and file path), `repo`, `repoPath`, `specFile`, `profile`.
+1. When the milestone's `check` is `live` (`alper status <spec>` shows `check review` otherwise), and `<M>/acceptance/check.md` does not exist, start `tester` with `mode: write`, **in the same message as the first builders**. Brief: `cli`, `hub`, `spec`, `milestone`, `specFile`, `milestoneFile`, `acceptance` (the folder path), `repos`, `specBranch` (`sdd/<spec>/spec`). It writes the check and runs its dry run while the builders work.
+2. `alper frontier <spec> <M>`, and run each `next`. For each ticket in `ready`, start one `builder`, all in one message. Brief: `mode: ticket`, `cli`, `hub`, `spec`, `milestone`, `ticket` (ID and file path), `repo`, `repoPath`, `specFile`, `profile`.
 3. When a builder returns:
    - `done` from a ticket with `kind: test-setup`: record its `TEST COMMAND` first, with `alper profile-set <repo> "checks.tests=<command>"`. The CLI runs the command once, and writes the profile only when it passes. When the block has no `TEST COMMAND`, or `profile-set` exits 1, stop with brake 4 and the reason "<ticket>: the test setup gave no working test command". Then continue as for any `done`.
-   - `done`: run the frontier again, and start the new ready tickets.
+   - `done`: go to step 2.
    - `blocked`: a brake fired (2, 4, or 5). Start no new ticket. Wait for the running builders. Then `alper stop <spec> <M> <brake> "<ticket>: <reason>" --ticket <ticket>`, and go to **Stop**.
-4. When the frontier says `complete`, wait for `tester` if it still runs. Then `alper phase <spec> <M> accepting`.
-5. When the frontier says `stuck` with no brake, stop with brake 4 and the reason "the ticket graph cannot progress".
-6. When `alper frontier` prints `budget`, follow its `next`. It is information, not a stop.
+4. Each `alper phase` command prints its own `next`: run each one. A budget line in a `next` is information, not a stop.
+
+Done when the milestone's phase is `accepting` or `reviewing`, or the build stopped.
 
 ### `accepting`
 
 1. Start `tester` with `mode: run`.
 2. `RESULT: pass`: `alper set-ms <spec> <M> verified=yes`. `RESULT: unverified`: `alper set-ms <spec> <M> verified=unverified`. Then `alper phase <spec> <M> reviewing`.
-3. `RESULT: fail`: run `alper round <spec> <M> acceptance --evidence "<first line of the evidence>"`.
+3. `RESULT: fail`: run `alper round <spec> <M> acceptance --cause <CAUSE> --evidence "<first line of the evidence>"`, with the tester's `CAUSE`: a repo, or `check`. When `CAUSE` names no repo of the milestone, pass `check`.
+   - `--cause check`: the CLI marks the milestone `unverified` with the evidence, and moves it to `reviewing`. Go to `reviewing`.
    - Exit 3: brake 6 is recorded. Go to **Stop**.
-   - Exit 0: the one fix round. Start `builder` with `mode: acceptance-fix` and the full `evidence`, in the repo that `CAUSE` names (`repoPath` on the milestone branch). When `CAUSE` is `check`, or names no repo, stop with brake 6 and the tester's reason. Then go to step 1 of this phase.
+   - Exit 0 with a repo: the one fix round. Start `builder` with `mode: acceptance-fix` and the full `evidence`, in that repo (`repoPath` on the milestone branch). Then go to step 1 of this phase.
 
 The review never starts on a milestone that fails its acceptance check.
 
@@ -119,7 +120,8 @@ The files and git hold all the state, so the next call resumes at that milestone
 When every milestone is `done`, report:
 
 - For each repo: the spec branch, its base, and its commits (`git -C <path> log --oneline <base>..sdd/<spec>/spec`).
-- The milestones marked `unverified`, and why.
+- The milestones marked `unverified`, and why (`alper status <spec>` shows each reason).
+- The user stories that only a review proves: `reviewOnly` in the output of `alper validate <spec>`. No live check observed them.
 - The follow-ups (`follow-ups.md`).
 - The risks to watch after the merge: run `alper risks <spec>`, and list each `watch` entry with its warning sign. No test proves these risks.
 - What the build decided without the developer: run `alper decided <spec>`, and show its output as is.
@@ -139,7 +141,7 @@ When Unblock ends with the stop cleared, end the call with this line: `Run /clea
 
 The developer decides how to clear a stop. You find the facts, ask, and run the commands.
 
-1. **Find the cause.** Read the stop line in `alper status <spec>`, the stopped ticket file (its `stopReason`, Test plan, and `unblocks`), and the ticket's `stash` from `resume`. Run `alper handoff list`. When a pending handoff has this spec as `spec` or `from`, and its phase is `build`, read it with `alper handoff show <name>` first: it can hold the cause and a fix already applied. Check each fact in its Verified section against git, and each Assumed one before you rely on it. The step ends when you can state the cause in one sentence, with its evidence.
+1. **Find the cause.** Read the stop line in `alper status <spec>`, the stopped ticket file (its `stopReason`, Test plan, and `unblocks`), and the ticket's `stash` from `resume`. Run `alper handoff list --about <spec> --phase build`. Read each entry in `handoffs` with `alper handoff show <name>` first: it can hold the cause and a fix already applied. Check each fact in its Verified section against git, and each Assumed one before you rely on it. The step ends when you can state the cause in one sentence, with its evidence.
 2. **Ask.** Ask the developer one round with `AskUserQuestion`. Each option is one way to resolve the cause, with the commands you will run for it and their effect. Mark your recommended option. Always add the option "Keep the stop". The options for each brake:
 
    | Brake | Ways to resolve |

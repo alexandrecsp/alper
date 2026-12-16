@@ -16,7 +16,7 @@ Read [MODULES.md](MODULES.md) first. This skill uses its words: module, interfac
 2. **A pattern needs a real variation that exists now.** Name it: "two adapters today: the processor client and an in-memory fake for tests". "We might add more payment methods later" is not a reason. That is Speculative Generality.
 3. **In a brownfield repo, the current architecture wins.** A new module follows the repo's style, even when another style looks better. A change to the repo's architecture needs an ADR in that repo.
 4. **Pick the pattern in play.** When the repo already solves the same problem with a pattern in the area you touch, pick that pattern. For a contract, pick what the provider already uses for its other contracts.
-5. **The architecture places its own parts.** In a repo whose profile says hexagonal, every port and adapter is the architecture, not a pick. Write a pick only where the module adds to the architecture or departs from it.
+5. **The architecture places its own parts.** In a repo whose profile says hexagonal, every port and adapter is the architecture, not a pick. The repo's architecture doc (`architectureDoc` in the profile) says where each part goes. Write a pick only where the module adds to the architecture or departs from it.
 6. **The pick is language-neutral.** Name the role of each part, not a class hierarchy. A strategy can be a map of functions.
 7. **Each pick says how to test it**: from its catalog entry, and from the category of each dependency in MODULES.md.
 8. **A pattern outside the catalog** is allowed when a well-known source names it (Fowler, the Gang of Four, Enterprise Integration Patterns). Name the source in the reason.

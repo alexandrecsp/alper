@@ -4,7 +4,7 @@ Alper is a Claude Code plugin that works as a software workshop. It takes a prod
 
 1. **Brainstorm** (interactive): a grill in rounds. "What" first, then "How". A prototype answers a question that talk left open, when you pick it.
 2. **Spec** (interactive): Alper writes the spec, cuts it into milestones (tracer bullets across repos), and cuts each milestone into single-repo tickets. You approve the breakdown.
-3. **Build** (autonomous): Alper builds each milestone with TDD, checks each one with an acceptance check, reviews it on two axes, judges the findings, and squashes it into a spec branch in each repo. It stops on any brake. It never pushes. Each call builds one milestone, so each milestone starts in a fresh context: run `/clear`, then `/alper:build` again. `--all` builds every milestone in one call.
+3. **Build** (autonomous): Alper builds each milestone with TDD, checks it with a live acceptance check when it has a runtime risk, reviews it on two axes, judges the findings, and squashes it into a spec branch in each repo. It stops on any brake. It never pushes. Each call builds one milestone, so each milestone starts in a fresh context: run `/clear`, then `/alper:build` again. `--all` builds every milestone in one call.
 
 The full design is in [SPEC.md](SPEC.md).
 
@@ -57,7 +57,8 @@ The **hub** is a git repo for one product. Run Alper from it.
 | Path | Versioned | Holds |
 |---|---|---|
 | `alper.yaml` | yes | The commit key rules (`keyPattern`, `keyFormat`), the parallel cap (`maxParallelTracks`, default 3), model overrides, dashboard refresh, and optionally the provider, the budget (information only), prices, and `secrets.allow` |
-| `repos/<name>.yaml` | yes | One profile for each repo: remote, check commands, architecture, commit prefix, test mode |
+| `repos/<name>.yaml` | yes | One profile for each repo: remote, check commands, architecture, architecture doc path, commit prefix, test mode |
+| `repos/<name>.architecture.md` | yes | The draft of a repo's architecture doc, until the doc is on the repo's base branch |
 | `GLOSSARY.md` | yes | The product's words |
 | `docs/adr/` | yes | Cross-repo ADRs |
 | `.local/repos.yaml` | no | The local path of each repo on this machine |
@@ -85,11 +86,11 @@ The build runs without you after you approve the breakdown. These rules stop it:
 3. The judge and fix loop runs 2 rounds or fewer.
 4. A ticket that needs a decision the spec does not contain stops the build.
 5. A cross-repo contract change that the spec does not contain stops the build.
-6. A failed acceptance check gets one fix round. A second failure stops the build.
+6. A failed acceptance check gets one fix round. A second failure stops the build. When the cause is a bug in the check itself, the milestone is marked `unverified` with the reason, and the build goes on.
 
 A `budget:` in `alper.yaml` is information only. `alper budget`, the frontier, and the dashboard show the cost against it, and the build tells you when a milestone or the spec passes it. It never stops the build. It shows nothing when the provider cannot measure cost.
 
-At the end of each milestone and of the spec, `alper decided` lists what the build decided without you: each judge verdict with its reason, and each acceptance check the tester picked. A builder decides nothing that the spec lacks (brake 4), so the list is complete. Revert any item you disagree with.
+At the end of each milestone and of the spec, `alper decided` lists what the build decided without you: each judge verdict with its reason, each acceptance check the tester picked, and each milestone that a broken check left unverified. A builder decides nothing that the spec lacks (brake 4), so the list is complete. Revert any item you disagree with.
 
 Counters live in the ticket and milestone files, so a resume never resets a brake, and a stop stays until you clear it. To resume:
 

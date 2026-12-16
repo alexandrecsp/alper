@@ -77,7 +77,7 @@ Done when `alper risks <spec>` and `alper spec-confirm <spec>` exit 0. `alper ne
 
 ## 6. Show the breakdown and ask
 
-Show, for each milestone: its title and goal, the user stories it proves (`stories` in the output of `alper validate`), its acceptance check, its tickets (ID, repo, title, blocked by), and its ticket graph (the mermaid block in `milestone.md`). Run `alper dashboard up`, and give its `url`.
+Show, for each milestone: its title and goal, the user stories it proves (`stories` in the output of `alper validate`), its acceptance check and its kind (`live` with its reason, or `review`), its tickets (ID, repo, title, blocked by), and its ticket graph (the mermaid block in `milestone.md`). Then list the stories that only a review proves (`reviewOnly` in the output of `alper validate`). Run `alper dashboard up`, and give its `url`.
 
 Then ask one question with three options:
 
@@ -90,10 +90,9 @@ Done when the developer picked Approve or Reject.
 ## 7. After approval
 
 1. `alper stage <spec> approved`. It validates the breakdown again, and refuses a bad one.
-2. `alper branch <spec>`: it creates the spec branch `sdd/<spec>/spec` from the base in each touched repo.
-3. For each repo-only ADR in `brainstorm.md`: run `git -C <path> status --porcelain`. When it shows changes, ask the developer to commit or stash them. Tell the developer that the checkout moves, and note the current branch (`git -C <path> branch --show-current`). Check out the spec branch (`git -C <path> checkout sdd/<spec>/spec`), write the ADR file in the repo's `adrDir`, stage it, and commit it with `alper commit --spec <spec> --repo <repo> --skip-checks --subject "<state sentence, for example: Payment API keeps card tokens behind a processor port>"`. `--skip-checks` works only for markdown-only commits. Then switch back to the branch you noted (`git -C <path> switch <branch>`).
-4. `alper cost <spec> --json`. It records the planning cost so far in `cost.json`, before the provider deletes old session logs. When `canMeasure` is true, tell the developer the planning cost (`planning.usd`) in one line.
-5. `alper estimate <spec>`. When it has `usd`, tell the developer in one line: the build cost estimate (`usd.low` to `usd.high`, median `usd.median`), from how many measured specs, and that planning is not included. When it has no history, say nothing.
+2. `alper branch <spec>`: it creates the spec branch `sdd/<spec>/spec` from the base in each touched repo. Ask each `ask`, then run each `next`. Write each `<state sentence>` with the `commit` skill. Run `alper branch <spec>` again. Done when it prints no `next` and no `ask`.
+3. `alper cost <spec> --json`. It records the planning cost so far in `cost.json`, before the provider deletes old session logs. When `canMeasure` is true, tell the developer the planning cost (`planning.usd`) in one line.
+4. `alper estimate <spec>`. Run each `next`.
 
 Done when `alper status <spec>` shows stage `approved`.
 
@@ -101,7 +100,7 @@ Done when `alper status <spec>` shows stage `approved`.
 
 A change to an approved spec, also while its build runs. Work already built stays as it is. The CLI decides what is frozen, and refuses a change to it.
 
-1. **Start.** Run `alper amend <spec> start`. It refuses a spec that is not approved, or whose milestones are all done (a change to it is a new spec). It freezes each milestone past `pending` with its tickets, moves the spec to stage `spec` so no build runs, and prints the `frozen` and `open` milestones, `nextMilestone`, and `nextTicket`. Show the frozen and open lists to the developer. When it prints `resumed: true`, an earlier amend stopped partway: tell the developer, and go on at step 3 with the spec as it is. Done when it exits 0.
+1. **Start.** Run `alper amend <spec> start`. It refuses a spec that is not approved, or whose milestones are all done (a change to it is a new spec). It freezes each milestone past `pending` with its tickets, moves the spec to stage `spec` so no build runs, and prints the `frozen` and `open` milestones, `nextMilestone`, and `nextTicket`. Run each `next`. Done when it exits 0.
 2. **Ask the change.** When the arguments do not say what changes, ask the developer in one round by `${CLAUDE_PLUGIN_ROOT}/skills/brainstorm/ROUND-FORMAT.md`. Done when you can state the change in one sentence.
 3. **Change the spec.** Show the developer each change to `spec.md`, section by section, and the diagrams it changes. Add one bullet to Further Notes: `Amended <YYYY-MM-DD>: <the change in one line>`. Write `spec.md` when the developer confirms. Done when `spec.md` holds each confirmed change.
 4. **Cut the open work.** Start `architect` with `task: breakdown`, as in step 5.2, and add to its brief: `amend` (the output of step 1). The architect file holds the amend rules. Then run `alper amend <spec> check`. Send each error to `architect` as `feedback`. Done when `check` exits 0.
@@ -112,4 +111,4 @@ Done when the spec's stage is `approved` again. Tell the developer the next step
 
 ## Done
 
-Done when the spec's stage is `approved`, each touched repo has its spec branch, and the repo-only ADRs are committed on them. Tell the developer the next step: `/alper:build <spec>`. Nothing has been pushed.
+Done when the spec's stage is `approved`, each touched repo has its spec branch, and the repo-only ADRs and architecture drafts are committed on them. Tell the developer the next step: `/alper:build <spec>`. Nothing has been pushed.

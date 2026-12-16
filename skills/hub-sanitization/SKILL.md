@@ -24,7 +24,7 @@ Show three sections, in this order. Write "clean" under a section with nothing i
 
 1. **Secrets in the hub.** One line for each entry in `report`. When `repo` is false, say that the hub has no git repo, so nothing is committed.
 2. **Specs to archive.** One line for each candidate: the ID, the title, the `reason`, the branches in `plan.deleteBranches`, and the count of items in `plan.keep`.
-3. **Stale config.** From `config-review`: each repo with `checked: false` (its `note`), each entry in a repo's `changed` (`gone`: the check's script no longer exists; `new`: the repo has a check that the profile lacks), and each option in `missing`.
+3. **Stale config.** From `config-review`: one line for each `ask`, and for each option in `missing`.
 
 Done when each section shows its entries, or "clean".
 

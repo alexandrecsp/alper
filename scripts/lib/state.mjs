@@ -186,6 +186,9 @@ export function readState(hub, { git = true } = {}) {
         judgeRounds: m.judgeRounds,
         acceptanceFixRounds: m.acceptanceFixRounds,
         verified: m.verified,
+        check: m.check,
+        checkReason: m.checkReason,
+        unverifiedReason: m.unverifiedReason,
         squash: m.squash || {},
         // The paths that each squash commit touched, with their changed lines, by repo. The live view in the dashboard draws them.
         squashChurn: Object.fromEntries(Object.entries(m.squash || {}).map(([r, sha]) => [r, factOf(r, sha)?.churn || {}])),
@@ -307,7 +310,9 @@ export function statusText(state, specId) {
       const sq = Object.entries(m.squash).map(([r, x]) => `${r} ${String(x).slice(0, 7)}`).join(" ");
       const mc = s.cost && s.cost.milestones[m.id];
       L.push(`       judge rounds ${m.judgeRounds}/${state.hub.limits.judgeRounds} · acceptance fix ${m.acceptanceFixRounds}/${state.hub.limits.acceptanceFixRounds} · verified ${m.verified || "—"} · squash ${sq || "—"}${mc ? ` · cost $${mc.usd.toFixed(2)}` : ""}${m.unblocks.length ? ` · unblocked ${m.unblocks.length}x` : ""}`);
-      L.push(`       acceptance: ${m.acceptance.summary}`);
+      L.push(m.check === "review" ? "       acceptance: none, check review (the spec reviewer proves its Acceptance check)"
+        : `       acceptance: ${m.acceptance.summary}${m.checkReason ? ` · live because: ${m.checkReason}` : ""}`);
+      if (m.unverifiedReason) L.push(`       unverified: ${m.unverifiedReason}`);
       for (const t of m.tickets) {
         const sha = t.commit ? String(t.commit).slice(0, 7) + (t.commitOk === false ? " (missing in repo)" : "") : "";
         const by = t.blockedBy.length ? ` ← ${t.blockedBy.join(", ")}` : "";

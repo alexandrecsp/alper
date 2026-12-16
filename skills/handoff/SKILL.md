@@ -56,7 +56,7 @@ Done when the command prints `file`. Show the developer the full path, and how t
 
 ## Pick up
 
-1. Run `alper handoff list`. With a name in the argument, use that handoff. With one pending, use it. With more, ask which one, and show each name, focus, and date.
+1. Run `alper handoff list`. Its `handoffs` are the pending ones. With a name in the argument, use that handoff. With one pending, use it. With more, ask which one, and show each name, focus, and date.
 2. Run `alper handoff show <name>`, and read it.
 3. Show the developer the Goal, the Next step, and the date. When the handoff is older than 7 days, say so: the code may have moved.
 4. Check each line under Assumed before you act on it. Say which lines held and which did not.

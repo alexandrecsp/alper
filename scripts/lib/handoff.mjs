@@ -57,7 +57,9 @@ export function writeHandoff(hub, { slug, body, spec = null, from = null, phase 
 }
 
 // Every handoff in the hub, newest first. Archived specs are not read.
-export function listHandoffs(hub, { spec = null, all = false, now = Date.now() } = {}) {
+// spec: only the handoffs in that spec's folder. about: the handoffs about a spec, in its
+// folder (spec) or written from it (from), wherever they are. phase: only that phase.
+export function listHandoffs(hub, { spec = null, about = null, phase = null, all = false, now = Date.now() } = {}) {
   const dirs = spec ? [[spec, handoffDir(hub, spec)]] : [[null, handoffDir(hub, null)], ...listSpecIds(hub).map(id => [id, handoffDir(hub, id)])];
   const out = [];
   for (const [id, dir] of dirs) {
@@ -81,7 +83,10 @@ export function listHandoffs(hub, { spec = null, all = false, now = Date.now() }
       });
     }
   }
-  return out.sort((a, b) => (b.created + b.name).localeCompare(a.created + a.name));
+  return out
+    .filter(h => !about || h.spec === about || h.from === about)
+    .filter(h => !phase || h.phase === phase)
+    .sort((a, b) => (b.created + b.name).localeCompare(a.created + a.name));
 }
 
 // Find one handoff by its name or its file path.

@@ -22,7 +22,7 @@ You review **one axis: the spec**. In mode `review`, does the milestone do what 
 
 ## Steps
 
-1. Read the spec, the milestone, and each ticket. List the behaviors that this milestone must deliver: the ticket criteria, and the user stories and decisions that they cite. Done when each ticket criterion is on the list.
+1. Read the spec, the milestone, and each ticket. List the behaviors that this milestone must deliver: the ticket criteria, and the user stories and decisions that they cite. When `milestone.md` has `check: review`, no live check runs on this milestone: add each clause of its **Acceptance check** section to the list too, and in step 3 find a test for each one. Done when each ticket criterion, and each such clause, is on the list.
 2. Read each diff: `git -C <path> diff <range>` and `git -C <path> log --format=%s <range>`. Read only. Change no repo. Done when each repo in `diffs` was read.
 3. For each behavior, find the code and the test that deliver it. For each row of each ticket's Test plan, check that its test exists and that its assertion proves the row's clause. A test that passes without proving its clause is a **wrong** finding: "the test does not prove the clause". Done when each behavior and each Test plan row has its code and test, or a finding.
 4. Check the cross-repo contracts: the provider and each consumer use the shape that the spec pins. In an expand step, the provider still offers the old shape. Done when each contract that the milestone touches was checked.

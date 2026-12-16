@@ -110,7 +110,7 @@ test("key-derive: key rules from one sample subject", () => {
     const r = alper(dir, "key-derive", "[FUNC-9] Login works", "--fixed-width");
     assert.equal(r.code, 0);
     assert.deepEqual([r.json.keyPattern, r.json.keyFormat], ["^FUNC-\\d{1}$", "[{key}] {subject}"]);
-    assert.match(r.json.next, /hub-init/);
+    assert.match(r.json.next.join("\n"), /hub-init/);
     const e = alper(dir, "key-derive", "Login works");
     assert.equal(e.code, 1);
     assert.match(e.json.errors[0], /no tracker key/);

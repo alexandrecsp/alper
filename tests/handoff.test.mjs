@@ -62,9 +62,18 @@ test("list shows pending handoffs, consume hides them, status names them", () =>
   writeHandoff(fx.hub, { slug: "plugin-fix", body: BODY, from: id, focus: "frontier fix", date: "2026-12-01" });
   writeHandoff(fx.hub, { slug: "retry", body: BODY, spec: id, date: "2026-12-04" });
 
-  const list = ok(alper(fx.hub, "handoff", "list")).json;
+  const list = ok(alper(fx.hub, "handoff", "list")).json.handoffs;
   assert.deepEqual(list.map(h => h.name), ["2026-12-04-retry", "2026-12-01-plugin-fix"]);
-  assert.deepEqual(ok(alper(fx.hub, "handoff", "list", "--spec", id)).json.map(h => h.name), ["2026-12-04-retry"]);
+  assert.deepEqual(ok(alper(fx.hub, "handoff", "list", "--spec", id)).json.handoffs.map(h => h.name), ["2026-12-04-retry"]);
+  // --about: in the spec's folder or written from it; --phase: only that phase
+  writeHandoff(fx.hub, { slug: "unrelated", body: BODY, phase: "build", date: "2026-12-02" });
+  writeHandoff(fx.hub, { slug: "build-cause", body: BODY, from: id, phase: "build", date: "2026-12-03" });
+  const names = (...args) => ok(alper(fx.hub, "handoff", "list", ...args)).json.handoffs.map(h => h.name);
+  assert.deepEqual(names("--about", id), ["2026-12-04-retry", "2026-12-03-build-cause", "2026-12-01-plugin-fix"]);
+  assert.deepEqual(names("--about", id, "--phase", "build"), ["2026-12-03-build-cause"]);
+  assert.deepEqual(names("--phase", "build"), ["2026-12-03-build-cause", "2026-12-02-unrelated"]);
+  ok(alper(fx.hub, "handoff", "consume", "2026-12-02-unrelated"));
+  ok(alper(fx.hub, "handoff", "consume", "2026-12-03-build-cause"));
   assert.match(ok(alper(fx.hub, "handoff", "show", "2026-12-01-plugin")).out, /## Next step/);
 
   const text = statusText(readState(fx.hub, { git: false }));
@@ -74,6 +83,6 @@ test("list shows pending handoffs, consume hides them, status names them", () =>
   ok(alper(fx.hub, "handoff", "consume", "2026-12-01-plugin-fix"));
   assert.equal(alper(fx.hub, "handoff", "consume", "2026-12-01-plugin-fix").code, 1);
   assert.deepEqual(listHandoffs(fx.hub).map(h => h.name), ["2026-12-04-retry"]);
-  assert.equal(listHandoffs(fx.hub, { all: true }).length, 2);
+  assert.equal(listHandoffs(fx.hub, { all: true }).length, 4);
   assert.doesNotMatch(statusText(readState(fx.hub, { git: false })), /Pending handoffs/);
 });

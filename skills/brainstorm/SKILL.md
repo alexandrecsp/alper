@@ -12,7 +12,7 @@ In this skill, `alper <cmd>` means `node "${CLAUDE_PLUGIN_ROOT}/scripts/alper.mj
 
 ## 1. Take the spec ID
 
-- With a spec ID that exists, continue its brainstorm: read `brainstorm.md` and resume at the open round. When `alper handoff list --spec <id>` lists a pending handoff, show its name and focus, and offer `/alper:handoff pickup <name>` before the round.
+- With a spec ID that exists, continue its brainstorm: read `brainstorm.md` and resume at the open round. Run `alper handoff list --spec <id>`. For each entry in `handoffs`, show its name and focus, and offer `/alper:handoff pickup <name>` before the round.
 - Otherwise, agree a slug with the developer (`a-z`, `0-9`, `-`, 12 characters or fewer), then `alper spec-new <slug>`. It takes the next free number and writes `.local/specs/<id>/brainstorm.md`.
 
 `brainstorm.md` is the record. Write each round, each answer, and each fact into it as you go, so that `/alper:spec` can write the spec with no new questions, and a crash loses nothing. The record must pass the Spec and brainstorm record checklist in `${CLAUDE_PLUGIN_ROOT}/skills/writing-for-agents/SKILL.md`.
@@ -67,11 +67,11 @@ Done when each module has a row in How decisions, each cross-repo flow has a con
 
 - **Cross-repo ADRs** go in the hub's `docs/adr/`, from `${CLAUDE_PLUGIN_ROOT}/templates/adr.md`, numbered `NNNN-<slug>.md`.
 - Each ADR's **Revisit when** holds the flip of the question that decided it, from `brainstorm.md`, or "none".
-- **Repo-only ADRs** go into that repo, on the spec branch. The spec branch does not exist yet: write the ADR text into `brainstorm.md` under ADRs, with the repo and the file name. `/alper:spec` commits them after the breakdown is approved.
+- **Repo-only ADRs** go into that repo, on the spec branch. The spec branch does not exist yet: write each one from `${CLAUDE_PLUGIN_ROOT}/templates/adr.md` to `.local/specs/<spec>/adrs/<repo>/<file>.md` in the hub. Name the file as the repo names its ADRs in its `adrDir`. Add one line under ADRs in `brainstorm.md`: repo, title, file. `/alper:spec` commits them after the breakdown is approved.
 - The glossary is current, by DOMAIN-LENS.md's **As terms settle**.
 - Each prototype verdict is in a story, the glossary, or an ADR (the `prototype` skill does this).
 
-Done when each ADR that the developer accepted is a file in `docs/adr/` or a block under ADRs in `brainstorm.md`.
+Done when each ADR that the developer accepted is a file in the hub's `docs/adr/` or in the spec's `adrs/<repo>/`, with its line under ADRs in `brainstorm.md`.
 
 ## Done
 

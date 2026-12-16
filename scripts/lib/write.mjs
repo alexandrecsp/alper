@@ -12,6 +12,7 @@ import { stamp } from "./state.mjs";
 import { PLAN_NOTE } from "./ops.mjs";
 import { slotErrors } from "./diagrams.mjs";
 import { checkMermaid, markdownItems } from "./mermaid-check.mjs";
+import { syntaxCheck } from "./acceptance.mjs";
 
 export class WriteError extends Error {}
 
@@ -108,13 +109,20 @@ export function writeCheck(hub, dir, fields, md) {
   if (kind === "unverified" && !data.reason) throw new WriteError(`${what}: kind unverified needs reason`);
   const s = inputSections(md, ["what it proves", "how to run"], what);
   required(s, kind === "unverified" ? ["what it proves"] : ["what it proves", "how to run"], what);
+  const syntax = syntaxCheck(dir);
+  if (syntax.errors.length) throw new WriteError(`${what}: a script of the check does not parse; fix it and run the command again: ${syntax.errors.join("; ")}`);
   const file = path.join(dir, "check.md");
-  const last = fs.existsSync(file) ? (sections(readDoc(file).body).find(x => x.title.toLowerCase() === "last run") || {}).text : "";
-  const body = ["", "## What it proves", "", s["what it proves"], "", "## How to run", "", s["how to run"] || "No automatic check.", "", "## Last run", "", last || "Not run yet.", ""].join("\n");
+  // A check that exists keeps its Dry run and its Last run. Its dry run stays valid only while
+  // the command and the scripts are the same (the fingerprint in `dry`).
+  const old = fs.existsSync(file) ? readDoc(file) : null;
+  const kept = title => old ? (sections(old.body).find(x => x.title.toLowerCase() === title) || {}).text : "";
+  const dry = kept("dry run"), last = kept("last run");
+  const body = ["", "## What it proves", "", s["what it proves"], "", "## How to run", "", s["how to run"] || "No automatic check.", "",
+    ...(dry ? ["## Dry run", "", dry, ""] : []), "## Last run", "", last || "Not run yet.", ""].join("\n");
   renderable(body, what);
   fs.mkdirSync(dir, { recursive: true });
-  writeDoc(file, data, body);
-  return { file, ...data };
+  writeDoc(file, { ...data, ...(old && old.data.dry ? { dry: old.data.dry } : {}) }, body);
+  return { file, ...data, ...(syntax.warnings.length ? { warnings: syntax.warnings } : {}) };
 }
 
 export const RESULTS = ["pass", "fail", "unverified"];

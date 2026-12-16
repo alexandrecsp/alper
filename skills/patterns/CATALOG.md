@@ -12,8 +12,8 @@ Language-neutral. Each entry has **Use when**, **Skip when**, and **How to test 
 
 ### Hexagonal (ports and adapters)
 
-- **Use when:** the core logic talks to two or more outside systems that vary **today** (for example a real processor and a test fake, or two providers).
-- **Skip when:** there is one outside system and one way to test it. A plain module boundary is enough.
+- **Use when:** the core logic needs two or more driven ports: dependencies of the **owned, remote** or **not owned** category in MODULES.md. Each port has two adapters today: the real one and the in-memory fake that tests use. The fake counts as the second adapter (MODULES.md rule 4).
+- **Skip when:** the module needs one driven port or none. One port in a plain module is enough, and the layers would only pass calls through (Middle Man). A dependency that is **in-process** or a **local stand-in** gets no port, so it does not count.
 - **How to test it:** test the core through its ports with in-memory adapters. Test each adapter against the real system, or with a contract test, on its own.
 
 ### MVC
