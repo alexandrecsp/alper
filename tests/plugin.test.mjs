@@ -14,9 +14,9 @@ import { dashboardVersion } from "../scripts/lib/dashboard.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
 
-const COMMANDS = ["setup", "brainstorm", "prototype", "spec", "build", "status", "dashboard", "hub-sanitization", "handoff", "pull-request", "improve-codebase"];
+const COMMANDS = ["setup", "brainstorm", "mockup", "spec", "build", "status", "dashboard", "hub-sanitization", "handoff", "pull-request", "improve-codebase"];
 const INTERNAL = ["commit", "tdd", "patterns", "review", "judge-rules", "writing-for-agents", "html"];
-const AGENTS = ["explorer", "architect", "builder", "tester", "spec-reviewer", "standards-reviewer", "judge", "designer"];
+const AGENTS = ["explorer", "architect", "builder", "tester", "spec-reviewer", "standards-reviewer", "judge"];
 
 test("manifests parse", () => {
   const p = JSON.parse(read(".claude-plugin/plugin.json"));
@@ -52,7 +52,6 @@ test("every CLI command named in a skill or agent exists", () => {
   const known = new Set(CLI_COMMANDS);
   const files = [
     ...[...COMMANDS, ...INTERNAL].map(s => `skills/${s}/SKILL.md`),
-    ...fs.readdirSync(path.join(ROOT, "skills", "prototype")).map(f => `skills/prototype/${f}`),
     ...AGENTS.map(a => `agents/${a}.md`),
   ];
   const missing = [];

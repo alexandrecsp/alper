@@ -94,7 +94,7 @@ Language-neutral. Each entry has **Use when**, **Skip when**, and **How to test 
 
 - **Use when:** an entity has a lifecycle with rules about which transitions are allowed (the spec has a state diagram).
 - **Skip when:** the entity has two states and one transition. A flag is enough.
-- **How to test it:** test each allowed transition, and test that each forbidden transition fails. The prototype's state demo is a good start.
+- **How to test it:** test each allowed transition, and test that each forbidden transition fails. The mockup's golden checks are a good start.
 
 #### Observer (publish and subscribe, in process)
 

@@ -64,7 +64,7 @@ const doneMap = m => Object.fromEntries(Object.entries(m).map(([k, b]) => [k, do
 
 // ------------------------------------------------------------ attribution
 
-const PLANNING = ["brainstorm", "spec", "prototype"];
+const PLANNING = ["brainstorm", "spec"];
 
 // The spec that one command segment worked on, or null.
 function segmentSpec(hub, seg) {
@@ -195,7 +195,7 @@ export function estimate(hub, specId) {
     spec: specId, tickets, history,
     perTicket: { low: per[0], median: r(median), high: per[per.length - 1] },
     usd: { low: r(per[0] * tickets), median: r(median * tickets), high: r(per[per.length - 1] * tickets) },
-    note: "Build only. Planning (brainstorm, prototypes, spec) is not included.",
+    note: "Build only. Planning (brainstorm, mockups, spec) is not included.",
   };
 }
 

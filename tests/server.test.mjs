@@ -111,19 +111,20 @@ test("dashboard server: serves many hubs, one page each, read only, and stops", 
     assert.equal((await get(upA.url.replace(/\/$/, ""))).status, 301);
     assert.equal((await get(`${upA.url}mermaid.min.js`, { method: "HEAD" })).status, 200);
 
-    // A prototype file: served in a sandbox, and only from a spec's prototypes/ folder.
+    // A mockup file: served in a sandbox, and only from a mockup's folder.
     const sid = fs.readdirSync(path.join(a.hub, ".local", "specs"))[0];
-    const pdir = path.join(a.hub, ".local", "specs", sid, "prototypes", "pay");
+    const pdir = path.join(a.hub, ".local", "mockups", "pay");
     fs.mkdirSync(pdir, { recursive: true });
-    fs.writeFileSync(path.join(pdir, "final.html"), "<p>variant B</p>");
-    const proto = await get(`${upA.url}f/.local/specs/${sid}/prototypes/pay/final.html`);
-    assert.equal(proto.status, 200);
-    assert.equal(proto.body, "<p>variant B</p>");
-    assert.match(proto.headers["content-type"], /^text.html/);
-    assert.match(proto.headers["content-security-policy"], /^sandbox /, "the prototype gets its own origin");
-    assert.equal((await get(`${upA.url}f/alper.yaml`)).status, 404, "a hub file outside prototypes/");
-    assert.equal((await get(`${upA.url}f/.local/specs/${sid}/spec.md`)).status, 404, "a spec file outside prototypes/");
-    assert.equal((await get(`${upA.url}f/.local/specs/${sid}/prototypes/pay/..%2F..%2F..%2F..%2Falper.yaml`)).status, 404, "dots cannot climb out");
+    fs.writeFileSync(path.join(pdir, "mockup.html"), "<p>round 3</p>");
+    const mk = await get(`${upA.url}f/.local/mockups/pay/mockup.html`);
+    assert.equal(mk.status, 200);
+    assert.equal(mk.body, "<p>round 3</p>");
+    assert.match(mk.headers["content-type"], /^text.html/);
+    assert.match(mk.headers["content-security-policy"], /^sandbox /, "the mockup gets its own origin");
+    assert.equal((await get(`${upA.url}f/alper.yaml`)).status, 404, "a hub file outside the mockups");
+    assert.equal((await get(`${upA.url}f/.local/specs/${sid}/spec.md`)).status, 404, "a spec file outside the mockups");
+    assert.equal((await get(`${upA.url}f/.local/mockups/mockup.html`)).status, 404, "a file must be in a mockup's folder");
+    assert.equal((await get(`${upA.url}f/.local/mockups/pay/..%2F..%2F..%2Falper.yaml`)).status, 404, "dots cannot climb out");
 
     // A change to the hub shows on the next request, with no render.
     makeSpec(a, { key: "FUNC-9" });

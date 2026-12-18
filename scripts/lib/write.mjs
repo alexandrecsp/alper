@@ -72,7 +72,7 @@ export function ticketBody(md, { needsSeam = true } = {}) {
     "## Test seam", "", s["test seam"], "",
     "## Acceptance criteria", "", s["acceptance criteria"], "",
     "## Test plan", "", EMPTY_PLAN, "",
-    "## Context", "", s.context || "<!-- Pointers, not copies: spec sections, ADRs, the prototype's verdict.md for a screen or a state model, the provider ticket for a contract. -->", "",
+    "## Context", "", s.context || "<!-- Pointers, not copies: spec sections, ADRs, the golden checks in fixtures/checks.md that this ticket's behavior must give, the provider ticket for a contract. -->", "",
   ].join("\n");
   renderable(body, what);
   return body;

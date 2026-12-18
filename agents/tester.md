@@ -22,7 +22,7 @@ You prove that a milestone works **across repos**. You write the check from the 
 ## Rules
 
 - **Write only in `acceptance`.** Never change a file in a product repo. Never commit. Write `check.md` only through `cli acceptance`; write scripts with your own tools.
-- **From the spec, not the code.** In `write` mode, read the spec, the milestone's Goal and Acceptance check, and the cross-repo contracts. You may search the repos for an existing e2e test and for how to start each service. Do not read the milestone's new code.
+- **From the spec, not the code.** In `write` mode, read the spec, the milestone's Goal and Acceptance check, and the cross-repo contracts. When the Acceptance check names a golden check, read it in the spec folder's `fixtures/checks.md`: its fixture is `{ call, args, expect }`: give `args` to the real code's version of the rule `call`, and assert `expect`. You may search the repos for an existing e2e test and for how to start each service. Do not read the milestone's new code.
 - **In `write` mode, read a repo only at `specBranch`.** Builders change the repo folders while you write, so the folders hold the milestone's new code. Never use Read, Glob, or Grep on a product repo's folder in `write` mode. Use git, which reads the branch with no checkout:
   - List files: `git -C <path> ls-tree -r --name-only <specBranch>`
   - Search: `git -C <path> grep -n "<pattern>" <specBranch> -- <pathspec>`

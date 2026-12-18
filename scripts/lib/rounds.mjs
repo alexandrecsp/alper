@@ -10,7 +10,7 @@ import { parseRoundLine, isOpen } from "./brainstorm.mjs";
 
 export class RoundError extends Error {}
 
-const TAGS = ["What", "Prototype", "multi"];
+const TAGS = ["What", "Mockup", "multi"];
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const PENDING = "pending";
 const AGAIN = "ask again";
@@ -37,7 +37,7 @@ export function headingOf(title) {
 // Check the questions of a round and number them. input:
 // { categories: [{ name, questions: [{ key?, title, text, options?, recommend, reason, tags?, onlyIf?: { q: <key>, answer: <letter> }, prereq?, flip?: { option: <letter>, text }, assume? }] }] }
 // assume: the model's judgment that a wrong answer is cheap to undo. The CLI keeps the fixed rules:
-// only a question with options and no What, multi, or Prototype tag, and no only-if link, can be assumed.
+// only a question with options and no What, multi, or Mockup tag, and no only-if link, can be assumed.
 // Returns the questions in order, numbered from 1 across the categories.
 export function planRound(input) {
   if (!input || typeof input !== "object" || !Array.isArray(input.categories) || !input.categories.length)
@@ -65,7 +65,7 @@ export function planRound(input) {
       if (!Array.isArray(tags)) throw new RoundError(`${at}: tags: a list`);
       for (const t of tags) if (!TAGS.includes(t)) throw new RoundError(`${at}: unknown tag "${t}"; the tags are ${TAGS.join(", ")} (only-if goes in "onlyIf")`);
       if (new Set(tags).size !== tags.length) throw new RoundError(`${at}: a tag appears twice`);
-      if (!opts.length && (tags.includes("multi") || tags.includes("Prototype"))) throw new RoundError(`${at}: the tags multi and Prototype need options`);
+      if (!opts.length && (tags.includes("multi") || tags.includes("Mockup"))) throw new RoundError(`${at}: the tags multi and Mockup need options`);
       let recommend;
       if (opts.length) {
         recommend = typeof q.recommend === "string" ? q.recommend.trim().toUpperCase() : "";
@@ -102,7 +102,7 @@ export function planRound(input) {
       const assume = q.assume === true;
       if (assume) {
         if (!opts.length) throw new RoundError(`${at}: assume: needs options with a recommended letter; a fact or an answer in words is always asked`);
-        for (const t of ["What", "multi", "Prototype"]) if (tags.includes(t)) throw new RoundError(`${at}: assume: a question with the tag ${t} is always asked; remove assume`);
+        for (const t of ["What", "multi", "Mockup"]) if (tags.includes(t)) throw new RoundError(`${at}: assume: a question with the tag ${t} is always asked; remove assume`);
         if (onlyIf) throw new RoundError(`${at}: assume: an only-if question is always asked; remove assume`);
       }
       if (onlyIf && qs[onlyIf.n - 1].assume) throw new RoundError(`${at}: onlyIf: Q${onlyIf.n} is assumed; a question that an only-if names is always asked, so remove its assume`);

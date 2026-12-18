@@ -18,7 +18,7 @@ Every round that Alper asks the developer goes through `alper ask`: the brainsto
    ```
 
    - `options` is optional. Without it, `recommend` is the answer in words.
-   - `tags` takes `What`, `Prototype`, and `multi`.
+   - `tags` takes `What`, `Mockup`, and `multi`.
    - `onlyIf` names an earlier question of the round by its `key`. The CLI writes `(only if Q<n> = <letter>)`.
    - `prereq` is optional. It names a question of an earlier round, such as `What · Round 1 · Q2`.
    - `flip` is optional, for a question with options: `{ "option": "A", "text": "<one sentence>" }`. Give it on each "How" question where a real trade-off decided the recommendation. The `text` is one sentence in the language of the round that reads well after `🔀 **A** - `. It names a fact that can change later and would make A win, such as a load, a count, or a consumer. It is not an advantage of A, and not "the developer prefers it". Example: "Better if Amex passes 10% of payments." In Portuguese: "Melhor se o Amex passar de 10% dos pagamentos."
@@ -49,7 +49,7 @@ The developer reads each question in full only when it needs them. Most technica
 1. **Your judgment.** Give `assume: true` when a wrong answer is cheap to undo: a later ticket can change it with no data migration, no change to a contract that another repo uses, and no lost work. Give it only when you are sure of the recommendation.
 2. **The CLI's rules.** `alper ask` refuses `assume` in a "What" round, in a round with `--title`, and on a question that the developer must always read:
    - a question with no options (a fact, or an answer in words);
-   - a question with the tag `What`, `multi`, or `Prototype`;
+   - a question with the tag `What`, `multi`, or `Mockup`;
    - an only-if question, or a question that an only-if names;
    - a question that a `held` question waits on.
 3. **The round.** The assumed questions come after the asked questions, with the next numbers, under `## ⏩ Assumed`, one line each. They do not count toward `roundCap`. `alper ask` marks them `assumed: true` in `questions`, and the record tags them `(assumed)`.
@@ -62,7 +62,7 @@ The developer reads each question in full only when it needs them. Most technica
 - **Recommendation.** `reason` gives the answer, then its reason, in one line. Word the question so that `ok` accepts the recommendation.
 - **Tags:**
   - `What` on a question in a "How" round that reopens a "What" decision.
-  - `Prototype` on a question that came back unsettled, when one option is "build a prototype". That option is never the recommendation, so `ok` never starts a prototype.
+  - `Mockup` on a question that came back unsettled, when one option is "stop and build a mockup". That option is never the recommendation, so `ok` never starts a mockup.
   - `multi` on a question that takes more than one letter. Say so in the question.
 - **Words.** Write each sentence in plain words. An instruction has 20 words or fewer. A description has 25 words or fewer. Use the glossary's word for each thing.
 

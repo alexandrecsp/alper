@@ -146,8 +146,8 @@ describe("setup", () => {
     const fx = makeProduct();
     try {
       const f = path.join(fx.hub, "alper.yaml");
-      fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace("models: {}", "models: { designer: opus }"));
-      assert.equal(ok(alper(fx.hub, "model", "designer")).out, "opus");
+      fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace("models: {}", "models: { architect: opus }"));
+      assert.equal(ok(alper(fx.hub, "model", "architect")).out, "opus");
       assert.equal(ok(alper(fx.hub, "model", "judge")).out, "");
     } finally { fx.cleanup(); }
   });
@@ -180,7 +180,7 @@ describe("spec and breakdown", () => {
       assert.deepEqual([readDoc(bf).data.whatConfirmed, readDoc(bf).data.phase], [false, "what"]);
       fs.writeFileSync(bf, fs.readFileSync(bf, "utf8").replace("Goal: customers pay faster.", "Goal: customers pay faster.\n\n1. As a customer, I want to save a card, so that I pay faster."));
       r = ok(alper(fx.hub, "what-confirm", id));
-      assert.match(r.json.next.join("\n"), /step 4/);
+      assert.match(r.json.next.join("\n"), /step 5/);
       assert.deepEqual([readDoc(bf).data.whatConfirmed, readDoc(bf).data.phase], [true, "how"]);
     } finally { fx.cleanup(); }
   });

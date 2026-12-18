@@ -29,4 +29,4 @@ flowchart LR
 
 ## Context
 
-<!-- Pointers, not copies: spec sections, ADRs, the prototype's verdict.md for a screen or a state model, the provider ticket for a contract. -->
+<!-- Pointers, not copies: spec sections, ADRs, the golden checks in fixtures/checks.md that this ticket's behavior must give, the provider ticket for a contract. -->

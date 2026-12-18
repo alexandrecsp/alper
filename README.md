@@ -2,11 +2,12 @@
 
 Alper is a Claude Code plugin that works as a software workshop. It takes a product from idea to spec to built code, across many repos, through one pipeline:
 
-1. **Brainstorm** (interactive): a grill in rounds. "What" first, then "How". A prototype answers a question that talk left open, when you pick it.
+0. **Mockup** (interactive, optional): one offline page on real or fake data that you change in rounds until the rules show in it. It can stay parked as a tool. A harvest later takes one part of it into a spec.
+1. **Brainstorm** (interactive): a grill in rounds. "What" first, then "How". With a mockup, it starts from the harvested rules and asks only the gaps.
 2. **Spec** (interactive): Alper writes the spec, cuts it into milestones (tracer bullets across repos), and cuts each milestone into single-repo tickets. You approve the breakdown.
 3. **Build** (autonomous): Alper builds each milestone with TDD, checks it with a live acceptance check when it has a runtime risk, reviews it on two axes, judges the findings, and squashes it into a spec branch in each repo. It stops on any brake. It never pushes. Each call builds one milestone, so each milestone starts in a fresh context: run `/clear`, then `/alper:build` again. `--all` builds every milestone in one call.
 
-The full design is in [SPEC.md](SPEC.md).
+The rules for changing the plugin are in [CLAUDE.md](CLAUDE.md).
 
 ## Requirements
 
@@ -27,6 +28,8 @@ From a clone of this repo:
 
 ```
 /alper:setup                 # make the hub, register the repos
+/alper:mockup report         # build an idea as a page, change it in rounds
+/alper:brainstorm saved-card --mockup report  # take one part of the mockup into a spec
 /alper:brainstorm saved-card # grill: What, then How
 /alper:spec 001-saved-card   # write the spec, approve the breakdown
 /alper:spec 001-saved-card --amend  # change an approved spec; built work stays as it is
@@ -48,7 +51,7 @@ From a clone of this repo:
 
 `/alper:diagnose` finds the root cause of a hard bug or a slowdown. It builds one command that goes red on the bug, ranks 3 to 5 hypotheses that a test can prove false, changes one variable at a time, and fixes the bug with a regression test at a correct seam. When the failing path crosses repos, an `explorer` reads each other repo. The fix commits through `alper commit`, so the secret scan and the checks run; outside a spec, `--key` gives the commit key.
 
-`/alper:prototype` settles one UI or logic question at any time, for one spec. UI variants go on the app's real page, on a `prototype/` branch that never merges. A logic question becomes a state demo in the hub.
+`/alper:mockup` builds an idea, a screen, a report, or a calculation as one offline page, on real data (a read-only extract, with its snapshot date on the page) or fake data. You react to the page, and the main session changes it and checks it in the browser. Each round records its **decisions** (rules, `D1`, `D2`, ...) and its **checks** (examples verified by hand, `C1`, ...), and a later round can replace or drop them. The page keeps your inputs in `localStorage`. Its **Notes** button lets you draw a rectangle over a part of the page and write a note; the main session reads the notes in the browser (or you copy them into the chat) and takes them into the next round. A small page is one `template.html`; a larger one is pieces in `src/` (`@include`), with every calculation in `src/rules.js`, where `alper mockup check` runs each check's fixture with no browser. For a whole app, one shell mockup holds the layout and shared rules, and each area mockup (`--base <shell>`) takes them with `@include base:<file>`. When you want to build a part, `/alper:brainstorm --mockup <name>` harvests it: you pick the decisions, each check gets a small fixture, and the spec gets them as golden checks for the acceptance check. The builder never copies the mockup's code.
 
 ## The hub
 
@@ -62,7 +65,8 @@ The **hub** is a git repo for one product. Run Alper from it.
 | `GLOSSARY.md` | yes | The product's words |
 | `docs/adr/` | yes | Cross-repo ADRs |
 | `.local/repos.yaml` | no | The local path of each repo on this machine |
-| `.local/specs/<id>/` | no | The spec, brainstorm record, prototype records, milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
+| `.local/mockups/<name>/` | no | A mockup: its record, round log, template, data, page, and fixtures. Outside any spec, so one mockup can feed many specs. |
+| `.local/specs/<id>/` | no | The spec, brainstorm record, the harvested fixtures (`fixtures/`), milestones, tickets, acceptance checks, reviews, follow-ups, and the last measured cost (`cost.json`) |
 | `.local/archive/<id>/` | no | Specs that `/alper:hub-sanitization` archived |
 | `.local/reports/` | no | HTML pages that `alper html build` wrote, such as the architecture review. Without a hub, they go to the OS temp folder. |
 | `.local/prs/` | no | PR bodies that `/alper:pull-request` wrote, until the PR is open on GitHub. Without a hub, the body goes to the repo root as `.alper-pr-<branch>.md`, and git ignores it there through `.git/info/exclude`. |
@@ -106,7 +110,7 @@ Unblock runs only after you pick an option. It resets only the counter of the br
 - The standards review checks each trust boundary in the milestone diff against a security checklist (validation, injection, output encoding, access control, secrets, sensitive data, unsafe defaults).
 - `/alper:hub-sanitization` checks the hub in one pass:
   - **Secrets** in the files the hub already committed (`alper hub-scan`). A committed secret is leaked: rotate it at its provider, then remove it.
-  - **Specs** that are done and merged, or idle for 30 days (`--days N`). You pick which to archive. Archive moves the spec to `.local/archive/` and deletes only the branches whose work is already in the base. Unmerged branches, prototype branches, and stashes stay, and it tells you why.
+  - **Specs** that are done and merged, or idle for 30 days (`--days N`). You pick which to archive. Archive moves the spec to `.local/archive/` and deletes only the branches whose work is already in the base. Unmerged branches, prototype branches from older versions, and stashes stay, and it tells you why.
   - **Stale config**: repos with no local path, check commands whose script is gone, and options `alper.yaml` lacks. It sends you to `/alper:setup` review mode to fix them.
 
 ## Cost
@@ -122,20 +126,19 @@ Unblock runs only after you pick an option. It resets only the counter of the br
 
 | Agent | Job | Default model |
 |---|---|---|
-| `explorer` | Finds facts in repos and the page that hosts a UI prototype | sonnet |
+| `explorer` | Finds facts in repos | sonnet |
 | `architect` | Drafts "How" options, pattern picks, and the breakdown | opus |
 | `builder` | Builds one ticket in one repo with TDD. Applies fixes. | sonnet |
 | `tester` | Writes the milestone acceptance check from the spec, and runs it | sonnet |
 | `spec-reviewer` | Diff against the spec: missing, extra, wrong behavior | sonnet |
 | `standards-reviewer` | Diff against the repo profile, pattern picks, a security checklist, and a smell baseline | sonnet |
 | `judge` | Gives each finding a verdict: fix, defer, or reject | opus |
-| `designer` | Writes one piece of a prototype: a UI variant, the switcher, or a state demo | sonnet |
 
-Override a model in `alper.yaml`: `models: { designer: opus, judge: opus }`.
+Override a model in `alper.yaml`: `models: { architect: opus, judge: opus }`.
 
 ## The CLI
 
-The skills call one script for every deterministic step: key and commit message rules, the frontier, the ticket graph, the check gate and the secret scan, squash, resume, unblock, prune, cost and the budget report, the model lookup, the state reader, the dashboard, and the variant joiner for prototypes.
+The skills call one script for every deterministic step: key and commit message rules, the frontier, the ticket graph, the check gate and the secret scan, squash, resume, unblock, prune, cost and the budget report, the model lookup, the state reader, the dashboard, and the mockup record, build, and harvest.
 
 ```
 node scripts/alper.mjs help
@@ -151,6 +154,6 @@ The tests run without a model. They build a fixture product (a hub and two git r
 
 ## Credits
 
-Alper is inspired by [Matt Pocock's skills](https://github.com/mattpocock/skills): the idea → spec → build model, the grill rounds, prototypes (the variant switcher and the logic demo), tracer-bullet tickets, the two-axis review, the module design words in the `patterns` skill (deep modules, seams, the deletion test, and the dependency categories), the architecture review of `/alper:improve-codebase` (from his `improve-codebase-architecture`), and the rules for writing documents that agents read (the `writing-for-agents` skill) come from his work. The menu of visuals in `/alper:pull-request` comes from Dex Horthy's `show-me` skill (humanlayer). Alper rebuilds these ideas from zero and does not copy their files.
+Alper is inspired by [Matt Pocock's skills](https://github.com/mattpocock/skills): the idea → spec → build model, the grill rounds, prototypes (now the mockup), tracer-bullet tickets, the two-axis review, the module design words in the `patterns` skill (deep modules, seams, the deletion test, and the dependency categories), the architecture review of `/alper:improve-codebase` (from his `improve-codebase-architecture`), and the rules for writing documents that agents read (the `writing-for-agents` skill) come from his work. The menu of visuals in `/alper:pull-request` comes from Dex Horthy's `show-me` skill (humanlayer). Alper rebuilds these ideas from zero and does not copy their files.
 
 The dashboard ships a copy of [mermaid](https://github.com/mermaid-js/mermaid) (MIT) in [vendor/mermaid/](vendor/mermaid/), and the dashboard server serves it, so the page works offline.

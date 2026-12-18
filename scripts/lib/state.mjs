@@ -12,6 +12,7 @@ import { commitFacts, isRepo, currentBranch, git as runGit } from "./git.mjs";
 import { readCostFile, budgetLimits } from "./cost.mjs";
 import { listHandoffs } from "./handoff.mjs";
 import { brainstormStats } from "./brainstorm.mjs";
+import { harvestsFor } from "./mockup.mjs";
 
 const asList = v => (Array.isArray(v) ? v : []);
 
@@ -62,19 +63,18 @@ function readAcceptance(dir) {
   return out;
 }
 
-function protoLinks(sp) {
-  const links = [];
-  if (fs.existsSync(sp.prototypes)) {
-    for (const name of fs.readdirSync(sp.prototypes).sort()) {
-      const v = path.join(sp.prototypes, name, "verdict.md");
-      if (!fs.existsSync(v)) continue;
-      const { data, body } = readDoc(v);
-      const verdict = (sections(body).find(s => s.title.toLowerCase() === "verdict") || {}).text || "";
-      const file = data.where !== "repo" && data.final ? path.join(sp.prototypes, name, String(data.final)) : null;
-      links.push({ kind: `prototype · ${data.branch || "ui"}`, label: name, question: data.question || "", verdict: verdict.split("\n")[0], branch: data.where === "repo" ? `${data.repo || ""} ${data.protoBranch || ""}`.trim() : "", file: file && fs.existsSync(file) ? file : v, verdictFile: v });
-    }
-  }
-  return links;
+// The mockups that a harvest linked to this spec, with the rules and checks it took.
+function mockupLinks(hub, id) {
+  return harvestsFor(hub, id).map(h => ({
+    kind: `mockup · ${h.source || "fake"}`,
+    label: h.mockup,
+    date: h.date,
+    snapshot: h.snapshot,
+    rules: h.rules.map(r => `${r.id} ${r.text}`),
+    checks: h.checks.map(c => `${c.id} ${c.text}`),
+    why: h.why,
+    file: h.page,
+  }));
 }
 
 // A section is empty when only template hints were in it: comments (sections() drops them)
@@ -177,7 +177,7 @@ export function readState(hub, { git = true } = {}) {
         : null,
       brainstorm: readBrainstorm(hub, sp.brainstorm),
       // Paths from the hub root. The dashboard server serves them under /h/<id>/f/.
-      links: protoLinks(sp).map(l => ({ ...l, file: path.relative(hub, l.file).replace(/\\/g, "/"), verdictFile: l.verdictFile && path.relative(hub, l.verdictFile).replace(/\\/g, "/") })),
+      links: mockupLinks(hub, id).map(l => ({ ...l, file: path.relative(hub, l.file).replace(/\\/g, "/") })),
       milestones: s.milestones.map(m => ({
         id: m.id,
         title: m.title || m.id,

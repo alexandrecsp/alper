@@ -2,7 +2,7 @@
 // pruneCandidates lists the specs that look abandoned or finished; the developer picks;
 // pruneSpec archives one. Archive moves the spec folder to .local/archive/, and deletes
 // a spec's branch only when its work is already in the base branch. Work that is not in
-// the base stays: unmerged branches, prototype branches (they never merge), and stashes.
+// the base stays: unmerged branches, prototype branches from older Alper versions (they never merge), and stashes.
 
 import fs from "node:fs";
 import path from "node:path";

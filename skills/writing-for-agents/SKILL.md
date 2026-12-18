@@ -15,7 +15,7 @@ The rules below apply to every document. [The checklists](#checklists) at the en
 A **pointer** names a file and says **when** to read it: "Read `api/test/http/refunds.spec.ts` before you write the first test." A copy of the file's content goes stale, and it costs context in every run, also in the runs that do not need it.
 
 - The wording of the pointer decides whether the agent reads the file. "See also X" is weak. "Read X before step 3" is strong.
-- Name the condition when only some cases need the file: "When the ticket builds a screen, read the prototype's winning variant."
+- Name the condition when only some cases need the file: "When the ticket gives a golden check's result, read its fixture."
 - Copy only what the agent cannot find by looking: a reason, a decision, an unwritten rule. A command in `package.json`, a value in the repo profile, or a path in the hub layout is already in the environment. Point to it.
 
 ## 2. Steps first, reference after
@@ -23,7 +23,7 @@ A **pointer** names a file and says **when** to read it: "Read `api/test/http/re
 A document holds **steps** (what to do, in order) and **reference** (rules and facts to look up). Put the steps where the agent sees them first.
 
 - Reference that every case needs stays in the file, under its own heading, after the steps.
-- Reference that only some cases need goes into a separate file, behind a pointer with its condition. The prototype skill does this: one file for each branch (UI, logic).
+- Reference that only some cases need goes into a separate file, behind a pointer with its condition. The brainstorm skill does this: ROUND-FORMAT.md, DOMAIN-LENS.md, and DESIGN-TWICE.md each hold one step.
 - Keep a concept's rule, its exceptions, and its example under one heading. A rule split over three places gets applied in one of them.
 
 ## 3. Each step ends on a check
@@ -37,7 +37,7 @@ Each step ends on a condition that the agent can **observe**: a test passes, a f
 
 Use the glossary's word, and the same word every time. A second word for the same thing reads as a second thing.
 
-Alper's own words carry a full behavior in one token. Use them as they are: **tracer bullet**, **seam**, **frontier**, **brake**, **gap**, **verdict** (the judge's fix, defer, or reject, or a prototype's one-line answer: say which), **pointer**, **state sentence**. Prefer a word that the model already knows to a new one. A new word costs a definition.
+Alper's own words carry a full behavior in one token. Use them as they are: **tracer bullet**, **seam**, **frontier**, **brake**, **gap**, **verdict** (the judge's fix, defer, or reject), **pointer**, **state sentence**. Prefer a word that the model already knows to a new one. A new word costs a definition.
 
 Before you give a word a new meaning, look for it in the glossary and in these words. A word with two meanings in one pipeline makes the agent apply the wrong one.
 
@@ -71,7 +71,7 @@ Each skill's `description` and each agent's `description` load in every session,
 - [ ] **Tracer bullet** draws one path from the trigger to the outcome, and its `seam` node is the interface that **Test seam** names.
 - [ ] **Test seam** names the interface the tests go through, and one prior-art file.
 - [ ] Each **acceptance criterion** is observable through the seam: an input and the expected result.
-- [ ] **Context** holds pointers with conditions: spec sections, ADRs, the provider ticket of a contract, the prototype's `verdict.md` for a screen.
+- [ ] **Context** holds pointers with conditions: spec sections, ADRs, the provider ticket of a contract, the golden check in `fixtures/checks.md` for a calculated result.
 - [ ] Each **acceptance criterion** splits into clauses that builder can each give one Test plan row.
 - [ ] A ticket on a changed contract names its step (expand, migrate, or contract) and points to the pinned shape in the spec.
 - [ ] The ticket, its pointers, and the code it touches fit one fresh context window.

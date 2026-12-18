@@ -21,7 +21,7 @@ product: acme
 keyPattern: '^FUNC-\\d+$'
 keyFormat: "{key}: {subject}"
 ceiling: 6
-models: { designer: opus, judge: opus }
+models: { architect: opus, judge: opus }
 empty:
 list: [a, b]
 checks:
@@ -40,7 +40,7 @@ after: x
   assert.equal(y.keyPattern, "^FUNC-\\d+$");
   assert.equal(y.keyFormat, "{key}: {subject}");
   assert.equal(y.ceiling, 6);
-  assert.deepEqual(y.models, { designer: "opus", judge: "opus" });
+  assert.deepEqual(y.models, { architect: "opus", judge: "opus" });
   assert.equal(y.empty, null);
   assert.deepEqual(y.list, ["a", "b"]);
   assert.deepEqual(y.checks, { types: null, tests: "pnpm test" });
@@ -160,8 +160,8 @@ test("commit message check: full messages", () => {
 // ------------------------------------------------------------------ model, slug, markdown
 
 test("model lookup: entry, no entry, no map", () => {
-  assert.equal(modelFor({ models: { designer: "opus" } }, "designer"), "opus");
-  assert.equal(modelFor({ models: { designer: "opus" } }, "judge"), null);
+  assert.equal(modelFor({ models: { architect: "opus" } }, "architect"), "opus");
+  assert.equal(modelFor({ models: { architect: "opus" } }, "judge"), null);
   assert.equal(modelFor({}, "judge"), null);
   assert.equal(modelFor({ models: null }, "judge"), null);
 });

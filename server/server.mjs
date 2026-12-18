@@ -8,7 +8,7 @@
 //   /h/<id>/           the hub's dashboard
 //   /h/<id>/state.js   the hub's state, which the open page loads again on each refresh
 //   /h/<id>/doc.json   ?k=<key>: one part of the state that a view loads when it opens (splitParts)
-//   /h/<id>/f/<path>   a file of a spec's prototypes/ folder, which the page links to
+//   /h/<id>/f/<path>   a file of a mockup's folder (.local/mockups/<name>/), which the page links to
 //   /ui/<path>         the page's own CSS and ES modules, the same for every hub
 //
 // Each request reads the hub fresh from its files and git (the state reader). The server
@@ -23,7 +23,7 @@ import path from "node:path";
 import { readState, stamp } from "../scripts/lib/state.mjs";
 import { buildPage, staleJs, sameJs, MERMAID, uiFile } from "../scripts/lib/dashboard.mjs";
 import { esc } from "../scripts/lib/markdown.mjs";
-import { CONFIG_FILE, SPECS_DIR } from "../scripts/lib/hub.mjs";
+import { CONFIG_FILE, MOCKUPS_DIR } from "../scripts/lib/hub.mjs";
 import { readHubs, files, writeJson, ROOT, pluginVersion, codeHash, DEFAULT_PORT, PORT_TRIES } from "./control.mjs";
 
 // The hash of the code this process loaded. `up` compares it with the code on disk.
@@ -95,14 +95,14 @@ function read(hub) {
   return buildPage(readState(hub.path));
 }
 
-// A prototype file: only under <hub>/.local/specs/<spec>/prototypes/, never outside it.
+// A mockup file: only under <hub>/.local/mockups/<name>/, never outside it.
 const TYPES = { ".html": HTML, ".htm": HTML, ".css": "text/css; charset=utf-8", ".js": JS, ".mjs": JS, ".json": JSON_T, ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
-function protoFile(hub, rel) {
-  const specs = path.resolve(hub.path, SPECS_DIR);
-  const inSpecs = path.relative(specs, path.resolve(hub.path, rel));
-  const parts = inSpecs.split(path.sep);
-  if (path.isAbsolute(inSpecs) || parts[0] === ".." || parts.length < 3 || parts[1] !== "prototypes") return null;
-  const file = path.join(specs, inSpecs);
+function mockupFile(hub, rel) {
+  const root = path.resolve(hub.path, MOCKUPS_DIR);
+  const inRoot = path.relative(root, path.resolve(hub.path, rel));
+  const parts = inRoot.split(path.sep);
+  if (path.isAbsolute(inRoot) || parts[0] === ".." || parts.length < 2) return null;
+  const file = path.join(root, inRoot);
   return fs.existsSync(file) && fs.statSync(file).isFile() ? file : null;
 }
 
@@ -134,9 +134,9 @@ function handle(req, res) {
   if (!hub) return send(res, 404, TEXT, "No such hub. See / for the list.\n");
   const rest = m[2];
   if (rest && rest.startsWith("/f/")) {
-    const file = protoFile(hub, rest.slice(3));
+    const file = mockupFile(hub, rest.slice(3));
     if (!file) return send(res, 404, TEXT, "Not found.\n");
-    // A sandbox gives the file its own origin, so a prototype's script cannot read the hubs.
+    // A sandbox gives the file its own origin, so a mockup's script cannot read the hubs.
     const type = TYPES[path.extname(file).toLowerCase()] || TEXT;
     return send(res, 200, type, req.method === "HEAD" ? "" : fs.readFileSync(file), { "content-security-policy": "sandbox allow-scripts allow-forms allow-popups" });
   }

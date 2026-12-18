@@ -66,6 +66,6 @@ flowchart TD
 
 ## Further Notes
 
-## Prototypes
+## Mockups
 
-<!-- A link to each prototype verdict.md, relative to this file, and its verdict in one line. -->
+<!-- Each mockup that a harvest linked to this spec: its name and the rule IDs (D…) that the stories and rules above hold. The golden checks are in fixtures/checks.md: a milestone's acceptance check proves each one. Or "none". -->

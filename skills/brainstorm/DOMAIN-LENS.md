@@ -22,6 +22,6 @@ Done, each round, when each domain word in the latest answers is checked, and ea
 
 - **Write the term.** When the developer accepts a term, add or update its row in `GLOSSARY.md`: the term, its meaning in one sentence, the words to avoid, each repo's own word for it, and the terms it is not to be confused with.
 - **A repo word on a contract.** When a repo's own word differs from the term, and the word crosses a cross-repo contract, ask in "How": does the provider rename it, or does the consumer translate it (the Anti-Corruption Layer in the `patterns` catalog)?
-- **Offer an ADR.** A decision that is hard to reverse, that would surprise a new reader, and that was a real trade-off becomes a question: "Record this as an ADR?" Recommend yes or no. Write each accepted ADR by step 5 of the brainstorm skill.
+- **Offer an ADR.** A decision that is hard to reverse, that would surprise a new reader, and that was a real trade-off becomes a question: "Record this as an ADR?" Recommend yes or no. Write each accepted ADR by step 6 of the brainstorm skill.
 
 Done when each term the brainstorm settled has its row in `GLOSSARY.md`, and each decision that passes the ADR test was offered.

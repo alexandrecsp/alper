@@ -56,22 +56,21 @@ export function brainstormDoc({ spec }) {
 // "On this page": the spec's sections, at the top of the spec view.
 function specToc(spec) {
   const toc = (spec.doc || []).filter(s => s.title).map(s => [s.id, s.title]);
-  if (spec.links.length) toc.push(["s-links", "Prototypes"]);
+  if (spec.links.length) toc.push(["s-links", "Mockups"]);
   toc.push(["s-milestone-list", "Milestones"]);
   return `<nav class="toc-inline" aria-label="On this page">${toc.map(([id, l]) => `<button data-toc="${esc(id)}">${esc(l)}</button>`).join("")}</nav>`;
 }
 
-// A file in the hub (a prototype), as the server serves it: /h/<id>/f/<path from the hub root>.
+// A file in the hub (a mockup page), as the server serves it: /h/<id>/f/<path from the hub root>.
 const fileUrl = rel => "f/" + String(rel).split("/").map(encodeURIComponent).join("/");
 function linksBlock(spec) {
   if (!spec.links.length) return "";
-  return `<h2 id="s-links">Prototypes <span class="n">${spec.links.length}</span></h2>
+  return `<h2 id="s-links">Mockups <span class="n">${spec.links.length}</span></h2>
     <ul class="links">${spec.links.map(l => `<li><span class="lb">${esc(l.kind)}</span><span>
       <a href="${esc(fileUrl(l.file))}" target="_blank" rel="noopener">${esc(l.label)}</a>
-      ${l.question ? `<div class="muted">${esc(l.question)}</div>` : ""}
-      ${l.branch ? `<div class="mono faint">${esc(l.branch)}</div>` : ""}
-      ${l.verdict ? `<div>Verdict: ${esc(l.verdict)}</div>` : `<div class="faint">No verdict yet.</div>`}
-      ${l.verdictFile && l.verdictFile !== l.file ? `<div><a class="faint" href="${esc(fileUrl(l.verdictFile))}" target="_blank" rel="noopener">verdict.md</a></div>` : ""}
+      <div class="mono faint">harvested ${esc(l.date)}${l.snapshot ? ` · data of ${esc(l.snapshot)}` : ""}</div>
+      ${(l.rules || []).map(r => `<div>${esc(r)}</div>`).join("")}
+      ${(l.checks || []).length ? (l.checks || []).map(c => `<div class="muted">${esc(c)}</div>`).join("") : `<div class="faint">No golden check${l.why ? `: ${esc(l.why)}` : ""}.</div>`}
     </span></li>`).join("")}</ul>`;
 }
 

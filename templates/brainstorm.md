@@ -46,9 +46,9 @@ The record of every round. `/alper:spec` writes the spec from this file and asks
 
 <!-- One line per ADR: repo or hub | title | file. A cross-repo ADR is in the hub's docs/adr/. A repo-only ADR is in this spec's adrs/<repo>/ until alper repo-docs commits it on the spec branch. -->
 
-## Prototypes
+## Mockups
 
-<!-- name | question | verdict | link to verdict.md -->
+<!-- alper mockup harvest writes this section: each mockup, the rules (D…) and golden checks (C…) it gave this spec. The fixtures are in fixtures/. -->
 
 ## Open questions
 

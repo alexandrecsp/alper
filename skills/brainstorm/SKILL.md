@@ -1,7 +1,7 @@
 ---
 name: brainstorm
 description: Alper brainstorm. Grills the developer in rounds with options and a recommendation, the What, then the How. Use when the developer wants to plan a feature or product change with Alper.
-argument-hint: "<slug or spec ID>"
+argument-hint: "<slug or spec ID> [--mockup <name>]"
 ---
 
 # Brainstorm
@@ -21,7 +21,20 @@ Read the hub's `GLOSSARY.md` and each repo profile (`alper config`). Decide gree
 
 Done when `brainstorm.md` exists and its `greenfield` field holds `true` or `false`.
 
-## 2. Rounds
+## 2. Harvest a mockup
+
+Do this step only when the developer names a mockup ("implement this flow", `--mockup <name>`). Otherwise go to step 3.
+
+1. Run `alper mockup show <name>`. Take its live `decisions` and `checks`. A decision with a spec in `specs` is in another spec already.
+2. Ask one round about the part that goes into this spec. Each option is a group of decisions, named by what the developer does on the page. Recommend the smallest group that a user can use alone.
+3. Each check in that part needs `fixtures/<C>.json` in the mockup folder: `{ call, args, expect }`, the rule's function, the smallest inputs that give the result, and the result. Write the ones that are missing. Take the rows from `data.json`. With real data, keep only the fields that the check needs, and replace the names of people and customers. When the mockup has `src/rules.js`, run `alper mockup check <name>` first: a harvest takes only checks that pass.
+4. Run `alper mockup harvest <name> --spec <id> --decisions <IDs> --checks <IDs|none>`. Run each `next`, and ask each `ask`.
+5. Weeks can pass between a mockup and its harvest. Send `explorer` (`task: facts`) one question for each decision: does the current code do this already, or does it conflict? Each conflict is a question in the first What round.
+6. Write each decision into `brainstorm.md`, under Facts, as "Mockup <name> <D>: <rule>". The What rounds use them as settled answers, and ask only the gaps: the users, the empty and error states, and what is out of scope.
+
+Done when `alper mockup harvest` exits 0 and each decision is under Facts.
+
+## 3. Rounds
 
 Each round:
 
@@ -40,9 +53,9 @@ Each round:
 
 **What, then How.** A "What" decision leaves the implementation open: two different builds could both satisfy it. A "How" decision picks between builds. During "What", **park** each "How" question: write it under Parked for How in `brainstorm.md`, and keep it out of the round. During "How", a gap in "What" goes into the next round with the `(What)` tag. Hold back the "How" questions that depend on it until it is answered.
 
-**Prototypes.** Ask every question in words first. A question becomes a **prototype question** only when it came back unsettled: the developer saw the options and cannot pick, and the answer depends on how a screen looks or how a state model behaves in use. Then ask it again with a prototype as one option, by ROUND-FORMAT.md's `(Prototype)` tag. Run the `prototype` skill only when the developer picks that option, and record its one-line verdict as the answer.
+**Mockups.** Ask every question in words first. A question becomes a **mockup question** only when it came back unsettled: the developer saw the options and cannot pick, and the answer depends on how a screen or a calculation behaves in use. Then ask it again with "stop and build a mockup" as one option, by ROUND-FORMAT.md's `(Mockup)` tag. When the developer picks it, record the answer as "mockup", and run `/alper:mockup` with the question as the seed. The brainstorm waits. The harvest into this spec (step 2) brings the answer back.
 
-## 3. "What"
+## 4. "What"
 
 Settle the product, not the code: the goal, the users, their main jobs, the user stories, the rules, the empty and error states, the data the product needs, and what is out of scope.
 
@@ -52,7 +65,7 @@ When the "What" frontier is empty, write the **What summary** in `brainstorm.md`
 
 When the developer confirms it, run `alper what-confirm <id>`. It checks that the summary has numbered user stories, and records `whatConfirmed: true` and `phase: how`. When it fails, fix the summary, show it again, and ask again. Done when `alper what-confirm <id>` exits 0.
 
-## 4. "How"
+## 5. "How"
 
 1. Read the cross-repo ADRs in the hub's `docs/adr/`. Then start `architect` with `task: how` (model from `alper model architect`). Brief: `cli`, `hub`, `spec`, `brainstorm`, `profiles`, and `repos`.
 2. Ask its decisions as rounds, with the parked questions in the first one: each module's and each contract's pattern pick (or `none`, the default) with its reason, the cross-repo contracts, the test seams, and the base branch rules. Its options, recommendations, and flips become the round's options, recommendations, and `flip` fields. Give `assume: true` to each question whose wrong answer is cheap to undo (ROUND-FORMAT.md, **Assumed questions**).
@@ -63,13 +76,13 @@ When the developer confirms it, run `alper what-confirm <id>`. It checks that th
 
 Done when each module has a row in How decisions, each cross-repo flow has a contract, and each repo has a test seam.
 
-## 5. Write the decisions down
+## 6. Write the decisions down
 
 - **Cross-repo ADRs** go in the hub's `docs/adr/`, from `${CLAUDE_PLUGIN_ROOT}/templates/adr.md`, numbered `NNNN-<slug>.md`.
 - Each ADR's **Revisit when** holds the flip of the question that decided it, from `brainstorm.md`, or "none".
 - **Repo-only ADRs** go into that repo, on the spec branch. The spec branch does not exist yet: write each one from `${CLAUDE_PLUGIN_ROOT}/templates/adr.md` to `.local/specs/<spec>/adrs/<repo>/<file>.md` in the hub. Name the file as the repo names its ADRs in its `adrDir`. Add one line under ADRs in `brainstorm.md`: repo, title, file. `/alper:spec` commits them after the breakdown is approved.
 - The glossary is current, by DOMAIN-LENS.md's **As terms settle**.
-- Each prototype verdict is in a story, the glossary, or an ADR (the `prototype` skill does this).
+- Each harvested mockup decision is in a story, a rule, the glossary, or an ADR.
 
 Done when each ADR that the developer accepted is a file in the hub's `docs/adr/` or in the spec's `adrs/<repo>/`, with its line under ADRs in `brainstorm.md`.
 

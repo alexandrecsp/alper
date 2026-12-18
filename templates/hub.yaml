@@ -10,7 +10,7 @@ maxParallelTracks: 3
 roundCap: 7
 # Model overrides for each agent. No entry: the agent uses its own default.
 models: {}
-#  designer: opus
+#  architect: opus
 #  judge: opus
 dashboard:
   refresh: 10

@@ -18,7 +18,7 @@ import * as D from "../server/control.mjs";
 import { git as runGit, isRepo } from "./lib/git.mjs";
 import { hotspots, DEFAULT_BUDGET, DEFAULT_DAYS, DEFAULT_TOP } from "./lib/inventory.mjs";
 import * as HT from "./lib/html.mjs";
-import { joinVariants } from "./lib/proto.mjs";
+import * as MK from "./lib/mockup.mjs";
 import { detectRepo } from "./lib/detect.mjs";
 import * as K from "./lib/cost.mjs";
 import { reviewConfig, setConfig, setProfile, ConfigError } from "./lib/hubconfig.mjs";
@@ -152,12 +152,12 @@ Spec and breakdown
                                                    renders the round, and records it: with --spec in brainstorm.md, else (--title)
                                                    in the hub's .local/rounds.md (no hub yet: renders only)
                                                    ({categories: [{name, questions: [{key?, title, text, options?, recommend,
-                                                   reason, tags?: What|Prototype|multi, onlyIf?: {q: key, answer: letter}, prereq?,
+                                                   reason, tags?: What|Mockup|multi, onlyIf?: {q: key, answer: letter}, prereq?,
                                                    flip?: {option: letter, text}, assume?: true}]}], held?: [{title, waitsOn: [key]}]});
                                                    the keystone (most held questions wait on it) goes first; above
                                                    roundCap (alper.yaml, default 7), the rest returns in deferred;
                                                    in a brainstorm How round, an assume question with options, no What,
-                                                   multi, Prototype, or only-if link shows as one line under Assumed,
+                                                   multi, Mockup, or only-if link shows as one line under Assumed,
                                                    after the cap, and takes its recommendation unless the reply names it
   answer [--spec S] <token>...                     record the reply to the last round of brainstorm.md, or of .local/rounds.md
                                                    with no --spec: ok, 2B, 2ACD, "2=<words>", 2? (ask again);
@@ -255,8 +255,27 @@ HTML documents (a hub is optional)
                                                    refuses a script, a network load, a secret, or a missing part, and then writes
                                                    nothing; writes .local/reports/<kind>-<stamp>.html (no hub: the OS temp folder)
 
-Prototype
-  join <out.html> <variant.html>... [--question TEXT]
+Mockup (one offline page, changed in rounds; in .local/mockups/<name>/, outside any spec)
+  mockup new <name> --source real|fake [--base B]  seed on stdin (the idea, in the developer's words); --base: an area
+                                                   mockup that takes "@include base:<file>" pieces from mockup B (the app shell)
+  mockup build <name> [--extract CMD] [--as-of D]  sources: template.html, or src/layout.html with each "@include <file>"
+                                                   (or "@include base:<file>") in place, every src/ file used;
+                                                   put data.json into it (marks ${MK.DATA_MARK}, ${MK.META_MARK})
+                                                   and write mockup.html; real data: --extract records the command
+                                                   that writes data.json, --as-of the date to which the source is true
+                                                   (needed again when data.json changes), and the page shows META.snapshot
+  mockup refresh <name>                            real data: the steps that take new data (extract, then build)
+  mockup notes <name>                              the developer's notes from the page on stdin (window.alperNotes.export(),
+                                                   or the Copy notes button): one "- " line each, for the round's ## Reaction
+  mockup round <name>                              round on stdin: ## Reaction, ## Decisions, ## Checks ("- " lines or
+                                                   "- none"; a check is "<input> → <result>"; "(replaces D2)" at the start
+                                                   of a line), ## Drops (optional, "- D3: reason"); gives the IDs
+  mockup check <name>                              run each live check's fixtures/<C>.json ({call, args, expect,
+                                                   tolerance?}) through RULES in src/rules.js; exit 1 on a fail or a missing fixture
+  mockup park <name>   mockup list   mockup show <name>
+  mockup harvest <name> --spec S --decisions D1,D2|all --checks C1|all|none [--why TEXT]
+                                                   record the part that goes into spec S; each check needs
+                                                   fixtures/<C>.json; copies the fixtures into the spec
 `;
 
 const C = {
@@ -447,7 +466,7 @@ const C = {
     const id = H.resolveSpecId(hub, pos[0]);
     const r = O.confirmWhat(hub, id);
     if (!r.ok) { out({ ok: false, errors: r.errors, next: "Fix the What summary in brainstorm.md, show it to the developer, and run what-confirm again after they confirm." }); return 1; }
-    out({ ok: true, spec: id, whatConfirmed: true, phase: "how", next: "Start the How (brainstorm skill step 4)." });
+    out({ ok: true, spec: id, whatConfirmed: true, phase: "how", next: "Start the How (brainstorm skill step 5)." });
     return 0;
   },
 
@@ -1029,11 +1048,59 @@ const C = {
     }
   },
 
-  join: ({ pos, opt }) => {
-    const dest = need(pos[0], "output file");
-    const files = pos.slice(1);
-    fs.writeFileSync(dest, joinVariants(files, { question: typeof opt.question === "string" ? opt.question : undefined }));
-    out({ file: path.resolve(dest), variants: files.length });
+  mockup: ({ pos, opt }) => {
+    const hub = hubOf(opt);
+    const sub = need(pos[0], "mockup new|build|refresh|notes|round|check|park|list|show|harvest");
+    const name = () => need(pos[1], "mockup name");
+    const str = k => (typeof opt[k] === "string" ? opt[k] : null);
+    const cli = `alper`;
+    try {
+      if (sub === "new") {
+        const r = MK.newMockup(hub, { name: name(), source: str("source"), seed: readInput(opt), base: str("base") });
+        ignoreLocal(hub);
+        const data = r.source === "real"
+          ? `Write the extract command that prints data.json from the real source (read only), and run it in ${r.dir}.`
+          : `Write ${r.dir}/data.json: fake data that shows the seed's cases.`;
+        out({ ok: true, ...r, next: [data, `Write the page in ${r.dir}: template.html for a small page, or src/layout.html with "@include <file>" pieces (src/rules.js for the calculations)${r.base ? `; take the shell from the base with "@include base:<file>"` : ""}. Put ${MK.DATA_MARK} in it${r.source === "real" ? ` and ${MK.META_MARK}` : ""}.`, `${cli} mockup build ${r.name}${r.source === "real" ? ` --extract "<command>" --as-of <the date to which the source is true>` : ""}`] });
+      } else if (sub === "build") {
+        const r = MK.buildMockup(hub, name(), { extract: str("extract"), asOf: str("as-of") });
+        out({ ok: true, ...r, next: [...r.dependents.map(d => `${cli} mockup build ${d}`), `Check the page in the browser, then show the developer its path: ${r.page}. Tell them once that the Notes button on the page takes a rectangle and a note.`] });
+      } else if (sub === "notes") {
+        const r = MK.readNotes(hub, name(), readInput(opt));
+        const next = r.count
+          ? [`Look at each note's route and rect on the page in the browser, then change the sources for it.`, `Put the reaction lines in the round's ## Reaction, with the developer's words from the chat.`, `After ${cli} mockup round ${r.name} exits 0, run window.alperNotes.clear() in the page, or ask the developer to press Delete all.`]
+          : ["The page has no notes. Take the developer's reaction from the chat."];
+        out({ ok: true, ...r, next });
+      } else if (sub === "refresh") {
+        const r = MK.refreshSteps(hub, name());
+        out({ ok: true, ...r, next: [`In ${r.dir}, run: ${r.extract}`, `${cli} mockup build ${r.name} --as-of <the date to which the source is true>`] });
+      } else if (sub === "round") {
+        const r = MK.recordRound(hub, name(), readInput(opt));
+        const next = [];
+        const ids = r.added.checks.map(c => c.id);
+        if (ids.length) {
+          next.push(`Write ${ids.map(id => `fixtures/${id}.json`).join(", ")} in ${r.fixtures.replace(/[\\/]fixtures$/, "")}: ${MK.FIXTURE_SHAPE}.`);
+          if (r.hasRules) next.push(`${cli} mockup check ${r.name}`);
+        }
+        next.push("Show the developer the new IDs in one line, and wait for the next reaction.");
+        if (r.offerHarvest) next.push(`Round ${r.round}: offer a harvest in one line (/alper:brainstorm with the mockup ${r.name}). Go on with the rounds when the developer says no.`);
+        out({ ok: true, ...r, next });
+      } else if (sub === "park") out({ ok: true, ...MK.parkMockup(hub, name()) });
+      else if (sub === "check") { const r = MK.checkMockup(hub, name()); out(r); return r.ok ? 0 : 1; }
+      else if (sub === "list") out({ mockups: MK.listMockups(hub) });
+      else if (sub === "show") out(MK.showMockup(hub, name()));
+      else if (sub === "harvest") {
+        const spec = H.resolveSpecId(hub, need(str("spec"), "--spec"));
+        const r = MK.harvestMockup(hub, name(), { spec, decisions: str("decisions"), checks: str("checks"), why: str("why") });
+        if (r.ok) r.next = [`Check each decision in decisions against the current code and data (explorer, task facts), and list each conflict as a question.`, `Write the What summary in ${r.brainstorm || "brainstorm.md"} from decisions, and ask only the gaps.`];
+        out(r);
+        return r.ok ? 0 : 1;
+      } else throw new Usage(`unknown mockup command "${sub}"; use new, build, refresh, notes, round, check, park, list, show, or harvest`);
+    } catch (e) {
+      if (!(e instanceof MK.MockupError)) throw e;
+      out({ ok: false, errors: [e.message] });
+      return 1;
+    }
   },
 };
 
@@ -1106,7 +1173,7 @@ export const OPTIONS = {
   "hotspots": ["days", "top", "budget"],
   "mermaid-check": [],
   "html": ["title", "open", "input"],
-  "join": ["question"],
+  "mockup": ["source", "base", "extract", "as-of", "spec", "decisions", "checks", "why", "input"],
 };
 
 // The options in opt that the command does not take.
